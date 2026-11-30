@@ -377,6 +377,7 @@
         @if(scenarioBusy){
           <button type="button" class="button outline" (click)="cancelScenario()">Cancel run</button>
         } @else {
+          @if(scenarioReport){<button type="button" class="button outline" (click)="exportScenarioReport()">Export redacted report</button>}
           <button type="button" class="button outline" (click)="closeScenario()" [disabled]="scenarioSaving">Close</button>
           <button type="button" class="button outline" (click)="saveScenario()" [disabled]="scenarioSaving">Save scenario</button>
           <button type="button" class="button primary" (click)="runScenarioFromEditor()" [disabled]="scenarioSaving">Run scenario</button>

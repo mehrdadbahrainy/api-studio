@@ -18,6 +18,16 @@
 
 API Studio is built with **Angular 21 + Tauri 2** and licensed under **MIT**. The verified public installers are **Windows x64 only**; the browser development preview has different storage and network restrictions.
 
+## v0.3.0 — Script-free Scenario Runner (release candidate)
+
+- Chain up to 20 saved requests in a named scenario, extract temporary JSON/header/status values and assert status, JSON fields, headers or duration.
+- Select an Environment, save a scenario, explicitly confirm Run, inspect per-step outcomes, or cancel remaining requests.
+- **Export redacted report** downloads a JSON summary of counts, ordinal steps, timing and assertion outcomes, excluding names, IDs, URLs, credentials, response values and expected literals.
+- Scenario definitions stay in the protected workspace; runtime captures and results are not persisted.
+- Use only a test environment you control. Cancellation cannot undo requests already sent. CLI, JUnit and MCP are future scope.
+
+[Scenario Runner guide](docs/v0.3.0-scenario-runner.md). The latest release link above is authoritative; candidate source is not proof of publication.
+
 ## v0.2.2 — Corrective release for local Windows QA
 
 This new patch packages the **source fixes found by local testing of v0.2.1**. The previously published v0.2.1 installer does not contain these fixes.

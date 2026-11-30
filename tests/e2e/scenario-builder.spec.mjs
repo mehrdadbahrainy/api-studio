@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 const fixtureBase = 'http://127.0.0.1:4311';
 
@@ -7,7 +8,7 @@ function syntheticRequest(id, method, url, body = '') {
     id, collectionId: 'qa-flow', name: id, method, url,
     params: [], headers: [{ id: 'accept-' + id, enabled: true, key: 'Accept', value: 'application/json' }],
     bodyMode: body ? 'json' : 'none', body, formData: [],
-    authMode: id === 'login' ? 'none' : 'bearer',
+    authMode: ['login','slow'].includes(id) ? 'none' : 'bearer',
     bearerToken: id === 'login' ? '' : '{{token}}',
     basicUsername: '', basicPassword: ''
   };
@@ -20,7 +21,7 @@ async function seedFlow(page) {
       id, collectionId: 'qa-flow', name: id, method, url,
       params: [], headers: [{ id: 'accept-' + id, enabled: true, key: 'Accept', value: 'application/json' }],
       bodyMode: body ? 'json' : 'none', body, formData: [],
-      authMode: id === 'login' ? 'none' : 'bearer',
+      authMode: ['login','slow'].includes(id) ? 'none' : 'bearer',
       bearerToken: id === 'login' ? '' : '{{token}}',
       basicUsername: '', basicPassword: ''
     });
@@ -31,7 +32,8 @@ async function seedFlow(page) {
           request('login', 'POST', base + '/scenario/login', '{"username":"qa"}'),
           request('create', 'POST', base + '/scenario/orders', '{"name":"fake"}'),
           request('read', 'GET', base + '/scenario/orders/{{orderId}}'),
-          request('ship', 'PATCH', base + '/scenario/orders/{{orderId}}', '{"state":"shipped"}')
+          request('ship', 'PATCH', base + '/scenario/orders/{{orderId}}', '{"state":"shipped"}'),
+          request('slow', 'GET', base + '/delay?ms=5000')
         ]
       }],
       environments: [], selectedEnvironmentId: null, history: []
@@ -84,6 +86,15 @@ test('user creates, executes and restores script-free four-step Scenario with no
   await expect(report.locator('.scenario-result')).toHaveCount(4);
   await expect(report.locator('.scenario-failed')).toHaveCount(0);
 
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button',{name:'Export redacted report'}).click()]);
+  expect(download.suggestedFilename()).toBe('api-studio-scenario-report.json');
+  const json=await readFile(await download.path(),'utf8');
+  expect(json).not.toContain('qa-private-fake-token');
+  expect(json).not.toContain('scenarioId');
+  expect(json).not.toContain('stepId');
+  expect(json).not.toContain('QA order flow');
+  expect(JSON.parse(json)).toMatchObject({version:1,passed:4,failed:0,skipped:0,cancelled:0});
+  expect(JSON.parse(json).steps).toHaveLength(4);
   const saved = await page.evaluate(() => localStorage.getItem('api-studio.workspace.v1'));
   expect(saved).not.toContain('qa-private-fake-token');
   expect(saved).not.toContain('scenarioReport');
@@ -111,4 +122,44 @@ test('invalid variable extraction is rejected before persisting and cannot send 
   const saved = await page.evaluate(() => localStorage.getItem('api-studio.workspace.v1'));
   expect(JSON.parse(saved).scenarios).toBeUndefined();
   await expect(dialog.locator('.scenario-results')).toHaveCount(0);
+});
+
+test('failed assertion stops later steps and displays a redacted report', async ({page}) => {
+  await seedFlow(page);
+  await page.getByRole('tab',{name:'Scenarios'}).click();
+  await page.getByRole('button',{name:'Create scenario'}).click();
+  const dialog=page.getByRole('dialog',{name:'Scenario Builder'});
+  await dialog.getByRole('combobox',{name:'Saved request for step 1'}).selectOption('login');
+  await dialog.getByRole('spinbutton',{name:'Expected status'}).fill('201');
+  await dialog.getByRole('button',{name:'Add saved request step'}).click();
+  await dialog.getByRole('combobox',{name:'Saved request for step 2'}).selectOption('slow');
+  let later=0;
+  page.on('request',req=>{if(req.url().includes('/delay?ms=5000'))later++;});
+  page.once('dialog',d=>d.accept());
+  await dialog.getByRole('button',{name:'Run scenario'}).click();
+  const report=dialog.getByRole('status',{name:'Scenario test results'});
+  await expect(report).toContainText('1 Failed');
+  await expect(report).toContainText('1 Skipped');
+  await expect(report).not.toContainText('qa-private-fake-token');
+  expect(later).toBe(0);
+});
+
+test('cancel aborts a running scenario and skips its remaining request', async ({page}) => {
+  await seedFlow(page);
+  await page.getByRole('tab',{name:'Scenarios'}).click();
+  await page.getByRole('button',{name:'Create scenario'}).click();
+  const dialog=page.getByRole('dialog',{name:'Scenario Builder'});
+  // Remove auth on the slow request at seeding, so the first HTTP request can start.
+  await dialog.getByRole('combobox',{name:'Saved request for step 1'}).selectOption('slow');
+  await dialog.getByRole('button',{name:'Add saved request step'}).click();
+  await dialog.getByRole('combobox',{name:'Saved request for step 2'}).selectOption('login');
+  let later=0;
+  page.on('request',req=>{if(req.url().includes('/scenario/login'))later++;});
+  page.once('dialog',d=>d.accept());
+  await Promise.all([page.waitForRequest(req=>req.url().includes('/delay?ms=5000')),dialog.getByRole('button',{name:'Run scenario'}).click()]);
+  await dialog.getByRole('button',{name:'Cancel run'}).click();
+  const report=dialog.getByRole('status',{name:'Scenario test results'});
+  await expect(report).toContainText('1 Cancelled');
+  await expect(report).toContainText('1 Skipped');
+  expect(later).toBe(0);
 });

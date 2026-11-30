@@ -16,6 +16,12 @@ const server = http.createServer(async (req, res) => {
   }
   // v0.3.0: synthetic multi-step order flow, no real credentials.
   if (url.pathname === '/scenario/login' && req.method === 'POST') {
+    const ms = Math.min(5000, Math.max(0, Number(url.searchParams.get('ms')) || 0));
+    if (ms) {
+      const timer = setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ token: 'qa-private-fake-token' })); }, ms);
+      res.on('close', () => clearTimeout(timer));
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ token: 'qa-private-fake-token' }));
     return;

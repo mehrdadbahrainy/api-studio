@@ -62,14 +62,14 @@ async function nativeScenarioAcceptance(page) {
   // Use a real saved request through the installed desktop UI, not browser
   // mocks or direct Tauri IPC simulation. Protected data is disposable CI-only.
   await page.getByRole('combobox',{name:'HTTP method'}).selectOption('POST');
-  await page.getByRole('textbox',{name:'Request URL'}).fill(fixture+'/scenario/login');
+  await page.getByRole('textbox',{name:'Request URL'}).fill(fixture+'/scenario/login?ms=2000');
   await page.getByRole('button',{name:/Save request/}).click();
   await expect(page.locator('.toast')).toContainText('Request saved');
   const scenarioRequestId=await page.evaluate(async url=>{
     const data=await window.__TAURI_INTERNALS__.invoke('read_protected_workspace');
     const workspace=JSON.parse(data);
     return workspace.collections.flatMap(c=>c.requests).find(r=>r.url===url)?.id??null;
-  },fixture+'/scenario/login');
+  },fixture+'/scenario/login?ms=2000');
   if(!scenarioRequestId)throw new Error('Native scenario test request not persisted before builder');
   await page.getByRole('tab',{name:'Scenarios'}).click();
   await page.getByRole('button',{name:'Create scenario'}).click();
@@ -86,6 +86,23 @@ async function nativeScenarioAcceptance(page) {
   const report=dialog.getByRole('status',{name:'Scenario test results'});
   await expect(report).toContainText('1 Passed',{timeout:30_000});
   await expect(report).toContainText('0 Failed');
+  await expect(dialog.getByRole('button',{name:'Export redacted report'})).toBeVisible();
+  await dialog.getByRole('button',{name:'Add saved request step'}).click();
+  await dialog.getByRole('combobox',{name:'Saved request for step 2'}).selectOption(scenarioRequestId);
+  await dialog.getByRole('spinbutton',{name:'Expected status'}).first().fill('201');
+  page.once('dialog',d=>d.accept());
+  await dialog.getByRole('button',{name:'Run scenario'}).click();
+  await expect(report).toContainText('1 Failed',{timeout:30_000});
+  await expect(report).toContainText('1 Skipped');
+  await dialog.getByRole('spinbutton',{name:'Expected status'}).first().fill('200');
+  page.once('dialog',d=>d.accept());
+  await dialog.getByRole('button',{name:'Run scenario'}).click();
+  await dialog.getByRole('button',{name:'Cancel run'}).click();
+  await expect(report).toContainText('1 Cancelled',{timeout:30_000});
+  await expect(report).toContainText('1 Skipped');
+  await dialog.getByRole('button',{name:'Remove step 2'}).click();
+  await dialog.getByRole('button',{name:'Save scenario'}).click();
+  await expect(page.locator('.toast')).toContainText('Scenario saved');
   const stored=await page.evaluate(async()=>window.__TAURI_INTERNALS__.invoke('read_protected_workspace'));
   if(!stored||!stored.includes('Native scenario smoke'))throw new Error('Native scenario definition not saved to protected Windows workspace');
   if(stored.includes('qa-private-fake-token'))throw new Error('Runtime scenario token leaked into native protected workspace');
@@ -98,7 +115,7 @@ async function nativeScenarioAcceptance(page) {
   await expect(page.locator('.scenario-results')).toHaveCount(0);
   await page.getByRole('dialog',{name:'Scenario Builder'}).getByRole('button',{name:'Close',exact:true}).click();
   await page.getByRole('tab',{name:'Collections'}).click();
-  console.log('PASS: installed MSI/WebView2 Scenario Builder, native HTTP run, protected definition persistence and secret-free results');
+  console.log('PASS: installed MSI/WebView2 Scenario Builder, native HTTP run, assertion failure, cancellation, protected definition persistence and secret-free results');
 }
 
 async function nativeImportAcceptance(page) {

@@ -248,3 +248,15 @@ test('editing a saved draft or selected environment mid-run does not rewrite lat
   assert.deepEqual(sentUrls, ['http://localhost:3000/auth/login', 'http://localhost:3000/auth/login']);
   assert.equal(result.passed, 2);
 });
+
+test('redacted scenario report contains only allowlisted summary fields', () => {
+  const { redactedScenarioReport } = require('../.test-dist/scenario-report.js');
+  const result = {scenarioId:'PRIVATE-ID', passed:1, failed:0, skipped:0, cancelled:0,
+    steps:[{stepId:'PRIVATE-STEP',state:'passed',durationMs:12,message:'PRIVATE-MESSAGE',
+      checks:[{kind:'status-equals',passed:true,expected:'PRIVATE-EXPECTED'}],
+      response:'PRIVATE-RESPONSE'}], token:'PRIVATE-TOKEN'};
+  const exported=redactedScenarioReport(result);
+  assert.deepEqual(exported,{version:1,passed:1,failed:0,skipped:0,cancelled:0,
+    steps:[{step:1,state:'passed',durationMs:12,checks:[{kind:'status-equals',passed:true}]}]});
+  assert.ok(!JSON.stringify(exported).includes('PRIVATE'));
+});

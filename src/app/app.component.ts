@@ -13,6 +13,7 @@ import { collectionNavigation, ensureFolderPath, folderBreadcrumb, NavigationIte
 import { CHANGELOG_URL, DOCUMENTATION_URL, ISSUES_URL, LICENSE_URL, PERSIAN_GUIDE_URL, SOURCE_REPOSITORY, UpdateStatus } from './core/release-catalog';
 import { executeRequest } from './core/http-transport';
 import { ScenarioAssertion, ScenarioDefinition, ScenarioExtraction, ScenarioRunResult, ScenarioStep, runScenario } from './core/scenario-runner';
+import { redactedScenarioReport } from './core/scenario-report';
 import { MAX_SCENARIOS, parseScenarios } from './core/scenario-storage';
 import { loadWorkspace, saveWorkspace, downloadJson } from './core/storage';
 import { addHistory, parseWorkspace, MAX_COLLECTIONS, MAX_REQUESTS, MAX_ENVIRONMENTS } from './core/workspace-utils';
@@ -710,6 +711,10 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     }
   }
   cancelScenario():void {this.scenarioController?.abort();}
+  exportScenarioReport():void {
+    if(this.vaultLocked || this.scenarioBusy || !this.scenarioReport)return;
+    downloadJson(redactedScenarioReport(this.scenarioReport),'api-studio-scenario-report.json');
+  }
 
   newRequest():void {this.openDraftTab(freshRequest(),null,this.workspace.collections[0]?.id??null);}
   selectRequest(item:RequestDraft):void {
