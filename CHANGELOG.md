@@ -2,7 +2,7 @@
 
 Installer files and SHA-256 checksums remain on [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases). Unreleased fixes below do not modify previously published installers.
 
-## v0.3.0 — Release candidate
+## v0.3.0 — Scenario Runner (publication status on GitHub Releases)
 
 - Script-free Scenario Builder and shared runner, up to 20 saved requests, temporary captures and typed assertions.
 - Safe optional scenario definitions in Workspace v1, with no persisted runtime captures.
