@@ -2,6 +2,13 @@
 
 Installer files and SHA-256 checksums remain on [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases). Unreleased fixes below do not modify previously published installers.
 
+## v0.3.0 — Scenario Runner (publication status on GitHub Releases)
+
+- Script-free Scenario Builder and shared runner, up to 20 saved requests, temporary captures and typed assertions.
+- Safe optional scenario definitions in Workspace v1, with no persisted runtime captures.
+- Redacted JSON report, stop-on-failure and cancellation, and browser/native acceptance coverage.
+- Windows x64 only; unsigned installers; personal-profile QA and authentic legacy vault/file-picker acceptance remain separate.
+
 ## [v0.2.2](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.2.2) — 2026-11-20
 
 - Reject oversized saved/imported fields and row lists before persistence instead of silently truncating them during reload. Preserve the previous saved workspace and unsaved edits when validation fails.

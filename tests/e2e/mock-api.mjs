@@ -2,6 +2,11 @@ import http from 'node:http';
 
 const host = '127.0.0.1';
 const port = Number(process.env.API_STUDIO_TEST_PORT || '4311');
+// Test-only barrier for installed desktop cancellation: count requests and
+// hold the first response until explicit release. No wall-clock race.
+let scenarioHold = false;
+let scenarioHits = 0;
+const heldResponses = new Set();
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${host}:${port}`);
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -13,6 +18,70 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204);
     res.end();
     return;
+  }
+  // Test-only controls used by the disposable native acceptance process.
+  if (url.pathname === '/qa/native-scenario-gate') {
+    if (req.method === 'POST') {
+      if (url.searchParams.get('action') === 'hold') {
+        scenarioHits = 0;
+        scenarioHold = true;
+      } else if (url.searchParams.get('action') === 'release') {
+        scenarioHold = false;
+        for (const pending of heldResponses) {
+          if (!pending.destroyed && !pending.writableEnded) {
+            pending.writeHead(200, { 'Content-Type': 'application/json' });
+            pending.end(JSON.stringify({ token: 'qa-private-fake-token' }));
+          }
+        }
+        heldResponses.clear();
+      } else {
+        res.writeHead(400); res.end(); return;
+      }
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ held: scenarioHold, hits: scenarioHits }));
+    return;
+  }
+  // v0.3.0: synthetic multi-step order flow, no real credentials.
+  if (url.pathname === '/scenario/login' && req.method === 'POST') {
+    if (url.searchParams.get('nativeGate') === '1') {
+      scenarioHits++;
+      if (scenarioHold) {
+        heldResponses.add(res);
+        res.on('close', () => heldResponses.delete(res));
+        return;
+      }
+    }
+    const ms = Math.min(5000, Math.max(0, Number(url.searchParams.get('ms')) || 0));
+    if (ms) {
+      const timer = setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ token: 'qa-private-fake-token' })); }, ms);
+      res.on('close', () => clearTimeout(timer));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ token: 'qa-private-fake-token' }));
+    return;
+  }
+  if (url.pathname === '/scenario/orders' && req.method === 'POST') {
+    if (req.headers.authorization !== 'Bearer qa-private-fake-token') {
+      res.writeHead(401, { 'Content-Type': 'application/json' });res.end('{"error":"unauthorized"}');return;
+    }
+    res.writeHead(201, { 'Content-Type': 'application/json' });
+    res.end('{"id":42}');return;
+  }
+  if (url.pathname === '/scenario/orders/42' && req.method === 'GET') {
+    if (req.headers.authorization !== 'Bearer qa-private-fake-token') {
+      res.writeHead(401, { 'Content-Type': 'application/json' });res.end('{"error":"unauthorized"}');return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json','X-Test-Server':'api-studio' });
+    res.end('{"state":"placed"}');return;
+  }
+  if (url.pathname === '/scenario/orders/42' && req.method === 'PATCH') {
+    if (req.headers.authorization !== 'Bearer qa-private-fake-token') {
+      res.writeHead(401, { 'Content-Type': 'application/json' });res.end('{"error":"unauthorized"}');return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end('{"state":"shipped"}');return;
   }
   if (url.pathname === '/health') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
