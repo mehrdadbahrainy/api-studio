@@ -62,14 +62,14 @@ async function nativeScenarioAcceptance(page) {
   // Use a real saved request through the installed desktop UI, not browser
   // mocks or direct Tauri IPC simulation. Protected data is disposable CI-only.
   await page.getByRole('combobox',{name:'HTTP method'}).selectOption('POST');
-  await page.getByRole('textbox',{name:'Request URL'}).fill(fixture+'/scenario/login?ms=2000');
+  await page.getByRole('textbox',{name:'Request URL'}).fill(fixture+'/scenario/login?nativeGate=1');
   await page.getByRole('button',{name:/Save request/}).click();
   await expect(page.locator('.toast')).toContainText('Request saved');
   const scenarioRequestId=await page.evaluate(async url=>{
     const data=await window.__TAURI_INTERNALS__.invoke('read_protected_workspace');
     const workspace=JSON.parse(data);
     return workspace.collections.flatMap(c=>c.requests).find(r=>r.url===url)?.id??null;
-  },fixture+'/scenario/login?ms=2000');
+  },fixture+'/scenario/login?nativeGate=1');
   if(!scenarioRequestId)throw new Error('Native scenario test request not persisted before builder');
   await page.getByRole('tab',{name:'Scenarios'}).click();
   await page.getByRole('button',{name:'Create scenario'}).click();
@@ -95,11 +95,26 @@ async function nativeScenarioAcceptance(page) {
   await expect(report).toContainText('1 Failed',{timeout:30_000});
   await expect(report).toContainText('1 Skipped');
   await dialog.getByRole('spinbutton',{name:'Expected status'}).first().fill('200');
-  page.once('dialog',d=>d.accept());
-  await dialog.getByRole('button',{name:'Run scenario'}).click();
-  await dialog.getByRole('button',{name:'Cancel run'}).click();
-  await expect(report).toContainText('1 Cancelled',{timeout:30_000});
-  await expect(report).toContainText('1 Skipped');
+  const gate=fixture+'/qa/native-scenario-gate';
+  const hold=await fetch(gate+'?action=hold',{method:'POST'});
+  if(!hold.ok || !(await hold.json()).held)throw new Error('Cannot arm native cancellation test barrier');
+  try {
+    page.once('dialog',d=>d.accept());
+    await dialog.getByRole('button',{name:'Run scenario'}).click();
+    // Observe real network arrival before cancelling. The first request cannot
+    // finish until released, so no successful step can race the Cancel click.
+    await expect.poll(async()=> (await (await fetch(gate)).json()).hits,{timeout:10_000}).toBe(1);
+    await dialog.getByRole('button',{name:'Cancel run'}).click();
+    await expect(report).toContainText('1 Cancelled',{timeout:15_000});
+    await expect(report).toContainText('1 Skipped');
+    await expect(report).toContainText('0 Passed');
+    await expect(report).toContainText('0 Failed');
+    const counts=await (await fetch(gate)).json();
+    if(counts.hits!==1)throw new Error('Cancellation allowed a subsequent native HTTP request');
+  } finally {
+    const released=await fetch(gate+'?action=release',{method:'POST'});
+    if(!released.ok)throw new Error('Could not release native cancellation fixture');
+  }
   await dialog.getByRole('button',{name:'Remove step 2'}).click();
   await dialog.getByRole('button',{name:'Save scenario'}).click();
   await expect(page.locator('.toast')).toContainText('Scenario saved');
