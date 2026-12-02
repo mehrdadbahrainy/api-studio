@@ -49,7 +49,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   readonly changelogPage=CHANGELOG_URL;
   readonly issuesPage=ISSUES_URL;
   readonly licensePage=LICENSE_URL;
-  readonly version='0.3.0';
+  readonly version='0.3.1';
   readonly collapsedSidebarWidth=COLLAPSED_SIDEBAR_WIDTH;
   vaultLocked=false;
   vaultStarting=false;
@@ -242,7 +242,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       this.updateInfo=this.updateStatus.updateAvailable
         ? 'Update available: '+this.updateStatus.latestVersion
         : this.updateStatus.latestVersion
-          ? 'Up to date. Latest stable: '+this.updateStatus.latestVersion
+          ? 'No newer stable version found. Latest stable: '+this.updateStatus.latestVersion
           : 'No stable release has been published yet.';
     }catch{
       this.updateCheckError='Could not reach GitHub Releases. Check your network and retry.';
