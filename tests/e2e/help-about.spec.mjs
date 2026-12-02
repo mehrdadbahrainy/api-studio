@@ -34,14 +34,14 @@ test('Help/About shows an explicit offline error, without claiming an update',as
 
 test('Help/About reports no update when current installed patch is latest stable',async({page})=>{
   await page.route(api,route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify([
-    {tag_name:'v0.3.0',draft:false,prerelease:false},
-    {tag_name:'v0.3.1-rc.1',draft:false,prerelease:true},
+    {tag_name:'v0.3.1',draft:false,prerelease:false},
+    {tag_name:'v0.3.2-rc.1',draft:false,prerelease:true},
     {tag_name:'v0.2.0',draft:false,prerelease:false}
   ])}));
   await page.goto('/');
   await page.getByRole('button',{name:'Help and About'}).click();
   const modal=page.getByRole('dialog',{name:'API Studio'});
-  await expect(modal).toContainText('0.3.0');
+  await expect(modal).toContainText('0.3.1');
   await modal.getByRole('button',{name:'Check for updates'}).click();
   await expect(modal).toContainText('No newer stable release is available.');
   await expect(modal.getByRole('link',{name:'Open release & download'})).toHaveCount(0);

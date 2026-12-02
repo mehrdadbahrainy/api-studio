@@ -29,6 +29,8 @@ API Studio is a local-first Angular + Tauri REST client. Focus on usability, pre
 
 Stable releases must use the **exact source SHA** that passed unit checks, TypeScript/Angular, browser E2E, Windows installer build and installed MSI/WebView2 acceptance. Attach Windows x64 EXE, MSI, SHA256SUMS and clear security/upgrade notes. Keep past release binaries/tags unchanged.
 
+For v0.3.1, download the Windows installer artifact from the successful CI run for the release commit on main. Check that `BUILD-INFO.json` identifies that commit and version, and validate both installers against `SHA256SUMS.txt`. Use the v0.3.1 changelog entry as the release notes and include `BUILD-INFO.json` alongside the installers and checksums. The v0.3.0 publisher is specific to that version. Publishing v0.3.1 requires a separate release targeting the verified main commit.
+
 [v0.1.4 full CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/44063915754) and [release workflow](https://github.com/mehrdadbahrainy/api-studio/actions/runs/44065235512) both succeeded. Additional releases must repeat the gates. CI does not guarantee compatibility with every Windows machine.
 
 The planned script-free API Scenario Runner and later Git/CLI/JUnit/Actions support are **not** features of v0.2.0. Keep Help/About URLs restricted to official project destinations; do not execute remote release artifacts or Postman scripts automatically.

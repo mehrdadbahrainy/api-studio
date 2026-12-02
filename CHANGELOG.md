@@ -2,6 +2,12 @@
 
 Installer files and SHA-256 checksums remain on [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases). Unreleased fixes below do not modify previously published installers.
 
+## v0.3.1 (unreleased)
+
+- Clarify that the update check compares stable version numbers (#30).
+- Include the source commit and SHA-256 checksums with Windows CI installers (#30).
+- Update Scenario Runner documentation to reflect the published v0.3.0 release (#29).
+
 ## [v0.3.0](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.3.0) — Scenario Runner — 2026-11-30
 
 - Script-free Scenario Builder and shared runner, up to 20 saved requests, temporary captures and typed assertions.
