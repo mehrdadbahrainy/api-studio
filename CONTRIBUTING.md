@@ -15,7 +15,7 @@ API Studio is a local-first Angular + Tauri REST client. Focus on usability, pre
 3. Run `npm install --no-audit --no-fund`, `npm run test:core`, `npm run typecheck`, `npm run build`, and `npm run test:e2e`.
 4. For desktop/security/upgrade behavior, use the CI Windows native MSI + installed WebView2/restart/uninstall tests before merging.
 5. Summarize risks to existing workspaces. Verify saved data and migrations; never treat an MSI build alone as proof of usability.
-6. Keep docs, version strings and release notes consistent; do not label unverified branch artifacts as stable releases.
+6. Keep docs, version strings and release notes consistent; identify candidate installers by their source commit in the artifact name and distribution notes. Use GitHub Releases for stable installers and verify the published checksum when diagnosing a local build.
 
 ## Security and compatibility
 

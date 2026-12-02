@@ -26,7 +26,7 @@ API Studio is built with **Angular 21 + Tauri 2** and licensed under **MIT**. Th
 - Scenario definitions stay in the protected workspace; runtime captures and results are not persisted.
 - Use only a test environment you control. Cancellation cannot undo requests already sent. CLI, JUnit and MCP are future scope.
 
-[Scenario Runner guide](docs/v0.3.0-scenario-runner.md). The latest release link above is authoritative; candidate source is not proof of publication.
+[Scenario Runner guide](docs/v0.3.0-scenario-runner.md). Scenario Runner shipped in the [v0.3.0 Windows release](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.3.0).
 
 ## v0.2.2 — Corrective release for local Windows QA
 

@@ -242,7 +242,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       this.updateInfo=this.updateStatus.updateAvailable
         ? 'Update available: '+this.updateStatus.latestVersion
         : this.updateStatus.latestVersion
-          ? 'Up to date. Latest stable: '+this.updateStatus.latestVersion
+          ? 'No newer stable version found. Latest stable: '+this.updateStatus.latestVersion
           : 'No stable release has been published yet.';
     }catch{
       this.updateCheckError='Could not reach GitHub Releases. Check your network and retry.';

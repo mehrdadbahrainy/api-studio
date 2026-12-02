@@ -2,7 +2,7 @@
 
 Installer files and SHA-256 checksums remain on [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases). Unreleased fixes below do not modify previously published installers.
 
-## v0.3.0 — Scenario Runner (publication status on GitHub Releases)
+## [v0.3.0](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.3.0) — Scenario Runner — 2026-11-30
 
 - Script-free Scenario Builder and shared runner, up to 20 saved requests, temporary captures and typed assertions.
 - Safe optional scenario definitions in Workspace v1, with no persisted runtime captures.
@@ -69,4 +69,4 @@ Patch release of the local Windows QA corrections. The previously published v0.2
 
 ## Roadmap (not released)
 
-Script-free Scenario Runner, cross-request variables, version-controlled scenario/Collection files, headless CLI, JUnit reports and GitHub Actions integration are planned for later milestones. See the [product roadmap](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit).
+v0.4.0 plans version-controlled scenario and Collection files, a headless CLI, JUnit reports and GitHub Actions integration. v0.5.0 plans the MCP Server and Connector. See the [product roadmap](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit).
