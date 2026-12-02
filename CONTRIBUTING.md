@@ -4,7 +4,7 @@ API Studio is a local-first Angular + Tauri REST client. Focus on usability, pre
 
 ## Project references
 
-- [Latest release](https://github.com/mehrdadbahrainy/api-studio/releases/latest) · [Changelog](CHANGELOG.md) · [Persian quickstart](QUICKSTART.fa.md)
+- [Latest release](https://github.com/mehrdadbahrainy/api-studio/releases/latest) Â· [Changelog](CHANGELOG.md) Â· [Persian quickstart](QUICKSTART.fa.md)
 - [Issues](https://github.com/mehrdadbahrainy/api-studio/issues) for reproducible bugs and approved work; [Pull Requests](https://github.com/mehrdadbahrainy/api-studio/pulls) for review and evidence.
 - [Roadmap through v0.4.0](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit) for product decisions and acceptance criteria. Product-direction changes require the owner's approval.
 
@@ -29,7 +29,7 @@ API Studio is a local-first Angular + Tauri REST client. Focus on usability, pre
 
 Stable releases must use the **exact source SHA** that passed unit checks, TypeScript/Angular, browser E2E, Windows installer build and installed MSI/WebView2 acceptance. Attach Windows x64 EXE, MSI, SHA256SUMS and clear security/upgrade notes. Keep past release binaries/tags unchanged.
 
-For v0.3.1, download the Windows installer artifact from the successful CI run for the release commit on main. Check that `BUILD-INFO.json` identifies that commit and version, and validate both installers against `SHA256SUMS.txt`. Use the v0.3.1 changelog entry as the release notes and include `BUILD-INFO.json` alongside the installers and checksums. The v0.3.0 publisher is specific to that version. Publishing v0.3.1 requires a separate release targeting the verified main commit.
+For v0.3.1, download the Windows installer artifact from the successful CI run for the release commit on main. Check that `BUILD-INFO.json` identifies that commit and version, and validate both installers against `SHA256SUMS.txt`. Use the v0.3.1 changelog entry as the release notes and include `BUILD-INFO.json` alongside the installers and checksums. The v0.3.1 publisher verifies the main CI run, build manifest and installer checksums before publishing.
 
 [v0.1.4 full CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/44063915754) and [release workflow](https://github.com/mehrdadbahrainy/api-studio/actions/runs/44065235512) both succeeded. Additional releases must repeat the gates. CI does not guarantee compatibility with every Windows machine.
 

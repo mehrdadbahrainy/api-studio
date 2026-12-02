@@ -44,5 +44,6 @@ test('Help/About reports no update when current installed patch is latest stable
   await expect(modal).toContainText('0.3.1');
   await modal.getByRole('button',{name:'Check for updates'}).click();
   await expect(modal).toContainText('No newer stable release is available.');
+  await expect(page.getByText('No newer stable version found. Latest stable: v0.3.1')).toBeVisible();
   await expect(modal.getByRole('link',{name:'Open release & download'})).toHaveCount(0);
 });
