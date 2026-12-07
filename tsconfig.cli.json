@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.core-tests.json",
+  "compilerOptions": {
+    "outDir": ".cli-dist"
+  },
+  "include": [
+    "src/app/core/project-format.ts",
+    "src/app/core/headless-http.ts",
+    "src/app/core/scenario-runner.ts",
+    "src/app/core/scenario-report.ts",
+    "src/app/core/junit-report.ts"
+  ]
+}
