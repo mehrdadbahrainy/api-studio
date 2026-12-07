@@ -1,4 +1,4 @@
-import { HttpResult } from './models';
+import { HttpResult, ResponseTab } from './models';
 export type ResponseMode='raw'|'formatted';
 export type ResponseKind='json'|'xml'|'html'|'text'|'binary';
 export interface ResponsePreview { kind:ResponseKind; text:string; truncated:boolean; originalBytes:number; }
@@ -52,3 +52,11 @@ export function responseFileName(response:HttpResult,at=new Date()):string {
   const date=at.toISOString().replace(/[:.]/g,'-');
   return 'api-response-'+date+'.'+ext;
 }
+
+export function responseClipboardText(response:HttpResult,tab:ResponseTab):string{
+  return tab==='body'?response.body:response.headers.map(header=>header.key+': '+header.value).join('\n');
+}
+export function responseStatusClass(status:number|undefined):string{
+  return !status?'':status>=200&&status<300?'success':status>=400?'error':'warning';
+}
+export function canExportResponse(response:HttpResult):boolean{return !response.binary;}

@@ -40,3 +40,16 @@ test('download filename uses the content type, not user-controlled path segments
   const name=responseFileName(result('<a/>','application/xml'),new Date('2026-11-19T00:00:00Z'));
   assert.equal(name,'api-response-2026-11-19T00-00-00-000Z.xml');
 });
+
+const {responseClipboardText,responseStatusClass,canExportResponse}=require('../.test-dist/response-viewer.js');
+test('copy uses original unformatted, untruncated text or full headers',()=>{
+ const raw='{"x":1}'+ ' '.repeat(MAX_RESPONSE_PREVIEW_CHARS);
+ const response={...result(raw),headers:[{id:'one',enabled:true,key:'X-Test',value:'a'},{id:'two',enabled:true,key:'Content-Type',value:'application/json'}]};
+ assert.equal(responseClipboardText(response,'body'),raw);
+ assert.equal(responseClipboardText(response,'headers'),'X-Test: a\nContent-Type: application/json');
+});
+test('response status classes and binary export policy',()=>{
+ for(const [status,expected] of [[undefined,''],[100,'warning'],[200,'success'],[299,'success'],[300,'warning'],[400,'error'],[503,'error']])assert.equal(responseStatusClass(status),expected);
+ assert.equal(canExportResponse(result('hello')),true);
+ assert.equal(canExportResponse({...result('diagnostic'),binary:true}),false);
+});

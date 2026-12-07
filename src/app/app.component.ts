@@ -7,7 +7,7 @@ import { SystemWorkspace } from './core/system-workspace';
 import { MAX_EDITOR_TABS, readTabPreferences, requestIsDirty, resolveSavedTabIds, writeTabPreferences } from './core/editor-tab-state';
 import { COLLAPSED_SIDEBAR_WIDTH, DEFAULT_SIDEBAR_WIDTH, clampSidebarWidth, readSidebarPreferences, writeSidebarPreferences } from './core/sidebar-state';
 import { checkForUpdates, RELEASES_PAGE } from './core/update-check';
-import { ResponseMode, ResponsePreview, responsePreview, responseFileName } from './core/response-viewer';
+import { ResponseMode } from './core/response-viewer';
 import { Folder } from './core/models';
 import { collectionNavigation, ensureFolderPath, folderBreadcrumb, NavigationItem } from './core/folder-utils';
 import { CHANGELOG_URL, DOCUMENTATION_URL, ISSUES_URL, LICENSE_URL, PERSIAN_GUIDE_URL, SOURCE_REPOSITORY, UpdateStatus } from './core/release-catalog';
@@ -18,10 +18,12 @@ import { executeRequest } from './core/http-transport';
 import {ScenarioDefinition} from './core/scenario-runner';
 import {newScenario,persistScenarioChange} from './core/scenario-editor';
 import {ScenarioBuilderComponent} from './features/scenario-builder/scenario-builder.component';
+import {RequestEditorComponent} from './features/request-editor/request-editor.component';
+import {ResponseViewerComponent} from './features/response-viewer/response-viewer.component';
 import { loadWorkspace, saveWorkspace, downloadJson } from './core/storage';
 import { addHistory, parseWorkspace, MAX_COLLECTIONS, MAX_REQUESTS, MAX_ENVIRONMENTS } from './core/workspace-utils';
 import { parseImportedJson } from './core/import-json';
-import { activeVariables, readableBytes, RequestValidationError } from './core/request-utils';
+import { addEditableRow, removeEditableRow, RequestValidationError } from './core/request-utils';
 import { RequestTransportError } from './core/network-errors';
 import { AuthMode, BodyMode, Collection, EditorTab, Environment, HistoryEntry, HttpMethod, HttpResult, KeyValue, RequestDraft, ResponseTab, Workspace, copyRequest, freshRequest, initialWorkspace, makeId, row } from './core/models';
 
@@ -38,13 +40,11 @@ interface OpenRequestTab {
 }
 
 @Component({
-  selector:'app-root',standalone:true,providers:[DialogService],imports:[CommonModule,FormsModule,SharedDialogComponent,PortableProjectComponent,ScenarioBuilderComponent],
+  selector:'app-root',standalone:true,providers:[DialogService],imports:[CommonModule,FormsModule,SharedDialogComponent,PortableProjectComponent,ScenarioBuilderComponent,RequestEditorComponent,ResponseViewerComponent],
   templateUrl:'./app.component.html',styleUrl:'./app.component.scss',encapsulation:ViewEncapsulation.None
 })
 export class AppComponent implements OnDestroy, AfterViewChecked {
-  readonly methods:HttpMethod[]=['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS'];
   readonly isDesktop=isTauri();
-  readonly bytes=readableBytes;
   readonly releasesPage=RELEASES_PAGE;
   readonly sourcePage=SOURCE_REPOSITORY;
   readonly docsPage=DOCUMENTATION_URL;
@@ -106,7 +106,6 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   @ViewChild(PortableProjectComponent) private projectManager?:PortableProjectComponent;
   importBusy=false;
   showProjectDialog=false;
-  responseHeight=340;
   private controller:AbortController|null=null;
   private notificationTimer:ReturnType<typeof setTimeout>|null=null;
   private focusedDialog:HTMLElement|null=null;
@@ -264,9 +263,6 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   get totalRequests():number {return this.workspace.collections.reduce((a,c)=>a+c.requests.length,0);}
   get isSaved():boolean{return !!this.activeRequestId;}
   get requestTitle():string{return this.draft.name || 'Untitled request';}
-  get canHaveBody():boolean{return this.draft.method!=='GET'&&this.draft.method!=='HEAD';}
-  get currentResponsePreview():ResponsePreview|null{return this.response?responsePreview(this.response,this.responseMode):null;}
-  get activeVariableCount():number{return Object.keys(activeVariables(this.activeEnvironment)).length;}
   get navigationItems():NavigationItem[] {
     return collectionNavigation(this.workspace,this.filter,this.collapsedFolderIds);
   }
@@ -661,8 +657,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.rememberOpenRequestTabs();
     void this.persist();this.inform('Request deleted');
   }
-  createRow(items:KeyValue[]):void {items.push(row());}
-  removeRow(items:KeyValue[],id:string):void {const i=items.findIndex(x=>x.id===id);if(i>=0)items.splice(i,1);}
+  createRow(items:KeyValue[]):void {if(!addEditableRow(items))this.inform('Row limit reached (200).');}
+  removeRow(items:KeyValue[],id:string):void {removeEditableRow(items,id);}
   createEnvironment():void {
     if(this.workspace.environments.length>=MAX_ENVIRONMENTS){this.inform('Workspace limit reached (80 environments).');return;}
     const environment:Environment={id:makeId(),name:'New environment',variables:[row('baseUrl','http://localhost:3000')]};this.workspace.environments.push(environment);this.workspace.selectedEnvironmentId=environment.id;this.persist();
@@ -690,25 +686,6 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     }finally{this.running=false;this.controller=null;}
   }
   cancelRequest():void {this.controller?.abort();}
-  async copyResponse():Promise<void>{
-    if(!this.response)return;
-    const text=this.responseTab==='body'
-      ? this.response.body
-      : this.response.headers.map(x=>`${x.key}: ${x.value}`).join('\n');
-    try{await navigator.clipboard.writeText(text);this.inform('Full response copied to clipboard');}
-    catch{this.inform('Could not copy; select the text manually');}
-  }
-  async saveResponse():Promise<void> {
-    if(!this.response)return;
-    if(this.response.binary){this.inform('Binary response export is not available in this version.');return;}
-    if(!await this.dialogs.confirm('Response files may contain API keys or private data. Save the full, unencrypted response to your device?'))return;
-    const blob=new Blob([this.response.body],{type:'text/plain;charset=utf-8'});
-    const url=URL.createObjectURL(blob);
-    const anchor=document.createElement('a');
-    anchor.href=url;anchor.download=responseFileName(this.response);anchor.click();
-    setTimeout(()=>URL.revokeObjectURL(url),500);
-    this.inform('Response saved');
-  }
   openProjectManager():void {
     if(this.vaultLocked || this.running || this.scenarioBusy || this.scenarioSaving || this.dialogs.request)return;
     this.showProjectDialog=true;this.closePopup();
@@ -802,6 +779,4 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   formatDate(value:string):string {const d=new Date(value);return Number.isNaN(d.getTime())?'':d.toLocaleString();}
   methodStyle(method:HttpMethod):string{return method.toLowerCase();}
-  responseStatus():string {const x=this.response?.status;return !x?'':x>=200&&x<300?'success':x>=400?'error':'warning';}
-  urlHasVariables():boolean{return /\{\{.+?\}\}/.test(this.draft.url);}
 }
