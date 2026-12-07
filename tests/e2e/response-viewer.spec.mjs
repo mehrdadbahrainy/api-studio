@@ -43,8 +43,12 @@ test('request and response view settings remain isolated between request tabs',a
   await page.locator('.response-format-control').getByRole('button',{name:'Raw'}).click();
   await page.locator('.editor-tabs').getByRole('button',{name:'Authorization'}).click();
   await page.getByRole('button',{name:'Open new request tab'}).click();
+  await expect(page.getByRole('tab',{name:'Open Untitled request'})).toHaveAttribute('aria-selected','true');
+  await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue('https://jsonplaceholder.typicode.com/todos/1');
   await page.getByRole('textbox',{name:'Request URL'}).fill(fixture+'/preview-tab-b');
+  const sent=page.waitForRequest(r=>r.url()===fixture+'/preview-tab-b');
   await page.getByRole('button',{name:'Send',exact:true}).click();
+  await sent;
   await expect(page.locator('.response-code')).toContainText('"tab": "B"');
   await page.getByRole('tab',{name:'Open Get a sample TODO'}).click();
   await expect(page.locator('.response-code')).toHaveText('{"tab":"A"}');

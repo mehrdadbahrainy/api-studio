@@ -7,6 +7,7 @@ import { SystemWorkspace } from './core/system-workspace';
 import { MAX_EDITOR_TABS, readTabPreferences, requestIsDirty, resolveSavedTabIds, writeTabPreferences } from './core/editor-tab-state';
 import { COLLAPSED_SIDEBAR_WIDTH, DEFAULT_SIDEBAR_WIDTH, clampSidebarWidth, readSidebarPreferences, writeSidebarPreferences } from './core/sidebar-state';
 import { checkForUpdates, RELEASES_PAGE } from './core/update-check';
+import {RequestTabStore,OpenRequestTab,createRequestTab} from './core/request-tab-store';
 import { ResponseMode } from './core/response-viewer';
 import { Folder } from './core/models';
 import { collectionNavigation, ensureFolderPath, folderBreadcrumb, NavigationItem } from './core/folder-utils';
@@ -27,17 +28,6 @@ import { addEditableRow, removeEditableRow, RequestValidationError } from './cor
 import { RequestTransportError } from './core/network-errors';
 import { AuthMode, BodyMode, Collection, EditorTab, Environment, HistoryEntry, HttpMethod, HttpResult, KeyValue, RequestDraft, ResponseTab, Workspace, copyRequest, freshRequest, initialWorkspace, makeId, row } from './core/models';
 
-interface OpenRequestTab {
-  key: string;
-  savedId: string | null;
-  draft: RequestDraft;
-  collectionId: string | null;
-  response: HttpResult | null;
-  error: string;
-  editorTab: EditorTab;
-  responseTab: ResponseTab;
-  responseMode:ResponseMode;
-}
 
 @Component({
   selector:'app-root',standalone:true,providers:[DialogService],imports:[CommonModule,FormsModule,SharedDialogComponent,PortableProjectComponent,ScenarioBuilderComponent,RequestEditorComponent,ResponseViewerComponent],
@@ -72,24 +62,35 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   updateCheckError='';
   private secureWorkspace:SecureWorkspace|SystemWorkspace|null=null;
   workspace:Workspace;
-  draft:RequestDraft;
-  activeRequestId:string|null=null;
-  activeCollectionId:string|null=null;
-  editorTab:EditorTab='params';
-  responseTab:ResponseTab='body';
-  responseMode:ResponseMode='formatted';
+  get draft():RequestDraft{return this.tabStore.current.draft;}
+  set draft(value:RequestDraft){this.tabStore.current.draft=value;}
+  get activeRequestId():string|null{return this.tabStore.current.savedId;}
+  set activeRequestId(value:string|null){this.tabStore.current.savedId=value;}
+  get activeCollectionId():string|null{return this.tabStore.current.collectionId;}
+  set activeCollectionId(value:string|null){this.tabStore.current.collectionId=value;}
+  get editorTab():EditorTab{return this.tabStore.current.editorTab;}
+  set editorTab(value:EditorTab){this.tabStore.current.editorTab=value;}
+  get responseTab():ResponseTab{return this.tabStore.current.responseTab;}
+  set responseTab(value:ResponseTab){this.tabStore.current.responseTab=value;}
+  get responseMode():ResponseMode{return this.tabStore.current.responseMode;}
+  set responseMode(value:ResponseMode){this.tabStore.current.responseMode=value;}
   sidebarTab:'collections'|'history'|'scenarios'='collections';
-  requestTabs:OpenRequestTab[]=[];
-  activeTabKey='';
+  private readonly tabStore=new RequestTabStore();
+  get requestTabs():OpenRequestTab[]{return this.tabStore.tabs;}
+  set requestTabs(value:OpenRequestTab[]){this.tabStore.tabs=value;}
+  get activeTabKey():string{return this.tabStore.activeKey;}
   pendingCloseTabKey:string|null=null;
   sidebarWidth=DEFAULT_SIDEBAR_WIDTH;
   sidebarCollapsed=false;
   isResizingSidebar=false;
   collapsedCollectionIds=new Set<string>();
   collapsedFolderIds=new Set<string>();
-  response:HttpResult|null=null;
+  get response():HttpResult|null{return this.tabStore.current.response;}
+  set response(value:HttpResult|null){this.tabStore.current.response=value;}
   running=false;
-  error='';
+  private savingRequest=false;
+  get error():string{return this.tabStore.current.error;}
+  set error(value:string){this.tabStore.current.error=value;}
   warning='';
   notice='';
   showEnvironments=false;
@@ -321,14 +322,14 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.inform('Folder removed, requests preserved');
   }
 
-  get activeRequestTab():OpenRequestTab|undefined { return this.requestTabs.find(t=>t.key===this.activeTabKey); }
+  get activeRequestTab():OpenRequestTab|undefined { return this.tabStore.active; }
   isTabDirty(tab:OpenRequestTab):boolean {
     const saved=tab.savedId?this.workspace.collections.flatMap(c=>c.requests).find(r=>r.id===tab.savedId)??null:null;
     const destination=tab.key===this.activeTabKey?this.activeCollectionId:tab.collectionId;
     return requestIsDirty(tab.draft,saved,destination);
   }
   private newTab(draft:RequestDraft,savedId:string|null,collectionId:string|null):OpenRequestTab {
-    return {key:makeId(),savedId,draft:copyRequest(draft),collectionId,response:null,error:'',editorTab:'params',responseTab:'body',responseMode:'formatted'};
+    return createRequestTab(draft,savedId,collectionId);
   }
   private savedTabPreferences():{requestIds:string[];activeRequestId:string|null} {
     // The active editor may have just been saved before its tab.savedId was
@@ -351,29 +352,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       writeTabPreferences(typeof localStorage==='undefined'?null:localStorage,preferences);
     }
   }
-  private syncActiveRequestTab():void {
-    const tab=this.activeRequestTab;
-    if(!tab)return;
-    tab.draft=this.draft;
-    tab.savedId=this.activeRequestId;
-    tab.collectionId=this.activeCollectionId;
-    tab.response=this.response;
-    tab.error=this.error;
-    tab.editorTab=this.editorTab;
-    tab.responseTab=this.responseTab;
-    tab.responseMode=this.responseMode;
-  }
-  private showRequestTab(tab:OpenRequestTab):void {
-    this.activeTabKey=tab.key;
-    this.draft=tab.draft;
-    this.activeRequestId=tab.savedId;
-    this.activeCollectionId=tab.collectionId;
-    this.response=tab.response;
-    this.error=tab.error;
-    this.editorTab=tab.editorTab;
-    this.responseTab=tab.responseTab;
-    this.responseMode=tab.responseMode;
-  }
+  private showRequestTab(tab:OpenRequestTab):void {this.tabStore.select(tab);}
   private restoreRequestTabs():void {
     const prefs=this.isDesktop && this.workspace.openTabState
       ? this.workspace.openTabState
@@ -394,17 +373,15 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   switchRequestTab(key:string):void {
     if(this.activeTabKey===key)return;
-    if(this.running){this.inform('Cancel or finish the current request before switching tabs.');return;}
+    if(this.running || this.savingRequest){this.inform('Finish the current operation before switching tabs.');return;}
     const tab=this.requestTabs.find(t=>t.key===key);
     if(!tab)return;
-    this.syncActiveRequestTab();
     this.showRequestTab(tab);
     this.rememberOpenRequestTabs();
   }
   private openDraftTab(draft:RequestDraft,savedId:string|null,collectionId:string|null):void {
-    if(this.running){this.inform('Finish or cancel the running request before opening another tab.');return;}
+    if(this.running || this.savingRequest){this.inform('Finish the current operation before opening another tab.');return;}
     if(this.requestTabs.length>=MAX_EDITOR_TABS){this.inform('Close a tab before opening another (12 tab limit).');return;}
-    this.syncActiveRequestTab();
     const tab=this.newTab(draft,savedId,collectionId);
     this.requestTabs.push(tab);
     this.showRequestTab(tab);
@@ -413,10 +390,9 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.rememberOpenRequestTabs();
   }
   requestCloseTab(key:string):void {
-    if(this.running){this.inform('Cancel the active request before closing a tab.');return;}
+    if(this.running || this.savingRequest){this.inform('Finish the current operation before closing a tab.');return;}
     const tab=this.requestTabs.find(t=>t.key===key);
     if(!tab)return;
-    this.syncActiveRequestTab();
     if(this.isTabDirty(tab)){this.pendingCloseTabKey=key;return;}
     this.removeRequestTab(key);
   }
@@ -590,7 +566,6 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   async deleteCollection(collection:Collection):Promise<void> {
     if(this.running){this.inform('Finish the running request first.');return;}
     if(!await this.dialogs.confirm(`Delete "${collection.name}" and all ${collection.requests.length} saved requests? Unsaved tabs in this Collection will also be discarded.`))return;
-    this.syncActiveRequestTab();
     const removedIds=new Set(collection.requests.map(r=>r.id));
     this.workspace.collections=this.workspace.collections.filter(c=>c.id!==collection.id);
     this.collapsedCollectionIds.delete(collection.id);this.rememberLayout();
@@ -604,6 +579,11 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     void this.persist();this.inform('Collection removed');
   }
   async saveRequest():Promise<void> {
+    if(this.savingRequest || this.running || this.vaultLocked)return;
+    this.savingRequest=true;
+    try{await this.commitRequest();}finally{this.savingRequest=false;}
+  }
+  private async commitRequest():Promise<void> {
     if(!this.draft.url.trim()){this.error='Enter a request URL before saving.';return;}
     const destination=this.workspace.collections.find(c=>c.id===this.activeCollectionId)??this.workspace.collections[0];
     if(!destination){this.showCreateCollection=true;this.inform('Create a collection before saving.');return;}
@@ -645,7 +625,6 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   async deleteRequest():Promise<void> {
     if(this.running){this.inform('Finish the running request first.');return;}
     if(!this.activeRequestId || !await this.dialogs.confirm('Delete this saved request? Unsaved edits to this request will also be discarded.'))return;
-    this.syncActiveRequestTab();
     const deleted=this.activeRequestId;
     for(const c of this.workspace.collections)c.requests=c.requests.filter(r=>r.id!==deleted);
     this.requestTabs=this.requestTabs.filter(t=>t.savedId!==deleted);
@@ -667,18 +646,19 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   changeEnvironment(id:string):void {this.workspace.selectedEnvironmentId=id||null;this.persist();}
   toggleEnvironmentDialog():void{this.showEnvironments=!this.showEnvironments;this.showMenu=false;}
   async send():Promise<void> {
-    if(this.running || this.vaultLocked)return;
+    if(this.running || this.savingRequest || this.vaultLocked)return;
     const sentDraft=copyRequest(this.draft);
+    const origin=this.tabStore.current;
     this.error='';this.response=null;this.responseTab='body';this.responseMode='formatted';this.running=true;
     this.controller=new AbortController();
     try {
       const result=await executeRequest(sentDraft,this.activeEnvironment,{signal:this.controller.signal});
-      this.response=result;
+      origin.response=result;
       this.workspace.history=addHistory(this.workspace.history,sentDraft,result.status,result.durationMs);
       this.persist();
     }catch(err:unknown){
       const message=err instanceof Error?err.message:String(err);
-      this.error=this.controller?.signal.aborted
+      origin.error=this.controller?.signal.aborted
         ? 'Request cancelled.'
         : (err instanceof RequestValidationError || err instanceof RequestTransportError)
           ? message : 'Request failed unexpectedly. Please check the request and try again.';

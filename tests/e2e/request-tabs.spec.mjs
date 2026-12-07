@@ -34,6 +34,8 @@ test('unsaved draft stays in its own tab and safe-close supports cancel and disc
   await page.getByRole('textbox',{name:'Request URL'}).fill('https://example.test/unsaved');
   await expect(page.getByText('Unsaved changes',{exact:true}).last()).toBeVisible();
   await newTab(page).click();
+  await expect(page.getByRole('tab',{name:'Open Untitled request'})).toHaveAttribute('aria-selected','true');
+  await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue('https://jsonplaceholder.typicode.com/todos/1');
   await page.getByRole('textbox',{name:'Request URL'}).fill('https://example.test/second');
   await page.getByRole('tab',{name:'Open Unfinished post'}).click();
   await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue('https://example.test/unsaved');

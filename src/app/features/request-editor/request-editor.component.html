@@ -1,9 +1,9 @@
 <section class="request-section card" aria-label="HTTP request">
         <div class="request-bar">
-          <select class="method-picker" [(ngModel)]="draft.method" aria-label="HTTP method" [ngClass]="methodStyle(draft.method)">
+          <select class="method-picker" [ngModel]="draft.method" (ngModelChange)="draft.method=$event" aria-label="HTTP method" [ngClass]="methodStyle(draft.method)">
             @for (method of methods; track method){<option [value]="method">{{method}}</option>}
           </select>
-          <input class="url-input" type="text" [(ngModel)]="draft.url" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Request URL" placeholder="https://api.example.com/v1/resource" (keydown.enter)="requestSend()">
+          <input class="url-input" type="text" [value]="draft.url" (input)="draft.url=$any($event.target).value" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Request URL" placeholder="https://api.example.com/v1/resource" (keydown.enter)="requestSend()">
           @if(running){<button type="button" class="send-button stop" (click)="cancel.emit()">Cancel <span aria-hidden="true">■</span></button>}
           @else {<button type="button" class="send-button" (click)="requestSend()">Send <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#arrow-right"></use></svg></button>}
         </div>

@@ -137,7 +137,7 @@
     </nav>
     <div class="page-content">
       <div class="headline">
-        <div><p class="kicker">REQUEST BUILDER</p><h1><input class="request-name-input" [(ngModel)]="draft.name" maxlength="160" aria-label="Request name" placeholder="Untitled request"><span class="draft-indicator" [class.is-dirty]="activeRequestTab && isTabDirty(activeRequestTab)">{{activeRequestTab && isTabDirty(activeRequestTab)?'Unsaved changes':'Saved'}}</span></h1><p class="subline">Create, send, and inspect HTTP requests. Everything stays on your device.</p></div>
+        <div><p class="kicker">REQUEST BUILDER</p><h1><input class="request-name-input" [value]="draft.name" (input)="draft.name=$any($event.target).value" maxlength="160" aria-label="Request name" placeholder="Untitled request"><span class="draft-indicator" [class.is-dirty]="activeRequestTab && isTabDirty(activeRequestTab)">{{activeRequestTab && isTabDirty(activeRequestTab)?'Unsaved changes':'Saved'}}</span></h1><p class="subline">Create, send, and inspect HTTP requests. Everything stays on your device.</p></div>
         <div class="headline-actions"><label class="collection-selector" title="Selecting another Collection and saving moves this request"><span>Save to / Move</span><select [ngModel]="activeCollectionId" (ngModelChange)="onCollectionSelection($event)" aria-label="Destination collection">@for(collection of workspace.collections;track collection.id){<option [ngValue]="collection.id">{{collection.name}}</option>}</select></label><button type="button" class="button outline" (click)="renameCurrentRequest()">Rename</button><button type="button" class="button outline" (click)="duplicateRequest()">Duplicate</button><button type="button" class="button outline" (click)="saveRequest()" title="Save request (Ctrl+S)"><svg class="ui-icon" viewBox="0 0 24 24"><use href="assets/lucide.svg#save"></use></svg> Save request</button></div>
       </div>
 
@@ -147,8 +147,10 @@
       @if (updateInfo && !updateStatus?.updateAvailable) {<div class="alert info"><span>i</span><span>{{updateInfo}} <a [href]="releasesPage" (click)="openProjectLink($event,releasesPage)" target="_blank" rel="noopener noreferrer">GitHub Releases</a></span><button type="button" (click)="updateInfo=''" aria-label="Dismiss update status"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#x"></use></svg></button></div>}
       @if (error) {<div class="alert error" role="alert"><span>!</span><span>{{error}}</span><button type="button" (click)="error=''" aria-label="Dismiss error"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#x"></use></svg></button></div>}
 
-      <app-request-editor [draft]="draft" [editorTab]="editorTab" [running]="running" [isDesktop]="isDesktop" (tabChange)="editorTab=$event" (sendRequested)="send()" (cancel)="cancelRequest()" (notice)="inform($event)"/>
-      <app-response-viewer [response]="response" [responseTab]="responseTab" [responseMode]="responseMode" [running]="running" [error]="error" (tabChange)="responseTab=$event" (modeChange)="responseMode=$event" (notice)="inform($event)"/>
+      @for(tabKey of [activeTabKey];track tabKey){
+        <app-request-editor [draft]="draft" [editorTab]="editorTab" [running]="running" [isDesktop]="isDesktop" (tabChange)="editorTab=$event" (sendRequested)="send()" (cancel)="cancelRequest()" (notice)="inform($event)"/>
+        <app-response-viewer [response]="response" [responseTab]="responseTab" [responseMode]="responseMode" [running]="running" [error]="error" (tabChange)="responseTab=$event" (modeChange)="responseMode=$event" (notice)="inform($event)"/>
+      }
       <footer class="status-footer"><span><span class="footer-indicator"></span>API Studio <span class="footer-divider">•</span> Local-first REST workspace</span><span>{{totalRequests}} saved requests <span class="footer-divider">•</span> {{workspace.history.length}} history entries</span></footer>
     </div>
   </main>
