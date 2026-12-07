@@ -17,6 +17,8 @@ test('selected scenario template is reviewed, downloaded and reopened without ch
   await d.getByRole('combobox',{name:'Project scenario'}).selectOption('s');
   await d.getByRole('button',{name:'Create scenario template'}).click();
   const editor=d.getByRole('textbox',{name:'Project JSON'});
+  await expect(d.getByRole('status')).toContainText('Template created');
+  await expect(editor).toHaveValue(/"format": "api-studio-project"/);
   const text=await editor.inputValue();
   expect(text).not.toContain('private-fixture-token');expect(text).not.toContain('private-fixture-host');
   expect(JSON.parse(text).scenarios[0].id).toBe('s');
@@ -34,6 +36,7 @@ test('selected scenario template is reviewed, downloaded and reopened without ch
   await page.getByRole('button',{name:'Portable projects (CLI / Git)'}).click();
   await d.getByLabel('Open project JSON',{exact:true}).setInputFiles({name:'project.json',mimeType:'application/json',buffer:downloaded});
   await expect(d.getByRole('status')).toContainText('Project opened');
+  await expect(editor).toHaveValue(/"format": "api-studio-project"/);
   expect(JSON.parse(await editor.inputValue()).scenarios[0].id).toBe('s');
   expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(before);
 });
