@@ -166,3 +166,25 @@ test('cancel aborts a running scenario and skips its remaining request', async (
   await expect(report).toContainText('1 Skipped');
   expect(later).toBe(0);
 });
+
+test('discard cancellation keeps draft, confirmed discard preserves saved workspace and run cancellation sends nothing',async({page})=>{
+  await seedFlow(page);
+  await page.getByRole('tab',{name:'Scenarios'}).click();
+  await page.getByRole('button',{name:'Create scenario'}).click();
+  const dialog=page.getByRole('dialog',{name:'Scenario Builder'});
+  await dialog.getByRole('textbox',{name:'Scenario name'}).fill('Unsaved QA');
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  await answerDialog(page,false);
+  await expect(dialog.getByRole('textbox',{name:'Scenario name'})).toHaveValue('Unsaved QA');
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  await answerDialog(page,true);
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('api-studio.workspace.v1')).scenarios)).toBeUndefined();
+  await page.getByRole('button',{name:'Create scenario'}).click();
+  let requests=0;page.on('request',r=>{if(r.url().includes('/scenario/login'))requests++;});
+  await dialog.getByRole('button',{name:'Run scenario'}).click();
+  await answerDialog(page,false);
+  await expect(dialog.getByRole('button',{name:'Run scenario'})).toBeEnabled();
+  await expect(dialog.locator('.scenario-results')).toHaveCount(0);
+  expect(requests).toBe(0);
+});
