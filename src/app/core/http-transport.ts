@@ -3,6 +3,7 @@ import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
 import { Environment, HttpResult, RequestDraft, row } from './models';
 import { prepareRequest } from './request-utils';
 import { describeNetworkError } from './network-errors';
+import { executeHeadlessRequest } from './headless-http';
 
 const MAX_DISPLAY_BYTES = 5 * 1024 * 1024;
 export interface SendOptions { signal?: AbortSignal; timeoutMs?: number; }
@@ -51,4 +52,12 @@ async function sendWithController(url: string, init: RequestInit, signal: AbortS
   }
   const elapsed = Math.round(performance.now() - start);
   return {status:response.status,statusText:response.statusText,durationMs:elapsed,sizeBytes,headers:[...response.headers.entries()].map(([key,value])=>row(key,value)),body,contentType,binary};
+}
+
+/** Portable projects never follow redirects or use ambient browser credentials. */
+export function executePortableRequest(draft: RequestDraft, environment?: Environment, options: SendOptions = {}): Promise<HttpResult> {
+  const sender: typeof fetch = isTauri()
+    ? (input, init) => nativeFetch(input, {...init, maxRedirections: 0})
+    : (input, init) => window.fetch(input, init);
+  return executeHeadlessRequest(draft, environment, options, sender);
 }

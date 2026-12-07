@@ -463,18 +463,38 @@
 @if(showProjectDialog){
   <div class="modal-backdrop">
     <section class="modal project-dialog" role="dialog" aria-modal="true" aria-label="Portable projects">
-      <div class="modal-heading"><h2>Portable projects</h2><button type="button" class="button" (click)="closeProjectManager()">Close project</button></div>
+      <div class="modal-heading"><h2>Portable projects</h2><button type="button" class="button" [disabled]="projectRunBusy" (click)="closeProjectManager()">Close project</button></div>
       <div class="project-body">
-        <p>Open or create a Git-friendly template for CLI execution. This editor is separate from your private workspace. No requests are sent here.</p>
-        <label>Saved scenario <select aria-label="Project scenario" [(ngModel)]="projectScenarioId" [disabled]="projectReading"><option value="">Select a saved scenario</option>@for(s of workspace.scenarios??[];track s.id){<option [value]="s.id">{{s.name}}</option>}</select></label>
-        <button type="button" class="button" [disabled]="!projectScenarioId || projectReading" (click)="buildProjectTemplate()">Create scenario template</button>
-        <label>Open project JSON <input type="file" aria-label="Open project JSON" accept=".json,application/json" [disabled]="projectReading" (change)="openPortableProject($event)"></label>
-        <label>Project JSON <textarea aria-label="Project JSON" [(ngModel)]="projectText" (ngModelChange)="projectEdited()" [disabled]="projectReading" spellcheck="false" rows="12"></textarea></label>
+        <p>Open or create a Git-friendly template for CLI execution. This editor is separate from your private workspace. Requests are sent only when you explicitly confirm a run.</p>
+        <label>Saved scenario <select aria-label="Project scenario" [(ngModel)]="projectScenarioId" [disabled]="projectReading || projectRunBusy"><option value="">Select a saved scenario</option>@for(s of workspace.scenarios??[];track s.id){<option [value]="s.id">{{s.name}}</option>}</select></label>
+        <button type="button" class="button" [disabled]="!projectScenarioId || projectReading || projectRunBusy" (click)="buildProjectTemplate()">Create scenario template</button>
+        <label>Open project JSON <input type="file" aria-label="Open project JSON" accept=".json,application/json" [disabled]="projectReading || projectRunBusy" (change)="openPortableProject($event)"></label>
+        <label>Project JSON <textarea aria-label="Project JSON" [(ngModel)]="projectText" (ngModelChange)="projectEdited()" [disabled]="projectReading || projectRunBusy" spellcheck="false" rows="12"></textarea></label>
         <p class="project-warning">Environment values are not copied from the workspace. Review all free-form URLs, headers, bodies, names and assertions for secrets. Do not enter real credentials in this editor.</p>
-        <label class="project-review"><input type="checkbox" [(ngModel)]="projectReviewed" [disabled]="projectReading"> I reviewed this template and removed private values.</label>
+        <label class="project-review"><input type="checkbox" [(ngModel)]="projectReviewed" (ngModelChange)="clearProjectRun()" [disabled]="projectReading || projectRunBusy"> I reviewed this template and removed private values.</label>
         @if(projectError){<p role="alert" class="scenario-error">{{projectError}}</p>}
         @if(projectMessage){<p role="status">{{projectMessage}}</p>}
-        <div class="project-actions"><button type="button" class="button" [disabled]="!projectText || projectReading" (click)="validatePortableProject()">Validate project</button><button type="button" class="button primary" [disabled]="!projectReviewed || !projectText || projectReading" (click)="savePortableProject()">Download project JSON</button></div>
+        <div class="project-actions"><button type="button" class="button" [disabled]="!projectText || projectReading || projectRunBusy" (click)="validatePortableProject()">Validate project</button><button type="button" class="button primary" [disabled]="!projectReviewed || !projectText || projectReading || projectRunBusy" (click)="savePortableProject()">Download project JSON</button></div>
+
+        <button type="button" class="button" [disabled]="!projectReviewed || !projectText || projectReading || projectRunBusy" (click)="prepareProjectRun()">Prepare project run</button>
+        @if(projectRunDefinition;as project){
+          <fieldset class="project-body" [disabled]="projectRunBusy">
+            <legend>Run portable scenario</legend>
+            <label>Scenario <select aria-label="Run project scenario" [(ngModel)]="projectRunScenario"><option value="">Select scenario</option>@for(s of project.scenarios;track s.id){<option [value]="s.id">{{s.name}}</option>}</select></label>
+            <label>Environment <select aria-label="Run project environment" [ngModel]="projectRunEnvironment" (ngModelChange)="changeProjectRunEnvironment($event)"><option value="">Select environment</option>@for(e of project.environments;track e.id){<option [value]="e.id">{{e.name}}</option>}</select></label>
+            @for(name of projectSecretNames;track name){<label>{{name}} <input type="password" autocomplete="off" [attr.aria-label]="'External value '+name" [(ngModel)]="projectSecretValues[name]"></label>}
+            <button type="button" class="button primary" [disabled]="!projectRunScenario || !projectRunEnvironment" (click)="runPortableProject()">Run portable scenario</button>
+          </fieldset>
+        }
+        @if(projectRunBusy){<button type="button" class="button" (click)="cancelPortableRun()">Cancel project run</button>}
+        @if(projectRunResult;as report){
+          <div class="scenario-results" role="status" aria-label="Portable scenario results">
+            <p>{{report.passed}} Passed / {{report.failed}} Failed / {{report.skipped}} Skipped / {{report.cancelled}} Cancelled</p>
+            @for(step of report.steps;track $index){<p>Step {{$index+1}}: {{step.state}}</p>}
+            <button type="button" class="button" (click)="exportPortableReport('json')">Export project JSON report</button>
+            <button type="button" class="button" (click)="exportPortableReport('junit')">Export project JUnit report</button>
+          </div>
+        }
       </div>
     </section>
   </div>

@@ -10,7 +10,7 @@ export interface HeadlessOptions { signal?: AbortSignal; timeoutMs?: number; }
  * arbitrary headers or bodies, which must not be forwarded to another origin.
  */
 export async function executeHeadlessRequest(draft: RequestDraft, environment?: Environment,
-  options: HeadlessOptions = {}): Promise<HttpResult> {
+  options: HeadlessOptions = {}, fetcher: typeof fetch = globalThis.fetch): Promise<HttpResult> {
   const {url, init} = prepareRequest(draft, environment);
   const timeoutMs = options.timeoutMs ?? 30000;
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600000)
@@ -23,8 +23,8 @@ export async function executeHeadlessRequest(draft: RequestDraft, environment?: 
   const timer = setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
   const start = performance.now();
   try {
-    const response = await globalThis.fetch(url,{...init,redirect:'manual',signal:controller.signal});
-    if (response.status >= 300 && response.status < 400 && response.headers.has('location')) {
+    const response = await fetcher(url,{...init,redirect:'manual',credentials:'omit',signal:controller.signal});
+    if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400 && response.headers.has('location'))) {
       await response.body?.cancel();
       throw new RequestTransportError('unreachable','Redirects are disabled in headless mode.');
     }

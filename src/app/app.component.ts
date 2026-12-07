@@ -11,10 +11,11 @@ import { ResponseMode, ResponsePreview, responsePreview, responseFileName } from
 import { Folder } from './core/models';
 import { collectionNavigation, ensureFolderPath, folderBreadcrumb, NavigationItem } from './core/folder-utils';
 import { CHANGELOG_URL, DOCUMENTATION_URL, ISSUES_URL, LICENSE_URL, PERSIAN_GUIDE_URL, SOURCE_REPOSITORY, UpdateStatus } from './core/release-catalog';
-import { executeRequest } from './core/http-transport';
+import { executeRequest, executePortableRequest } from './core/http-transport';
 import { ScenarioAssertion, ScenarioDefinition, ScenarioExtraction, ScenarioRunResult, ScenarioStep, runScenario } from './core/scenario-runner';
 import { redactedScenarioReport } from './core/scenario-report';
-import { MAX_PROJECT_BYTES, parseProject, serializeProject } from './core/project-format';
+import { junitScenarioReport } from './core/junit-report';
+import { MAX_PROJECT_BYTES, parseProject, serializeProject, projectRuntime, PortableProject } from './core/project-format';
 import { scenarioProjectTemplate } from './core/project-template';
 import { MAX_SCENARIOS, parseScenarios } from './core/scenario-storage';
 import { loadWorkspace, saveWorkspace, downloadJson } from './core/storage';
@@ -111,6 +112,13 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   projectError='';
   projectReading=false;
   private projectReadGeneration=0;
+  projectRunDefinition:PortableProject|null=null;
+  projectRunScenario='';
+  projectRunEnvironment='';
+  projectSecretValues:Record<string,string>=Object.create(null);
+  projectRunBusy=false;
+  projectRunResult:ScenarioRunResult|null=null;
+  private projectRunController:AbortController|null=null;
   responseHeight=340;
   private controller:AbortController|null=null;
   private notificationTimer:ReturnType<typeof setTimeout>|null=null;
@@ -157,7 +165,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       void this.checkUpdates(true);
     }
   }
-  ngOnDestroy():void {this.controller?.abort();this.scenarioController?.abort();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.isResizingSidebar=false;}
+  ngOnDestroy():void {this.controller?.abort();this.scenarioController?.abort();this.projectRunController?.abort();this.clearProjectRun();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.isResizingSidebar=false;}
   private openWorkspace(workspace:Workspace, vault:SecureWorkspace|SystemWorkspace, mode:'system'|'password'):void {
     this.secureWorkspace=vault;
     this.workspace=workspace;
@@ -868,10 +876,12 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.projectMessage='';this.projectError='';this.showProjectDialog=true;this.closePopup();
   }
   closeProjectManager():void {
+    if(this.projectRunBusy)return;
+    this.clearProjectRun();
     this.projectReadGeneration++;this.projectReading=false;this.showProjectDialog=false;
     this.projectText='';this.projectReviewed=false;this.projectMessage='';this.projectError='';
   }
-  projectEdited():void {this.projectReviewed=false;this.projectMessage='';this.projectError='';}
+  projectEdited():void {this.clearProjectRun();this.projectReviewed=false;this.projectMessage='';this.projectError='';}
   buildProjectTemplate():void {
     if(this.vaultLocked || !this.showProjectDialog || this.projectReading)return;
     if(this.projectText && !confirm('Replace the current unsaved project text?'))return;
@@ -899,6 +909,48 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.projectError='';this.projectMessage='';
     try{parseProject(this.projectText);this.projectMessage='Project structure is valid. No HTTP requests sent.';}
     catch{this.projectError='Invalid portable project. Check the format, references and credential placeholders.';}
+  }
+  clearProjectRun():void {
+    this.projectRunDefinition=null;this.projectRunScenario='';this.projectRunEnvironment='';
+    this.projectSecretValues=Object.create(null);this.projectRunResult=null;
+  }
+  prepareProjectRun():void {
+    if(this.projectReading || this.projectRunBusy || this.vaultLocked || !this.projectReviewed)return;
+    this.clearProjectRun();this.projectError='';this.projectMessage='';
+    try {
+      this.projectRunDefinition=parseProject(this.projectText);
+      this.projectMessage='Select a scenario and environment. Enter external values for this run only.';
+    }catch{this.projectError='Invalid portable project. No requests sent.';}
+  }
+  changeProjectRunEnvironment(value:string):void {
+    this.projectRunEnvironment=value;this.projectSecretValues=Object.create(null);this.projectRunResult=null;
+  }
+  get projectSecretNames():string[] {
+    const env=this.projectRunDefinition?.environments.find(e=>e.id===this.projectRunEnvironment);
+    return [...new Set((env?.variables??[]).flatMap(v=>v.enabled && v.source==='env'?[v.env]:[]))];
+  }
+  async runPortableProject():Promise<void> {
+    if(this.projectRunBusy || this.projectReading || this.vaultLocked || !this.projectReviewed || !this.projectRunDefinition)return;
+    this.projectError='';this.projectMessage='';this.projectRunResult=null;
+    try {
+      const project=parseProject(this.projectText);
+      const scenario=project.scenarios.find(s=>s.id===this.projectRunScenario);
+      if(!scenario)throw new Error('Invalid scenario');
+      const workspace=projectRuntime(project,this.projectRunEnvironment,name=>this.projectSecretValues[name]);
+      if(!confirm('Execute the selected project scenario? Review every endpoint and request first. Requests may modify remote data.'))return;
+      this.projectRunBusy=true;this.projectRunController=new AbortController();
+      this.projectSecretValues=Object.create(null);
+      this.projectRunResult=await runScenario(scenario,workspace,executePortableRequest,{signal:this.projectRunController.signal});
+    }catch{this.projectError='Project run could not start or complete. Check the scenario, environment and required values.';}
+    finally{this.projectRunBusy=false;this.projectRunController=null;this.projectSecretValues=Object.create(null);}
+  }
+  cancelPortableRun():void {this.projectRunController?.abort();}
+  exportPortableReport(format:'json'|'junit'):void {
+    if(this.projectRunBusy || !this.projectRunResult)return;
+    if(format==='json'){downloadJson(redactedScenarioReport(this.projectRunResult),'api-studio-project-report.json');return;}
+    const url=URL.createObjectURL(new Blob([junitScenarioReport(this.projectRunResult)],{type:'application/xml'}));
+    const a=document.createElement('a');a.href=url;a.download='api-studio-project-report.xml';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),500);
   }
   savePortableProject():void {
     if(!this.projectReviewed || this.vaultLocked || !this.showProjectDialog || this.projectReading)return;

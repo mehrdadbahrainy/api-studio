@@ -51,3 +51,49 @@ test('invalid file and invalid edited text preserve workspace and cannot downloa
   await expect(d.getByRole('alert')).toContainText('Nothing was downloaded');
   expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(before);
 });
+
+async function prepareRun(page,slow=false){
+  const d=await open(page);
+  const p={format:'api-studio-project',version:1,folders:[],collections:[{id:'c',name:'Orders',requests:[
+    {...request,url:slow?'http://127.0.0.1:4311/delay?ms=5000':'http://127.0.0.1:4311/scenario/login',method:slow?'GET':'POST',authMode:'none',bearerToken:'',bodyMode:slow?'none':'json',body:slow?'':'{"username":"qa"}'}
+  ]}],environments:[{id:'local',name:'Local',variables:[{id:'v',enabled:true,key:'privateValue',source:'env',env:'TEST_VALUE'}]}],scenarios:[{id:'s',name:'Flow',stopOnFailure:true,steps:[{id:'step',requestId:'r',assertions:[{kind:'status-equals',expected:200}],extractions:[]}]}]};
+  await d.getByRole('textbox',{name:'Project JSON'}).fill(JSON.stringify(p));
+  await d.getByRole('checkbox').check();
+  await d.getByRole('button',{name:'Prepare project run'}).click();
+  await d.getByRole('combobox',{name:'Run project scenario'}).selectOption('s');
+  await d.getByRole('combobox',{name:'Run project environment'}).selectOption('local');
+  return d;
+}
+test('portable GUI run requires external values and explicit confirmation, exports redacted reports',async({page})=>{
+  const d=await prepareRun(page);
+  const before=await page.evaluate(key=>localStorage.getItem(key),key);
+  let hits=0;page.on('request',r=>{if(r.url().includes('/scenario/login'))hits++;});
+  await d.getByRole('button',{name:'Run portable scenario'}).click();
+  await expect(d.getByRole('alert')).toContainText('Project run could not start');
+  expect(hits).toBe(0);
+  await d.getByLabel('External value TEST_VALUE').fill('synthetic-secret-value');
+  page.once('dialog',x=>x.dismiss());
+  await d.getByRole('button',{name:'Run portable scenario'}).click();
+  expect(hits).toBe(0);
+  await d.getByLabel('External value TEST_VALUE').fill('synthetic-secret-value');
+  page.once('dialog',x=>x.accept());
+  await d.getByRole('button',{name:'Run portable scenario'}).click();
+  await expect(d.getByRole('status',{name:'Portable scenario results'})).toContainText('1 Passed');
+  await expect(d.getByLabel('External value TEST_VALUE')).toHaveValue('');
+  const [download]=await Promise.all([page.waitForEvent('download'),d.getByRole('button',{name:'Export project JUnit report'}).click()]);
+  const report=await readFile(await download.path(),'utf8');
+  expect(report).toContain('failures="0"');expect(report).not.toContain('synthetic-secret-value');
+  expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(before);
+});
+test('portable GUI run can be cancelled and does not persist runtime values',async({page})=>{
+  const d=await prepareRun(page,true);
+  const before=await page.evaluate(key=>localStorage.getItem(key),key);
+  await d.getByLabel('External value TEST_VALUE').fill('synthetic-secret-value');
+  page.once('dialog',x=>x.accept());
+  await Promise.all([page.waitForRequest(r=>r.url().includes('/delay?ms=5000')),d.getByRole('button',{name:'Run portable scenario'}).click()]);
+  await expect(d.getByRole('button',{name:'Close project'})).toBeDisabled();
+  await d.getByRole('button',{name:'Cancel project run'}).click();
+  await expect(d.getByRole('status',{name:'Portable scenario results'})).toContainText('1 Cancelled');
+  await expect(d.getByLabel('External value TEST_VALUE')).toHaveValue('');
+  expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(before);
+});
