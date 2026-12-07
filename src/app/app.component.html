@@ -149,7 +149,7 @@
 
       @for(tabKey of [activeTabKey];track tabKey){
         <app-request-editor [draft]="draft" [editorTab]="editorTab" [running]="running" [isDesktop]="isDesktop" (tabChange)="editorTab=$event" (sendRequested)="send()" (cancel)="cancelRequest()" (notice)="inform($event)"/>
-        <app-response-viewer [response]="response" [responseTab]="responseTab" [responseMode]="responseMode" [running]="running" [error]="error" (tabChange)="responseTab=$event" (modeChange)="responseMode=$event" (notice)="inform($event)"/>
+        <app-response-viewer [response]="response" [responseNotice]="responseNotice" [retainedBytes]="retainedResponseBytes" [budgetBytes]="maxResponseBytes" (clearResponse)="clearCurrentResponse()" (clearAll)="clearAllResponses()" [responseTab]="responseTab" [responseMode]="responseMode" [running]="running" [error]="error" (tabChange)="responseTab=$event" (modeChange)="responseMode=$event" (notice)="inform($event)"/>
       }
       <footer class="status-footer"><span><span class="footer-indicator"></span>API Studio <span class="footer-divider">•</span> Local-first REST workspace</span><span>{{totalRequests}} saved requests <span class="footer-divider">•</span> {{workspace.history.length}} history entries</span></footer>
     </div>

@@ -1,4 +1,4 @@
-import {Component,Input,Output,EventEmitter,OnChanges,inject} from '@angular/core';
+import {Component,Input,Output,EventEmitter,OnChanges,SimpleChanges,inject} from '@angular/core';
 import {CommonModule} from '@angular/common';
 import {HttpResult,ResponseTab} from '../../core/models';
 import {ResponseMode,ResponsePreview,responsePreview,responseFileName,responseClipboardText,responseStatusClass,canExportResponse} from '../../core/response-viewer';
@@ -9,6 +9,11 @@ import {DialogService} from '../../shared/dialog/dialog.service';
  templateUrl:'./response-viewer.component.html'})
 export class ResponseViewerComponent implements OnChanges {
   @Input() response:HttpResult|null=null;
+  @Input() responseNotice='';
+  @Input() retainedBytes=0;
+  @Input() budgetBytes=0;
+  @Output() clearResponse=new EventEmitter<void>();
+  @Output() clearAll=new EventEmitter<void>();
   @Input() responseTab:ResponseTab='body';
   @Input() responseMode:ResponseMode='formatted';
   @Input() running=false;
@@ -19,7 +24,8 @@ export class ResponseViewerComponent implements OnChanges {
   private readonly dialogs=inject(DialogService);
   readonly bytes=readableBytes;
   currentResponsePreview:ResponsePreview|null=null;
-  ngOnChanges():void{
+  ngOnChanges(changes:SimpleChanges):void{
+    if(!changes['response']&&!changes['responseTab']&&!changes['responseMode'])return;
     this.currentResponsePreview=this.response && this.responseTab==='body'?responsePreview(this.response,this.responseMode):null;
   }
   responseStatus():string{return responseStatusClass(this.response?.status);}

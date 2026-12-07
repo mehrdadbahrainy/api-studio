@@ -20,6 +20,11 @@
           <button type="button" class="copy-button" (click)="copyResponse()" [disabled]="!response"><svg class="ui-icon" viewBox="0 0 24 24"><use href="assets/lucide.svg#copy"></use></svg> Copy</button>
           <button type="button" class="copy-button" (click)="saveResponse()" [disabled]="!response || response.binary">Save response</button>
         </div>
+        <div class="large-response-note" aria-label="Response memory budget">Retained responses: {{bytes(retainedBytes)}} / {{bytes(budgetBytes)}} (estimated string storage)
+          <button type="button" class="copy-button" (click)="clearResponse.emit()" [disabled]="running || (!response && !responseNotice)">Clear response</button>
+          <button type="button" class="copy-button" (click)="clearAll.emit()" [disabled]="running || !retainedBytes">Clear all responses</button>
+        </div>
+        @if(responseNotice){<div class="large-response-note" role="status">{{responseNotice}}</div>}
         @if(running){<div class="response-empty"><div class="pulse-mark"></div><h3>Sending request...</h3><p>Connecting to the server</p></div>}
         @else if (response) {
           @if(responseTab==='body') {

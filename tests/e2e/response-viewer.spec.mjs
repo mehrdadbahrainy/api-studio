@@ -57,3 +57,34 @@ test('request and response view settings remain isolated between request tabs',a
   await expect(page.locator('.response-code')).toContainText('"tab": "B"');
   await expect(page.locator('.response-format-control').getByRole('button',{name:'Formatted'})).toHaveClass(/active/);
 });
+
+test('response memory budget refuses excess without evicting existing tabs and supports explicit release',async({page})=>{
+  test.setTimeout(60000);
+  await page.route(url=>url.origin===fixture && url.pathname.startsWith('/budget-'),route=>route.fulfill({status:200,contentType:'text/plain',headers:{'Access-Control-Allow-Origin':'*'},body:'x'.repeat(5*1024*1024)}));
+  await page.goto('/');
+  for(let i=0;i<4;i++){
+    if(i)await page.getByRole('button',{name:'Open new request tab'}).click();
+    await page.getByRole('textbox',{name:'Request name'}).fill('Budget '+i);
+    await page.getByRole('textbox',{name:'Request URL'}).fill(fixture+'/budget-'+i);
+    await page.getByRole('button',{name:'Send',exact:true}).click();
+    if(i<3)await expect(page.locator('.response-code')).toHaveText('x'.repeat(500000));
+    else await expect(page.getByRole('status').filter({hasText:'response memory budget'})).toBeVisible();
+  }
+  await expect(page.getByRole('button',{name:'Save response'})).toBeDisabled();
+  await page.getByRole('tab',{name:'Open Budget 0'}).click();
+  await expect(page.locator('.response-code')).toHaveText('x'.repeat(500000));
+  await page.getByRole('button',{name:'Clear response',exact:true}).click();
+  await expect(page.locator('.response-code')).toHaveCount(0);
+  await page.getByRole('tab',{name:'Open Budget 3'}).click();
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  await expect(page.locator('.response-code')).toHaveText('x'.repeat(500000));
+  await page.getByRole('button',{name:'Clear all responses'}).click();
+  await answerDialog(page,false);
+  await expect(page.locator('.response-code')).toHaveText('x'.repeat(500000));
+  await page.getByRole('button',{name:'Clear all responses'}).click();
+  await answerDialog(page,true);
+  await expect(page.locator('.response-code')).toHaveCount(0);
+  await page.getByRole('tab',{name:'Open Budget 1'}).click();
+  await expect(page.locator('.response-code')).toHaveCount(0);
+  await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue(fixture+'/budget-1');
+});

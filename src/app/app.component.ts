@@ -87,7 +87,14 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   collapsedCollectionIds=new Set<string>();
   collapsedFolderIds=new Set<string>();
   get response():HttpResult|null{return this.tabStore.current.response;}
-  set response(value:HttpResult|null){this.tabStore.current.response=value;}
+  get responseNotice():string{return this.tabStore.current.responseNotice;}
+  get retainedResponseBytes():number{return this.tabStore.retainedResponseBytes;}
+  get maxResponseBytes():number{return this.tabStore.maxResponseBytes;}
+  clearCurrentResponse():void{if(!this.running&&!this.backgroundBlocked)this.tabStore.clearResponse(this.tabStore.current);}
+  async clearAllResponses():Promise<void>{
+    if(this.running||this.backgroundBlocked)return;
+    if(await this.dialogs.confirm('Clear responses from all open tabs? Saved requests and drafts will not change.'))this.tabStore.clearResponses();
+  }
   running=false;
   savingRequest=false;
   closingTab=false;
@@ -173,7 +180,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       void this.checkUpdates(true);
     }
   }
-  ngOnDestroy():void {this.dialogs.dispose();this.controller?.abort();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.isResizingSidebar=false;this.lastBackgroundFocus=null;this.focusBeforeDialog=null;this.focusedDialog=null;}
+  ngOnDestroy():void {this.dialogs.dispose();this.controller?.abort();this.tabStore.dispose();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.isResizingSidebar=false;this.lastBackgroundFocus=null;this.focusBeforeDialog=null;this.focusedDialog=null;}
   private openWorkspace(workspace:Workspace, vault:SecureWorkspace|SystemWorkspace, mode:'system'|'password'):void {
     this.secureWorkspace=vault;
     this.workspace=workspace;
@@ -379,6 +386,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       ? this.workspace.openTabState
       : readTabPreferences(typeof localStorage==='undefined'?null:localStorage);
     const ids=resolveSavedTabIds(this.workspace,prefs);
+    this.tabStore.clearResponses();
     this.requestTabs=ids.map(id=>{
       const saved=this.workspace.collections.flatMap(c=>c.requests).find(x=>x.id===id)!;
       return this.newTab(saved,id,saved.collectionId);
@@ -422,6 +430,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     const index=this.requestTabs.findIndex(t=>t.key===key);
     if(index<0)return;
     const wasActive=this.activeTabKey===key;
+    this.tabStore.clearResponse(this.requestTabs[index]);
     this.requestTabs.splice(index,1);
     if(!this.requestTabs.length){
       const first=this.workspace.collections.flatMap(c=>c.requests)[0];
@@ -608,6 +617,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       if(previousPreferences===undefined)delete this.workspace.openTabState;else this.workspace.openTabState=previousPreferences;
       return false;
     }
+    for(const tab of previousTabs)if(!this.requestTabs.includes(tab)){tab.response=null;tab.responseNotice='';}
     if(!this.isDesktop)this.rememberOpenRequestTabs();
     return true;
   }
@@ -709,11 +719,11 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     if(this.backgroundBlocked || this.running)return;
     const sentDraft=copyRequest(this.draft);
     const origin=this.tabStore.current;
-    this.error='';this.response=null;this.responseTab='body';this.responseMode='formatted';this.running=true;
+    this.error='';this.tabStore.clearResponse(origin);this.responseTab='body';this.responseMode='formatted';this.running=true;
     this.controller=new AbortController();
     try {
       const result=await executeRequest(sentDraft,this.activeEnvironment,{signal:this.controller.signal});
-      origin.response=result;
+      this.tabStore.setResponse(origin,result);
       this.workspace.history=addHistory(this.workspace.history,sentDraft,result.status,result.durationMs);
       void this.persist('autosave');
     }catch(err:unknown){
