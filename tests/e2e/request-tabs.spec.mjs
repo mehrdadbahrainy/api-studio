@@ -59,6 +59,8 @@ test('save-and-close stores renamed draft in its chosen collection',async({page}
   await page.getByRole('button',{name:'Close tab Saved from modal'}).click();
   await page.getByRole('button',{name:'Save and close'}).click();
   await expect(page.locator('.request-nav').filter({hasText:'Saved from modal'})).toBeVisible();
+  const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('api-studio.workspace.v1')).collections.flatMap(c=>c.requests).find(r=>r.name==='Saved from modal'));
+  expect(stored.url).toBe('https://example.test/save-on-close');
   await expect(page.getByRole('tab',{name:'Open Saved from modal'})).toHaveCount(0);
   await page.locator('.request-nav').filter({hasText:'Saved from modal'}).click();
   await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue('https://example.test/save-on-close');
@@ -75,4 +77,27 @@ test('tab preference storage contains only identifiers, not request content',asy
   expect(stored).not.toContain('Secret name');
   expect(stored).not.toContain('example.test');
   expect(stored).not.toContain('bearerToken');
+});
+
+test('rapid tab transitions preserve exact draft and save inactive target rather than active editor',async({page})=>{
+  await page.goto('/');
+  await newTab(page).click();
+  await page.getByRole('textbox',{name:'Request URL'}).fill('https://example.test/a');
+  await page.getByRole('textbox',{name:'Request name'}).fill('Target A');
+  await newTab(page).click();
+  await page.getByRole('textbox',{name:'Request URL'}).fill('https://example.test/b');
+  await page.getByRole('textbox',{name:'Request name'}).fill('Target B');
+  for(let i=0;i<5;i++){
+    await page.getByRole('tab',{name:'Open Target A'}).click();
+    await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue('https://example.test/a');
+    await page.getByRole('tab',{name:'Open Target B'}).click();
+    await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue('https://example.test/b');
+  }
+  await page.getByRole('button',{name:'Close tab Target A'}).click();
+  await page.getByRole('button',{name:'Save and close'}).click();
+  await expect(page.getByRole('tab',{name:'Open Target A'})).toHaveCount(0);
+  await page.getByRole('tab',{name:'Open Target B'}).click();
+  await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue('https://example.test/b');
+  await page.locator('.request-nav').filter({hasText:'Target A'}).click();
+  await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue('https://example.test/a');
 });

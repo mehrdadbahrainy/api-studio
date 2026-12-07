@@ -1,4 +1,4 @@
-<div class="app-shell" [class.layout-resizing]="isResizingSidebar" [class.sidebar-collapsed]="sidebarCollapsed" [style.--sidebar-width.px]="sidebarCollapsed ? collapsedSidebarWidth : sidebarWidth">
+<div class="app-shell" [attr.inert]="backgroundBlocked ? '' : null" [class.layout-resizing]="isResizingSidebar" [class.sidebar-collapsed]="sidebarCollapsed" [style.--sidebar-width.px]="sidebarCollapsed ? collapsedSidebarWidth : sidebarWidth">
   <aside class="sidebar" [class.is-collapsed]="sidebarCollapsed" aria-label="Workspace navigation">
     <div class="brandline">
       <div class="brand-logo" title="API Studio"><span class="brand-code">&lt;/&gt;</span></div>
@@ -108,7 +108,7 @@
         <button type="button" class="header-icon-button help-top-button" (click)="openHelp()" title="Help and About" aria-label="Help and About"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#circle-help"></use></svg></button>
         <button type="button" class="header-icon-button" title="New request (Ctrl+N)" aria-label="New request" (click)="newRequest()"><svg class="ui-icon" viewBox="0 0 24 24"><use href="assets/lucide.svg#plus"></use></svg></button>
         <div class="menu-container">
-          <button type="button" class="header-icon-button ellipsis" (click)="showMenu=!showMenu" title="Workspace actions" aria-label="Workspace actions"><svg class="ui-icon" viewBox="0 0 24 24"><use href="assets/lucide.svg#ellipsis"></use></svg></button>
+          <button type="button" class="header-icon-button ellipsis" (click)="toggleWorkspaceMenu()" [attr.aria-expanded]="showMenu" title="Workspace actions" aria-label="Workspace actions"><svg class="ui-icon" viewBox="0 0 24 24"><use href="assets/lucide.svg#ellipsis"></use></svg></button>
           @if (showMenu) {<div class="menu-popover"><button (click)="openProjectManager()">Portable projects (CLI / Git)</button><button (click)="exportWorkspace()">Export workspace as JSON</button><label class="import-choice">Import JSON (API Studio / Postman)<input type="file" accept=".json,application/json" (change)="importWorkspace($event)" hidden></label><button (click)="duplicateRequest();closePopup()">Duplicate request</button>@if(isDesktop){<button (click)="showSecurityDialog=true;securityError='';closePopup()">Security settings</button>}<button (click)="openHelp()">Help &amp; About</button><button (click)="openHelp();checkUpdates()">Check for updates</button>@if(isSaved){<button class="danger" (click)="deleteRequest();closePopup()">Delete saved request</button>}</div>}
         </div>
       </div>
@@ -207,8 +207,8 @@
       </header>
       <div class="modal-body close-tab-actions">
         <button type="button" class="button outline" (click)="resolveCloseTab('cancel')">Keep editing</button>
-        <button type="button" class="button outline close-discard" (click)="resolveCloseTab('discard')">Discard changes</button>
-        <button type="button" class="button primary" (click)="resolveCloseTab('save')">Save and close</button>
+        <button type="button" class="button outline close-discard" (click)="resolveCloseTab('discard')" [disabled]="closingTab">Discard changes</button>
+        <button type="button" class="button primary" (click)="resolveCloseTab('save')" [disabled]="closingTab">Save and close</button>
       </div>
     </section>
   </div>
@@ -228,7 +228,7 @@
 @if(notice){<div class="toast" role="status">{{notice}}</div>}
 
 @if(showSecurityDialog && isDesktop && !vaultLocked){
-  <div class="modal-backdrop" (click)="showSecurityDialog=false">
+  <div class="modal-backdrop" (click)="!securityWorking && (showSecurityDialog=false)">
     <section class="modal" role="dialog" aria-modal="true" aria-labelledby="security-heading" (click)="$event.stopPropagation()">
       <header class="modal-heading">
         <div><p class="kicker">WORKSPACE SECURITY</p><h2 id="security-heading">Security settings</h2><p>Windows protects your workspace automatically. You can add an app passphrase if you prefer.</p></div>

@@ -88,7 +88,16 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   get response():HttpResult|null{return this.tabStore.current.response;}
   set response(value:HttpResult|null){this.tabStore.current.response=value;}
   running=false;
-  private savingRequest=false;
+  savingRequest=false;
+  closingTab=false;
+  private mutationBusy=false;
+  private async mutateWorkspace(action:()=>Promise<void>):Promise<void>{
+    if(this.workspaceBusy || this.running || this.vaultLocked || this.dialogs.request)return;
+    this.mutationBusy=true;
+    try{await action();}finally{this.mutationBusy=false;}
+  }
+  get workspaceBusy():boolean{return this.mutationBusy || this.savingRequest || this.closingTab || this.importBusy || this.securityWorking || this.scenarioSaving || this.scenarioBusy;}
+  get backgroundBlocked():boolean{return this.workspaceBusy || !!this.dialogs.request || !!this.pendingCloseTabKey || this.showHelp || this.showEnvironments || this.showSecurityDialog || this.showScenarioDialog || this.showProjectDialog || this.vaultLocked;}
   get error():string{return this.tabStore.current.error;}
   set error(value:string){this.tabStore.current.error=value;}
   warning='';
@@ -111,6 +120,12 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   private notificationTimer:ReturnType<typeof setTimeout>|null=null;
   private focusedDialog:HTMLElement|null=null;
   private focusBeforeDialog:HTMLElement|null=null;
+  private lastBackgroundFocus:HTMLElement|null=null;
+  @HostListener('document:focusin',['$event'])
+  rememberBackgroundFocus(event:FocusEvent):void{
+    const target=event.target;
+    if(target instanceof HTMLElement && target.closest('.app-shell'))this.lastBackgroundFocus=target;
+  }
   private readonly modalFocus=new WeakMap<HTMLElement,HTMLElement>();
   private workspaceLoadBlocked=false;
 
@@ -126,7 +141,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       const restore=this.modalFocus.get(dialog);
       if(previousDialog && previousDialog.isConnected && document.activeElement instanceof HTMLElement && previousDialog.contains(document.activeElement))this.modalFocus.set(previousDialog,document.activeElement);
 
-      if(!this.focusedDialog)this.focusBeforeDialog=document.activeElement instanceof HTMLElement?document.activeElement:null;
+      if(!this.focusedDialog)this.focusBeforeDialog=this.lastBackgroundFocus?.isConnected?this.lastBackgroundFocus:document.activeElement instanceof HTMLElement?document.activeElement:null;
       this.focusedDialog=dialog;
       dialog.tabIndex=-1;
       (restore?.isConnected && dialog.contains(restore)?restore:this.dialogControls(dialog)[0]??dialog).focus({preventScroll:true});
@@ -157,7 +172,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       void this.checkUpdates(true);
     }
   }
-  ngOnDestroy():void {this.dialogs.dispose();this.controller?.abort();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.isResizingSidebar=false;}
+  ngOnDestroy():void {this.dialogs.dispose();this.controller?.abort();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.isResizingSidebar=false;this.lastBackgroundFocus=null;this.focusBeforeDialog=null;this.focusedDialog=null;}
   private openWorkspace(workspace:Workspace, vault:SecureWorkspace|SystemWorkspace, mode:'system'|'password'):void {
     this.secureWorkspace=vault;
     this.workspace=workspace;
@@ -208,6 +223,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     if(!this.isDesktop || this.vaultLocked || this.securityWorking || this.newVaultPassphrase.length<12)return;
     this.securityError='';this.securityWorking=true;
     try {
+      await this.secureWorkspace?.flush();
       const vault=await SecureWorkspace.createWithPassphrase(this.newVaultPassphrase,this.workspace);
       // Remove the passwordless copy ONLY after a verified encrypted save.
       await invoke('remove_protected_workspace');
@@ -225,6 +241,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     if(!this.isDesktop || this.vaultLocked || this.securityWorking)return;
     this.securityError='';this.securityWorking=true;
     try {
+      await this.secureWorkspace?.flush();
       if(!await SystemWorkspace.supported())throw new Error('Windows protection unavailable.');
       // Disarm the opt-in marker before writing the passwordless copy. If
       // Windows storage fails, the encrypted vault remains safe for retry.
@@ -246,7 +263,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   async checkUpdates(silent=false):Promise<void> {
     if(this.checkingUpdates)return;
-    this.closePopup();this.checkingUpdates=true;this.updateCheckError='';
+    if(!silent)this.closePopup();this.checkingUpdates=true;this.updateCheckError='';
     try {
       this.updateStatus=await checkForUpdates(this.version);
       this.updateInfo=this.updateStatus.updateAvailable
@@ -272,7 +289,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     if(this.collapsedFolderIds.has(id))this.collapsedFolderIds.delete(id);
     else this.collapsedFolderIds.add(id);
   }
-  async createFolder():Promise<void> {
+  createFolder():Promise<void>{return this.mutateWorkspace(()=>this.createFolderInternal());}
+  private async createFolderInternal():Promise<void> {
     if(this.vaultLocked)return;
     const raw=await this.dialogs.prompt('Folder path (for example: Team / Orders)', '');
     if(raw===null)return;
@@ -287,7 +305,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       this.inform('Folder created');
     }catch(e){this.error=e instanceof Error?e.message:'Invalid folder name.';}
   }
-  async moveCollectionToFolder(collection:Collection):Promise<void> {
+  moveCollectionToFolder(collection:Collection):Promise<void>{return this.mutateWorkspace(()=>this.moveCollectionToFolderInternal(collection));}
+  private async moveCollectionToFolderInternal(collection:Collection):Promise<void> {
     if(this.vaultLocked || this.running)return;
     const current=folderBreadcrumb(this.workspace.folders??[],collection.folderId);
     const raw=await this.dialogs.prompt('Move Collection to folder path (blank = root)',current);
@@ -306,7 +325,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       this.inform('Collection moved');
     }catch(e){this.error=e instanceof Error?e.message:'Invalid folder path.';}
   }
-  async deleteFolder(folder:Folder):Promise<void> {
+  deleteFolder(folder:Folder):Promise<void>{return this.mutateWorkspace(()=>this.deleteFolderInternal(folder));}
+  private async deleteFolderInternal(folder:Folder):Promise<void> {
     if(this.vaultLocked || this.running)return;
     if(!await this.dialogs.confirm('Remove folder "'+folder.name+'"? Collections and subfolders will move up one level; no requests will be deleted.'))return;
     const original=this.workspace.folders??[];
@@ -374,14 +394,14 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   switchRequestTab(key:string):void {
     if(this.activeTabKey===key)return;
     if(this.running){this.inform('Cancel or finish the current request before switching tabs.');return;}
-    if(this.savingRequest){this.inform('Finish saving the current request before switching tabs.');return;}
+    if(this.workspaceBusy || this.dialogs.request || this.pendingCloseTabKey){this.inform('Finish the current operation before switching tabs.');return;}
     const tab=this.requestTabs.find(t=>t.key===key);
     if(!tab)return;
     this.showRequestTab(tab);
     this.rememberOpenRequestTabs();
   }
   private openDraftTab(draft:RequestDraft,savedId:string|null,collectionId:string|null):void {
-    if(this.running || this.savingRequest){this.inform('Finish the current operation before opening another tab.');return;}
+    if(this.running || this.workspaceBusy || this.dialogs.request || this.pendingCloseTabKey){this.inform('Finish the current operation before opening another tab.');return;}
     if(this.requestTabs.length>=MAX_EDITOR_TABS){this.inform('Close a tab before opening another (12 tab limit).');return;}
     const tab=this.newTab(draft,savedId,collectionId);
     this.requestTabs.push(tab);
@@ -391,7 +411,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.rememberOpenRequestTabs();
   }
   requestCloseTab(key:string):void {
-    if(this.running || this.savingRequest){this.inform('Finish the current operation before closing a tab.');return;}
+    if(this.running || this.workspaceBusy || this.dialogs.request || this.pendingCloseTabKey){this.inform('Finish the current operation before closing a tab.');return;}
     const tab=this.requestTabs.find(t=>t.key===key);
     if(!tab)return;
     if(this.isTabDirty(tab)){this.pendingCloseTabKey=key;return;}
@@ -412,27 +432,29 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.rememberOpenRequestTabs();
   }
   async resolveCloseTab(choice:'save'|'discard'|'cancel'):Promise<void> {
+    if(this.closingTab || this.savingRequest)return;
     const key=this.pendingCloseTabKey;
     if(!key || choice==='cancel'){this.pendingCloseTabKey=null;return;}
     if(choice==='discard'){this.removeRequestTab(key);return;}
-    this.pendingCloseTabKey=null;
-    this.switchRequestTab(key);
-    await this.saveRequest();
     const tab=this.requestTabs.find(t=>t.key===key);
-    if(tab && tab.savedId && !this.isTabDirty(tab))this.removeRequestTab(key);
-    else this.pendingCloseTabKey=key;
+    if(!tab || this.running || this.workspaceBusy)return;
+    this.closingTab=true;
+    try{
+      this.showRequestTab(tab);
+      if(await this.saveTab(tab) && !this.isTabDirty(tab))this.removeRequestTab(key);
+    }finally{this.closingTab=false;}
   }
   onCollectionSelection(id:string|null):void {
-    this.activeCollectionId=id;
-    const tab=this.activeRequestTab;
-    if(tab)tab.collectionId=id;
+    if(!this.savingRequest && !this.closingTab)this.activeCollectionId=id;
   }
   async renameCurrentRequest():Promise<void> {
-    const name=await this.dialogs.prompt('Request name',this.draft.name);
-    if(name===null)return;
+    if(this.backgroundBlocked || this.running)return;
+    const tab=this.tabStore.current;
+    const name=await this.dialogs.prompt('Request name',tab.draft.name);
+    if(name===null || !this.requestTabs.includes(tab))return;
     const trimmed=name.trim();
     if(!trimmed){this.inform('Request name cannot be empty.');return;}
-    this.draft.name=trimmed.slice(0,160);
+    tab.draft.name=trimmed.slice(0,160);
   }
   @HostListener('window:beforeunload',['$event'])
   protectUnsavedTabs(event:BeforeUnloadEvent):void {
@@ -493,6 +515,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   @HostListener('window:resize')
   onWindowResize():void { if(typeof window!=='undefined')this.sidebarWidth=clampSidebarWidth(this.sidebarWidth,window.innerWidth); }
   trackId(_index:number,item:{id:string}):string{return item.id;}
+  toggleWorkspaceMenu():void{if(!this.backgroundBlocked)this.showMenu=!this.showMenu;}
   closePopup():void{this.showMenu=false;}
   inform(text:string):void {this.notice=text;if(this.notificationTimer)clearTimeout(this.notificationTimer);this.notificationTimer=setTimeout(()=>this.notice='',2800);}
   async persist():Promise<boolean> {
@@ -535,7 +558,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   closeScenarioEditor():void {this.showScenarioDialog=false;this.scenarioDefinition=null;}
   readonly persistScenarioWorkspace=()=>this.persist();
-  async deleteScenario(definition:ScenarioDefinition):Promise<void> {
+  deleteScenario(definition:ScenarioDefinition):Promise<void>{return this.mutateWorkspace(()=>this.deleteScenarioInternal(definition));}
+  private async deleteScenarioInternal(definition:ScenarioDefinition):Promise<void> {
     if(this.showScenarioDialog || this.running || this.vaultLocked)return;
     if(!await this.dialogs.confirm('Delete scenario "'+definition.name+'"? Saved requests are preserved.'))return;
     const next=(this.workspace.scenarios??[]).filter(item=>item.id!==definition.id);
@@ -564,7 +588,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     const collection:Collection={id:makeId(),name,requests:[]};
     this.workspace.collections.push(collection);this.collapsedCollectionIds.delete(collection.id);this.onCollectionSelection(collection.id);this.newCollectionName='';this.showCreateCollection=false;this.persist();this.inform('Collection created');
   }
-  async deleteCollection(collection:Collection):Promise<void> {
+  deleteCollection(collection:Collection):Promise<void>{return this.mutateWorkspace(()=>this.deleteCollectionInternal(collection));}
+  private async deleteCollectionInternal(collection:Collection):Promise<void> {
     if(this.running){this.inform('Finish the running request first.');return;}
     if(!await this.dialogs.confirm(`Delete "${collection.name}" and all ${collection.requests.length} saved requests? Unsaved tabs in this Collection will also be discarded.`))return;
     const removedIds=new Set(collection.requests.map(r=>r.id));
@@ -576,46 +601,46 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       this.requestTabs.push(first?this.newTab(first,first.id,first.collectionId):this.newTab(freshRequest(),null,this.workspace.collections[0]?.id??null));
     }
     if(!this.requestTabs.some(t=>t.key===this.activeTabKey))this.showRequestTab(this.requestTabs[0]);
-    this.rememberOpenRequestTabs();
-    void this.persist();this.inform('Collection removed');
+    if(!this.isDesktop)this.rememberOpenRequestTabs();
+    await this.persist();this.inform('Collection removed');
   }
   async saveRequest():Promise<void> {
-    if(this.savingRequest || this.running || this.vaultLocked)return;
-    this.savingRequest=true;
-    try{await this.commitRequest();}finally{this.savingRequest=false;}
+    if(this.backgroundBlocked || this.running)return;
+    await this.saveTab(this.tabStore.current);
   }
-  private async commitRequest():Promise<void> {
-    if(!this.draft.url.trim()){this.error='Enter a request URL before saving.';return;}
-    const destination=this.workspace.collections.find(c=>c.id===this.activeCollectionId)??this.workspace.collections[0];
-    if(!destination){this.showCreateCollection=true;this.inform('Create a collection before saving.');return;}
+  private async saveTab(tab:OpenRequestTab):Promise<boolean>{
+    if(this.savingRequest || this.running || this.vaultLocked || !this.requestTabs.includes(tab))return false;
+    this.savingRequest=true;
+    try{return await this.commitRequest(tab);}finally{this.savingRequest=false;}
+  }
+  private async commitRequest(tab:OpenRequestTab):Promise<boolean> {
+    if(!tab.draft.url.trim()){tab.error='Enter a request URL before saving.';return false;}
+    const destination=this.workspace.collections.find(c=>c.id===tab.collectionId)??this.workspace.collections[0];
+    if(!destination){this.showCreateCollection=true;this.inform('Create a collection before saving.');return false;}
     const previousCollections=this.workspace.collections.map(c=>({id:c.id,requests:c.requests.slice()}));
-    const previousDraft=this.draft;
-    const previousRequestId=this.activeRequestId;
-    const previousDestinationId=this.activeCollectionId;
-    const copy=copyRequest(this.draft);copy.collectionId=destination.id;
-    const previouslySaved=this.workspace.collections.flatMap(c=>c.requests).find(x=>x.id===this.activeRequestId);
-    if(!previouslySaved && this.totalRequests>=MAX_REQUESTS){this.error='Workspace limit reached (2,000 saved requests).';return;}
+    const previousDraft=tab.draft;
+    const previousRequestId=tab.savedId;
+    const previousDestinationId=tab.collectionId;
+    const copy=copyRequest(tab.draft);copy.collectionId=destination.id;
+    const previouslySaved=this.workspace.collections.flatMap(c=>c.requests).find(x=>x.id===tab.savedId);
+    if(!previouslySaved && this.totalRequests>=MAX_REQUESTS){tab.error='Workspace limit reached (2,000 saved requests).';return false;}
     if(previouslySaved){
       this.workspace.collections.forEach(c=>c.requests=c.requests.filter(r=>r.id!==previouslySaved.id));
       copy.id=previouslySaved.id;
     }else copy.id=makeId();
-    destination.requests.push(copy);this.draft=copyRequest(copy);
-    this.activeRequestId=copy.id;this.activeCollectionId=destination.id;
-    if (!(await this.persist())) {
+    destination.requests.push(copy);tab.draft=copyRequest(copy);
+    tab.savedId=copy.id;tab.collectionId=destination.id;
+    if(!await this.persist()){
       for(const previous of previousCollections){
         const collection=this.workspace.collections.find(c=>c.id===previous.id);
         if(collection)collection.requests=previous.requests;
       }
-      this.draft=previousDraft;
-      this.activeRequestId=previousRequestId;
-      this.activeCollectionId=previousDestinationId;
-      this.error='Could not save the request. Your unsaved edits remain open; check the workspace warning and retry.';
-      return;
+      tab.draft=previousDraft;tab.savedId=previousRequestId;tab.collectionId=previousDestinationId;
+      tab.error='Could not save the request. Your unsaved edits remain open; check the workspace warning and retry.';
+      return false;
     }
-    const tab=this.activeRequestTab;
-    if(tab){tab.savedId=copy.id;tab.draft=this.draft;tab.collectionId=destination.id;}
-    this.rememberOpenRequestTabs();
-    this.error='';this.inform('Request saved');
+    if(!this.isDesktop)this.rememberOpenRequestTabs();
+    tab.error='';this.inform('Request saved');return true;
   }
   duplicateRequest():void {
     const copy=copyRequest(this.draft);
@@ -623,7 +648,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.openDraftTab(copy,null,this.activeCollectionId);
     this.inform('Save this copy to a collection');
   }
-  async deleteRequest():Promise<void> {
+  deleteRequest():Promise<void>{return this.mutateWorkspace(()=>this.deleteRequestInternal());}
+  private async deleteRequestInternal():Promise<void> {
     if(this.running){this.inform('Finish the running request first.');return;}
     if(!this.activeRequestId || !await this.dialogs.confirm('Delete this saved request? Unsaved edits to this request will also be discarded.'))return;
     const deleted=this.activeRequestId;
@@ -634,8 +660,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       this.requestTabs.push(first?this.newTab(first,first.id,first.collectionId):this.newTab(freshRequest(),null,this.workspace.collections[0]?.id??null));
     }
     if(!this.requestTabs.some(t=>t.key===this.activeTabKey))this.showRequestTab(this.requestTabs[0]);
-    this.rememberOpenRequestTabs();
-    void this.persist();this.inform('Request deleted');
+    if(!this.isDesktop)this.rememberOpenRequestTabs();
+    await this.persist();this.inform('Request deleted');
   }
   createRow(items:KeyValue[]):void {if(!addEditableRow(items))this.inform('Row limit reached (200).');}
   removeRow(items:KeyValue[],id:string):void {removeEditableRow(items,id);}
@@ -643,11 +669,12 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     if(this.workspace.environments.length>=MAX_ENVIRONMENTS){this.inform('Workspace limit reached (80 environments).');return;}
     const environment:Environment={id:makeId(),name:'New environment',variables:[row('baseUrl','http://localhost:3000')]};this.workspace.environments.push(environment);this.workspace.selectedEnvironmentId=environment.id;this.persist();
   }
-  async removeEnvironment(id:string):Promise<void> {if(!await this.dialogs.confirm('Delete this environment?'))return;this.workspace.environments=this.workspace.environments.filter(e=>e.id!==id);if(this.workspace.selectedEnvironmentId===id)this.workspace.selectedEnvironmentId=null;this.persist();}
+  removeEnvironment(id:string):Promise<void>{return this.mutateWorkspace(()=>this.removeEnvironmentInternal(id));}
+  private async removeEnvironmentInternal(id:string):Promise<void> {if(!await this.dialogs.confirm('Delete this environment?'))return;this.workspace.environments=this.workspace.environments.filter(e=>e.id!==id);if(this.workspace.selectedEnvironmentId===id)this.workspace.selectedEnvironmentId=null;await this.persist();}
   changeEnvironment(id:string):void {this.workspace.selectedEnvironmentId=id||null;this.persist();}
   toggleEnvironmentDialog():void{this.showEnvironments=!this.showEnvironments;this.showMenu=false;}
   async send():Promise<void> {
-    if(this.running || this.savingRequest || this.vaultLocked)return;
+    if(this.backgroundBlocked || this.running)return;
     const sentDraft=copyRequest(this.draft);
     const origin=this.tabStore.current;
     this.error='';this.response=null;this.responseTab='body';this.responseMode='formatted';this.running=true;
@@ -672,16 +699,21 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.showProjectDialog=true;this.closePopup();
   }
   async exportWorkspace():Promise<void> {
+    if(this.backgroundBlocked)return;
+    this.closePopup();
     if(!await this.dialogs.confirm('The backup may include passwords, tokens and API keys in saved requests and environments. Export to a private location?'))return;
-    downloadJson(this.workspace,'api-studio-workspace.json');this.closePopup();
+    downloadJson(this.workspace,'api-studio-workspace.json');
   }
   async importWorkspace(event:Event):Promise<void> {
-    if(this.running || this.scenarioBusy || this.scenarioSaving || this.vaultLocked || this.importBusy || this.dialogs.request){this.inform('Finish the current operation before importing a workspace.');return;}
+    if(this.running || this.workspaceBusy || this.vaultLocked || this.dialogs.request){this.inform('Finish the current operation before importing a workspace.');return;}
     const input=event.target as HTMLInputElement;
     const file=input.files?.[0];input.value='';
     if(!file)return;
+    this.closePopup();
     if(file.size>8_000_000){this.error='Import file is too large (8 MB limit).';return;}
     this.importBusy=true;
+    let importedRequest:RequestDraft|undefined;
+    let restore=false;
     try {
       let json:unknown;
       try { json=JSON.parse(await file.text()); }
@@ -696,7 +728,6 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
           : 'Add this Postman environment to your existing workspace? The imported environment will become active. Imported JSON may contain secrets.';
       const original=this.workspace;
       const snapshot=JSON.stringify(original);
-      this.closePopup();
       if(!await this.dialogs.confirm(prompt,'Confirm workspace import','Confirm import','Cancel import'))return;
       if(this.vaultLocked || this.running || this.scenarioBusy || this.scenarioSaving || original!==this.workspace || snapshot!==JSON.stringify(this.workspace)){
         this.error='Workspace changed during import. Select the file again.';return;
@@ -710,24 +741,27 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
         this.error='Import was not saved. Existing workspace remains open; check storage permissions and retry.';
         return;
       }
-      const first=this.workspace.collections.flatMap(c=>c.requests).find(x=>x.id===result.firstRequestId);
-      if(native){this.restoreRequestTabs();}
-      if(first)this.selectRequest(first);
-      else if(native)this.newRequest();
+      importedRequest=this.workspace.collections.flatMap(c=>c.requests).find(x=>x.id===result.firstRequestId);
+      restore=native;
       this.error='';
       this.warning=result.warnings.length ? 'Postman import limitations: '+result.warnings.join(' ') : '';
       this.inform(native?'Workspace restored':result.kind==='postman-environment'
         ? 'Postman environment added':'Postman collection imported ('+result.importedRequests+' requests)');
     }catch(err:unknown){
       this.error='Import failed: '+(err instanceof Error?err.message:'Unknown file format.');
-    }finally{this.importBusy=false;this.closePopup();}
+    }finally{this.importBusy=false;}
+    if(restore)this.restoreRequestTabs();
+    if(importedRequest)this.selectRequest(importedRequest);
+    else if(restore)this.newRequest();
   }
-  async clearHistory():Promise<void>{if(!await this.dialogs.confirm('Clear request history? Saved collections will not be changed.'))return;this.workspace.history=[];this.persist();}
+  clearHistory():Promise<void>{return this.mutateWorkspace(()=>this.clearHistoryInternal());}
+  private async clearHistoryInternal():Promise<void> {if(!await this.dialogs.confirm('Clear request history? Saved collections will not be changed.'))return;this.workspace.history=[];await this.persist();}
   @HostListener('document:keydown',['$event']) onShortcut(event:KeyboardEvent):void {
     const dialog=(document.querySelector<HTMLElement>('.shared-dialog') ?? document.querySelector<HTMLElement>('section[aria-modal="true"]'));
-    if(dialog || this.dialogs.request || this.importBusy || this.showHelp || this.showEnvironments || this.showSecurityDialog || this.showScenarioDialog || this.showProjectDialog || this.pendingCloseTabKey){
+    if(dialog || this.dialogs.request || this.workspaceBusy || this.showHelp || this.showEnvironments || this.showSecurityDialog || this.showScenarioDialog || this.showProjectDialog || this.pendingCloseTabKey){
       if(event.key==='Escape'){
         event.preventDefault();
+        if(this.closingTab || this.savingRequest || this.securityWorking)return;
         if(this.dialogs.request){this.dialogs.cancel();return;}
         this.showHelp=false;this.showEnvironments=false;this.pendingCloseTabKey=null;
         if(!this.securityWorking)this.showSecurityDialog=false;
