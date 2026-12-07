@@ -260,3 +260,76 @@ test('redacted scenario report contains only allowlisted summary fields', () => 
     steps:[{step:1,state:'passed',durationMs:12,checks:[{kind:'status-equals',passed:true}]}]});
   assert.ok(!JSON.stringify(exported).includes('PRIVATE'));
 });
+
+test('large workspace snapshots only distinct referenced requests and preserves repeated send isolation',async()=>{
+  const workspace=fixture();
+  const login=workspace.collections[0].requests[0];
+  let unusedReads=0,referencedReads=0;
+  const original=login.params;
+  Object.defineProperty(login,'params',{get(){referencedReads++;return original;},enumerable:true});
+  const unused=Array.from({length:1999},(_,i)=>{
+    const item=request('unused-'+i,'GET','http://localhost:3000/unused');
+    Object.defineProperty(item,'params',{get(){unusedReads++;return [];},enumerable:true});
+    return item;
+  });
+  workspace.collections[0].requests=[...unused,login];
+  const def={id:'large-workspace',name:'Large',stopOnFailure:true,steps:[
+    {id:'one',requestId:'login',assertions:[],extractions:[]},
+    {id:'two',requestId:'login',assertions:[],extractions:[]}]};
+  const urls=[];
+  const result=await runScenario(def,workspace,async draft=>{
+    urls.push(draft.url);draft.url='http://localhost:3000/mutated';
+    return response(200,'{}');
+  });
+  assert.equal(unusedReads,0);assert.equal(referencedReads,2); // spread and explicit params copy
+  assert.deepEqual(urls,[login.url,login.url]);assert.equal(result.passed,2);
+});
+test('scenario definition is frozen at start even when caller changes future rules and steps',async()=>{
+  const def={id:'snapshot-plan',name:'Plan',stopOnFailure:true,steps:[
+    {id:'one',requestId:'login',assertions:[],extractions:[]},
+    {id:'two',requestId:'login',assertions:[{kind:'status-equals',expected:200}],extractions:[]}]};
+  let calls=0;
+  const result=await runScenario(def,fixture(),async()=>{
+    if(++calls===1){def.steps[1].assertions[0].expected=500;def.steps.length=1;def.id='mutated';}
+    return response(200,'{}');
+  });
+  assert.equal(calls,2);assert.equal(result.passed,2);assert.equal(result.scenarioId,'snapshot-plan');
+});
+test('JSON document is read and parsed once per step for all assertions and captures',async()=>{
+  const body=JSON.stringify({payload:'x'.repeat(1024*1024),items:[{id:42}],token:'private-test'});
+  let reads=0;
+  const def={id:'parse-once',name:'Parse once',stopOnFailure:true,steps:[
+    {id:'one',requestId:'login',assertions:Array.from({length:12},()=>({kind:'json-equals',path:'$.items[0].id',expected:42})),
+      extractions:Array.from({length:8},(_,i)=>({source:'json',path:'$.token',variable:'token'+i}))},
+    {id:'two',requestId:'login',assertions:[],extractions:[]}]};
+  let calls=0;
+  const result=await runScenario(def,fixture(),async(_draft,env)=>{
+    if(++calls===2){assert.equal(env.variables.filter(x=>x.value==='private-test').length,8);return response(200,'{}');}
+    const r=response(200,body);Object.defineProperty(r,'body',{get(){reads++;return body;}});return r;
+  });
+  assert.equal(reads,1);assert.equal(result.passed,2);assert.doesNotMatch(JSON.stringify(result),/private-test|payload/);
+});
+test('invalid JSON is cached as failure and status-only or binary steps never read body',async()=>{
+  for(const [binary,assertions,expectedReads,expectedPassed] of [
+    [false,[{kind:'json-exists',path:'$'},{kind:'json-exists',path:'$.a'}],1,0],
+    [false,[{kind:'status-equals',expected:200}],0,1],
+    [true,[{kind:'json-exists',path:'$'}],0,0]]){
+    let reads=0;
+    const r=response(200,'invalid');r.binary=binary;Object.defineProperty(r,'body',{get(){reads++;return 'invalid';}});
+    const def={id:'lazy',name:'Lazy',stopOnFailure:true,steps:[{id:'one',requestId:'login',assertions,extractions:[]}]};
+    const result=await runScenario(def,fixture(),async()=>r);
+    assert.equal(reads,expectedReads);assert.equal(result.passed,expectedPassed);
+  }
+});
+test('valid JSON null root remains distinct from malformed input',async()=>{
+  const def={id:'null-root',name:'Null',stopOnFailure:true,steps:[{id:'one',requestId:'login',assertions:[
+    {kind:'json-exists',path:'$'},{kind:'json-equals',path:'$',expected:null}],extractions:[]}]};
+  assert.equal((await runScenario(def,fixture(),async()=>response(200,'null'))).passed,1);
+});
+test('already cancelled scenario avoids copying saved requests and performs no network calls',async()=>{
+  const workspace=fixture();let reads=0,calls=0;
+  Object.defineProperty(workspace.collections[0].requests[0],'params',{get(){reads++;return [];}});
+  const controller=new AbortController();controller.abort();
+  const result=await runScenario(scenario,workspace,async()=>{calls++;return response(200,'{}');},{signal:controller.signal});
+  assert.equal(reads,0);assert.equal(calls,0);assert.equal(result.cancelled,1);assert.equal(result.skipped,3);
+});
