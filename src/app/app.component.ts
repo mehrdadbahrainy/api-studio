@@ -373,7 +373,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   switchRequestTab(key:string):void {
     if(this.activeTabKey===key)return;
-    if(this.running || this.savingRequest){this.inform('Finish the current operation before switching tabs.');return;}
+    if(this.running){this.inform('Cancel or finish the current request before switching tabs.');return;}
+    if(this.savingRequest){this.inform('Finish saving the current request before switching tabs.');return;}
     const tab=this.requestTabs.find(t=>t.key===key);
     if(!tab)return;
     this.showRequestTab(tab);
