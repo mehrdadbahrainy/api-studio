@@ -1,3 +1,4 @@
+import {answerDialog} from '../helpers/dialog.mjs';
 /**
  * Native WebView2 acceptance test for the exact installed Windows CI build.
  * Runs on a disposable GitHub-hosted Windows runner. CDP is enabled exclusively via
@@ -23,34 +24,6 @@ const key = 'api-studio.workspace.v1';
 const delay = ms => new Promise(r => setTimeout(r, ms));
 let spawned = null, browser = null;
 const mock = spawn(process.execPath, [resolve('tests/e2e/mock-api.mjs')], {stdio:'ignore',windowsHide:true});
-
-// Scope each confirmation to its triggering action. WebView2 can emit duplicate
-// dialog notifications; synchronously claim the first matching dialog, await its
-// handling, and always remove the listener before the next operation.
-async function withNativeDialog(page, type, message, action, promptText) {
-  let claimed = false;
-  let timer;
-  let listener;
-  const handled = new Promise((resolve, reject) => {
-    listener = dialog => {
-      if (claimed) return;
-      claimed = true;
-      if (dialog.type() !== type || !message.test(dialog.message())) {
-        dialog.dismiss().then(() => reject(new Error('Unexpected native dialog type or message')), reject);
-        return;
-      }
-      dialog.accept(promptText).then(resolve, reject);
-    };
-    page.on('dialog', listener);
-    timer = setTimeout(() => reject(new Error('Expected native dialog was not handled')), 15000);
-  });
-  try {
-    await Promise.all([handled, Promise.resolve().then(action)]);
-  } finally {
-    clearTimeout(timer);
-    page.off('dialog', listener);
-  }
-}
 
 async function realHttpAcceptance(page) {
   const fixture='http://127.0.0.1:4311';
@@ -109,7 +82,7 @@ async function nativeScenarioAcceptance(page) {
   await dialog.locator('.scenario-step').first().getByRole('textbox',{name:'Extract JSON path'}).fill('$.token');
   await dialog.getByRole('button',{name:'Save scenario'}).click();
   await expect(page.locator('.toast')).toContainText('Scenario saved');
-  await withNativeDialog(page,'confirm',/^Execute \d+ API requests in sequence/,()=>dialog.getByRole('button',{name:'Run scenario'}).click());
+  await dialog.getByRole('button',{name:'Run scenario'}).click();await answerDialog(page);
   const report=dialog.getByRole('status',{name:'Scenario test results'});
   await expect(report).toContainText('1 Passed',{timeout:30_000});
   await expect(report).toContainText('0 Failed');
@@ -117,7 +90,7 @@ async function nativeScenarioAcceptance(page) {
   await dialog.getByRole('button',{name:'Add saved request step'}).click();
   await dialog.getByRole('combobox',{name:'Saved request for step 2'}).selectOption(scenarioRequestId);
   await dialog.getByRole('spinbutton',{name:'Expected status'}).first().fill('201');
-  await withNativeDialog(page,'confirm',/^Execute \d+ API requests in sequence/,()=>dialog.getByRole('button',{name:'Run scenario'}).click());
+  await dialog.getByRole('button',{name:'Run scenario'}).click();await answerDialog(page);
   await expect(report).toContainText('1 Failed',{timeout:30_000});
   await expect(report).toContainText('1 Skipped');
   await dialog.getByRole('spinbutton',{name:'Expected status'}).first().fill('200');
@@ -125,7 +98,7 @@ async function nativeScenarioAcceptance(page) {
   const hold=await fetch(gate+'?action=hold',{method:'POST'});
   if(!hold.ok || !(await hold.json()).held)throw new Error('Cannot arm native cancellation test barrier');
   try {
-    await withNativeDialog(page,'confirm',/^Execute \d+ API requests in sequence/,()=>dialog.getByRole('button',{name:'Run scenario'}).click());
+    await dialog.getByRole('button',{name:'Run scenario'}).click();await answerDialog(page);
     // Observe real network arrival before cancelling. The first request cannot
     // finish until released, so no successful step can race the Cancel click.
     await expect.poll(async()=> (await (await fetch(gate)).json()).hits,{timeout:10_000}).toBe(1);
@@ -353,10 +326,10 @@ async function main() {
 
   // Real installed WebView2 acceptance for v0.2.0 workspace UI: native
   // dialogs, nested folder persistence, moving a Collection, and saved tabs.
-  await withNativeDialog(page,'prompt',/^Folder path/,()=>page.getByRole('button',{name:'New folder'}).click(),'Native / Smoke');
+  await page.getByRole('button',{name:'New folder'}).click();await answerDialog(page,true,'Native / Smoke');
   await expect(page.getByRole('button',{name:'Collapse folder Native'})).toBeVisible();
   await expect(page.locator('.toast')).toContainText('Folder created');
-  await withNativeDialog(page,'prompt',/^Move Collection to folder path/,()=>page.getByRole('button',{name:'Move collection Legacy smoke collection to folder'}).click(),'Native / Smoke');
+  await page.getByRole('button',{name:'Move collection Legacy smoke collection to folder'}).click();await answerDialog(page,true,'Native / Smoke');
   await expect(page.getByRole('button',{name:'Collapse folder Smoke'})).toBeVisible();
   await expect(page.locator('.toast')).toContainText('Collection moved');
   await page.getByRole('button',{name:'Open new request tab'}).click();

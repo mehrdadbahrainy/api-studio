@@ -1,3 +1,4 @@
+import {answerDialog} from '../helpers/dialog.mjs';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 const key='api-studio.workspace.v1';
@@ -90,12 +91,12 @@ test('portable GUI run requires external values and explicit confirmation, expor
   await expect(d.getByRole('alert')).toContainText('Project run could not start');
   expect(hits).toBe(0);
   await d.getByLabel('External value TEST_VALUE').fill('synthetic-secret-value');
-  page.once('dialog',x=>x.dismiss());
   await d.getByRole('button',{name:'Run portable scenario'}).click();
+  await answerDialog(page,false);
   expect(hits).toBe(0);
   await d.getByLabel('External value TEST_VALUE').fill('synthetic-secret-value');
-  page.once('dialog',x=>x.accept());
   await d.getByRole('button',{name:'Run portable scenario'}).click();
+  await answerDialog(page,true);
   await expect(d.getByRole('status',{name:'Portable scenario results'})).toContainText('1 Passed');
   await expect(d.getByLabel('External value TEST_VALUE')).toHaveValue('');
   const [download]=await Promise.all([page.waitForEvent('download'),d.getByRole('button',{name:'Export project JUnit report'}).click()]);
@@ -107,8 +108,10 @@ test('portable GUI run can be cancelled and does not persist runtime values',asy
   const d=await prepareRun(page,true);
   const before=await page.evaluate(key=>localStorage.getItem(key),key);
   await d.getByLabel('External value TEST_VALUE').fill('synthetic-secret-value');
-  page.once('dialog',x=>x.accept());
-  await Promise.all([page.waitForRequest(r=>r.url().includes('/delay?ms=5000')),d.getByRole('button',{name:'Run portable scenario'}).click()]);
+  const requestStarted=page.waitForRequest(r=>r.url().includes('/delay?ms=5000'));
+  await d.getByRole('button',{name:'Run portable scenario'}).click();
+  await answerDialog(page);
+  await requestStarted;
   await expect(d.getByRole('button',{name:'Close project'})).toBeDisabled();
   await d.getByRole('button',{name:'Cancel project run'}).click();
   await expect(d.getByRole('status',{name:'Portable scenario results'})).toContainText('1 Cancelled');

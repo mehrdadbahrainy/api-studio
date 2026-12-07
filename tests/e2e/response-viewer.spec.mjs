@@ -1,3 +1,4 @@
+import {answerDialog} from '../helpers/dialog.mjs';
 import {test,expect} from '@playwright/test';
 const fixture='http://127.0.0.1:4311';
 test('response supports formatted vs raw JSON and saves the original response text',async({page})=>{
@@ -10,9 +11,9 @@ test('response supports formatted vs raw JSON and saves the original response te
   await expect(body).toContainText('"name": "hello"');
   await page.locator('.response-format-control').getByRole('button',{name:'Raw'}).click();
   await expect(body).toHaveText(json);
-  page.once('dialog',d=>d.accept());
   const download=page.waitForEvent('download');
   await page.getByRole('button',{name:'Save response'}).click();
+  await answerDialog(page);
   expect((await download).suggestedFilename()).toMatch(/^api-response-.*\.json$/);
 });
 test('HTML responses display as text, never execute scripts',async({page})=>{

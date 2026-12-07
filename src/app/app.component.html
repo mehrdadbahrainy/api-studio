@@ -501,13 +501,16 @@
   </div>
 }
 
-@if(importPending;as pending){
-  <div class="modal-backdrop">
-    <section class="modal project-dialog" role="dialog" aria-modal="true" aria-label="Confirm workspace import">
-      <div class="modal-heading"><h2>Confirm workspace import</h2></div>
-      <div class="project-body">
-        <p>{{pending.prompt}}</p>
-        <div class="project-actions"><button type="button" class="button" [disabled]="importBusy" (click)="cancelWorkspaceImport()">Cancel import</button><button type="button" class="button primary" [disabled]="importBusy" (click)="confirmWorkspaceImport()">Confirm import</button></div>
+@if(dialogs.request;as request){
+  <div class="modal-backdrop shared-dialog-backdrop">
+    <section class="modal shared-dialog" role="dialog" aria-modal="true" [attr.aria-label]="request.title" aria-describedby="shared-dialog-message">
+      <div class="modal-heading"><h2>{{request.title}}</h2></div>
+      <div class="modal-body">
+        <p id="shared-dialog-message">{{request.message}}</p>
+        @if(request.initialValue!==undefined){
+          <label class="shared-dialog-input">Value <input aria-label="Dialog value" [value]="dialogs.value" (input)="dialogs.value=$any($event.target).value" (keydown.enter)="dialogs.accept();$event.preventDefault()"></label>
+        }
+        <div class="project-actions"><button type="button" class="button" (click)="dialogs.cancel()">{{request.cancelLabel}}</button><button type="button" class="button primary" (click)="dialogs.accept()">{{request.acceptLabel}}</button></div>
       </div>
     </section>
   </div>

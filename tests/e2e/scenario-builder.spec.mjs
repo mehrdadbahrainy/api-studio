@@ -1,3 +1,4 @@
+import {answerDialog} from '../helpers/dialog.mjs';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
@@ -78,8 +79,8 @@ test('user creates, executes and restores script-free four-step Scenario with no
   await dialog.getByRole('button',{name:'Save scenario'}).click();
   await expect(page.getByRole('status').filter({hasText:'Scenario saved'})).toBeVisible();
 
-  page.once('dialog', dialog => dialog.accept());
   await dialog.getByRole('button',{name:'Run scenario'}).click();
+  await answerDialog(page,true);
   const report = dialog.getByRole('status',{name:'Scenario test results'});
   await expect(report).toContainText('4 Passed');
   await expect(report).toContainText('0 Failed');
@@ -135,8 +136,8 @@ test('failed assertion stops later steps and displays a redacted report', async 
   await dialog.getByRole('combobox',{name:'Saved request for step 2'}).selectOption('slow');
   let later=0;
   page.on('request',req=>{if(req.url().includes('/delay?ms=5000'))later++;});
-  page.once('dialog',d=>d.accept());
   await dialog.getByRole('button',{name:'Run scenario'}).click();
+  await answerDialog(page,true);
   const report=dialog.getByRole('status',{name:'Scenario test results'});
   await expect(report).toContainText('1 Failed');
   await expect(report).toContainText('1 Skipped');
@@ -155,8 +156,10 @@ test('cancel aborts a running scenario and skips its remaining request', async (
   await dialog.getByRole('combobox',{name:'Saved request for step 2'}).selectOption('login');
   let later=0;
   page.on('request',req=>{if(req.url().includes('/scenario/login'))later++;});
-  page.once('dialog',d=>d.accept());
-  await Promise.all([page.waitForRequest(req=>req.url().includes('/delay?ms=5000')),dialog.getByRole('button',{name:'Run scenario'}).click()]);
+  const requestStarted=page.waitForRequest(req=>req.url().includes('/delay?ms=5000'));
+  await dialog.getByRole('button',{name:'Run scenario'}).click();
+  await answerDialog(page);
+  await requestStarted;
   await dialog.getByRole('button',{name:'Cancel run'}).click();
   const report=dialog.getByRole('status',{name:'Scenario test results'});
   await expect(report).toContainText('1 Cancelled');

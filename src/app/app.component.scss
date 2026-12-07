@@ -301,3 +301,5 @@
 .project-body select{max-width:100%;padding:8px;border:1px solid #d4dcea}
 .project-warning{background:#fff5e3;padding:10px;border-radius:6px}
 .project-review,.project-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+.shared-dialog-backdrop{z-index:140}.shared-dialog{width:min(520px,100%)}.shared-dialog p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}.shared-dialog-input{display:grid;gap:8px;margin:16px 0}.shared-dialog-input input{padding:10px;border:1px solid #dfe5ee;border-radius:7px;min-width:0}

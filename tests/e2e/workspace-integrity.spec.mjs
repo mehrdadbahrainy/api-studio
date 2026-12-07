@@ -1,3 +1,4 @@
+import {answerDialog} from '../helpers/dialog.mjs';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 const key='api-studio.workspace.v1';
@@ -78,23 +79,23 @@ test('collection deletion requires confirmation and reload preserves unrelated d
   await page.getByRole('button',{name:'New collection'}).click();
   await page.getByPlaceholder('Collection name').fill('Disposable QA');
   await page.getByRole('button',{name:'Add',exact:true}).click();
-  page.once('dialog',d=>d.dismiss());
   await page.getByRole('button',{name:'Delete Disposable QA',exact:true}).click();
+  await answerDialog(page,false);
   await expect(page.getByTitle('Disposable QA').locator('span')).toBeVisible();
-  page.once('dialog',d=>d.accept());
   await page.getByRole('button',{name:'Delete Disposable QA',exact:true}).click();
+  await answerDialog(page,true);
   await expect(page.getByTitle('Disposable QA')).toHaveCount(0);
   await page.reload();
   await expect(page.locator('.request-nav').filter({hasText:'Get a sample TODO'})).toBeVisible();
 });
 test('removing a parent folder retains nested folder and saved requests',async({page})=>{
   await page.goto('/');
-  page.once('dialog',d=>d.accept('QA parent / QA child'));
   await page.getByRole('button',{name:'New folder'}).click();
-  page.once('dialog',d=>d.accept('QA parent / QA child'));
+  await answerDialog(page,true,'QA parent / QA child');
   await page.getByRole('button',{name:'Move collection Getting started to folder'}).click();
-  page.once('dialog',d=>d.accept());
+  await answerDialog(page,true,'QA parent / QA child');
   await page.getByRole('button',{name:'Remove folder QA parent',exact:true}).click();
+  await answerDialog(page,true);
   await expect(page.getByRole('button',{name:'Collapse folder QA child'})).toBeVisible();
   await page.reload();
   await expect(page.locator('.request-nav').filter({hasText:'Get a sample TODO'})).toBeVisible();
@@ -106,11 +107,11 @@ test('clear history can be cancelled and never removes saved requests',async({pa
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page.locator('.response-metrics')).toContainText('200');
   await page.getByRole('tab',{name:'History',exact:true}).click();
-  page.once('dialog',d=>d.dismiss());
   await page.getByRole('button',{name:'Clear history',exact:true}).click();
+  await answerDialog(page,false);
   await expect(page.locator('.history-item')).toHaveCount(1);
-  page.once('dialog',d=>d.accept());
   await page.getByRole('button',{name:'Clear history',exact:true}).click();
+  await answerDialog(page,true);
   await expect(page.locator('.history-item')).toHaveCount(0);
   // Discard only this unsaved test URL before reloading the browser preview.
   await page.getByRole('textbox',{name:'Request URL'}).fill('https://jsonplaceholder.typicode.com/todos/1');
@@ -120,18 +121,18 @@ test('clear history can be cancelled and never removes saved requests',async({pa
 });
 test('exported JSON restores exact saved requests and folders after explicit confirmation',async({page})=>{
   await page.goto('/');
-  page.once('dialog',d=>d.accept('Export QA / Nested'));
   await page.getByRole('button',{name:'New folder'}).click();
-  page.once('dialog',d=>d.accept('Export QA / Nested'));
+  await answerDialog(page,true,'Export QA / Nested');
   await page.getByRole('button',{name:'Move collection Getting started to folder'}).click();
+  await answerDialog(page,true,'Export QA / Nested');
   await page.getByRole('textbox',{name:'Request URL'}).fill('http://127.0.0.1:4311/echo?roundtrip=yes');
   await page.getByRole('button',{name:/Save request/}).click();
   await expect(page.locator('.toast')).toContainText('Request saved');
   const original=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
   await page.getByRole('button',{name:'Workspace actions'}).click();
-  page.once('dialog',d=>d.accept());
   const downloadPromise=page.waitForEvent('download');
   await page.getByRole('button',{name:'Export workspace as JSON'}).click();
+  await answerDialog(page);
   const download=await downloadPromise;
   const exported=JSON.parse(await readFile(await download.path(),'utf8'));
   expect(exported.collections).toEqual(original.collections);

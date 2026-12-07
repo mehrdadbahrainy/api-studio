@@ -11,6 +11,7 @@ import { ResponseMode, ResponsePreview, responsePreview, responseFileName } from
 import { Folder } from './core/models';
 import { collectionNavigation, ensureFolderPath, folderBreadcrumb, NavigationItem } from './core/folder-utils';
 import { CHANGELOG_URL, DOCUMENTATION_URL, ISSUES_URL, LICENSE_URL, PERSIAN_GUIDE_URL, SOURCE_REPOSITORY, UpdateStatus } from './core/release-catalog';
+import { DialogController } from './core/dialog-controller';
 import { executeRequest, executePortableRequest } from './core/http-transport';
 import { ScenarioAssertion, ScenarioDefinition, ScenarioExtraction, ScenarioRunResult, ScenarioStep, runScenario } from './core/scenario-runner';
 import { redactedScenarioReport } from './core/scenario-report';
@@ -20,7 +21,7 @@ import { scenarioProjectTemplate } from './core/project-template';
 import { MAX_SCENARIOS, parseScenarios } from './core/scenario-storage';
 import { loadWorkspace, saveWorkspace, downloadJson } from './core/storage';
 import { addHistory, parseWorkspace, MAX_COLLECTIONS, MAX_REQUESTS, MAX_ENVIRONMENTS } from './core/workspace-utils';
-import { parseImportedJson, ImportResult } from './core/import-json';
+import { parseImportedJson } from './core/import-json';
 import { activeVariables, readableBytes, RequestValidationError } from './core/request-utils';
 import { RequestTransportError } from './core/network-errors';
 import { AuthMode, BodyMode, Collection, EditorTab, Environment, HistoryEntry, HttpMethod, HttpResult, KeyValue, RequestDraft, ResponseTab, Workspace, copyRequest, freshRequest, initialWorkspace, makeId, row } from './core/models';
@@ -104,7 +105,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   newCollectionName='';
   filter='';
   showMenu=false;
-  importPending: {result:ImportResult; original:Workspace; snapshot:string; prompt:string}|null=null;
+  readonly dialogs=new DialogController();
   importBusy=false;
   showProjectDialog=false;
   projectText='';
@@ -133,7 +134,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       .filter(element=>element.tabIndex>=0 && element.getClientRects().length>0);
   }
   ngAfterViewChecked():void {
-    const dialog=document.querySelector<HTMLElement>('section[aria-modal="true"]');
+    const dialog=(document.querySelector<HTMLElement>('.shared-dialog') ?? document.querySelector<HTMLElement>('section[aria-modal="true"]'));
     if(dialog===this.focusedDialog)return;
     if(dialog){
       if(!this.focusedDialog)this.focusBeforeDialog=document.activeElement instanceof HTMLElement?document.activeElement:null;
@@ -167,7 +168,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       void this.checkUpdates(true);
     }
   }
-  ngOnDestroy():void {this.controller?.abort();this.scenarioController?.abort();this.projectRunController?.abort();this.clearProjectRun();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.isResizingSidebar=false;}
+  ngOnDestroy():void {this.dialogs.dispose();this.controller?.abort();this.scenarioController?.abort();this.projectRunController?.abort();this.clearProjectRun();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.isResizingSidebar=false;}
   private openWorkspace(workspace:Workspace, vault:SecureWorkspace|SystemWorkspace, mode:'system'|'password'):void {
     this.secureWorkspace=vault;
     this.workspace=workspace;
@@ -287,7 +288,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   async createFolder():Promise<void> {
     if(this.vaultLocked)return;
-    const raw=window.prompt('Folder path (for example: Team / Orders)', '');
+    const raw=await this.dialogs.prompt('Folder path (for example: Team / Orders)', '');
     if(raw===null)return;
     const path=raw.split('/').map(x=>x.trim()).filter(Boolean);
     if(!path.length){this.inform('Enter a folder name.');return;}
@@ -303,7 +304,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   async moveCollectionToFolder(collection:Collection):Promise<void> {
     if(this.vaultLocked || this.running)return;
     const current=folderBreadcrumb(this.workspace.folders??[],collection.folderId);
-    const raw=window.prompt('Move Collection to folder path (blank = root)',current);
+    const raw=await this.dialogs.prompt('Move Collection to folder path (blank = root)',current);
     if(raw===null)return;
     const path=raw.split('/').map(x=>x.trim()).filter(Boolean);
     const originalFolders=this.workspace.folders;
@@ -321,7 +322,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   async deleteFolder(folder:Folder):Promise<void> {
     if(this.vaultLocked || this.running)return;
-    if(!confirm('Remove folder "'+folder.name+'"? Collections and subfolders will move up one level; no requests will be deleted.'))return;
+    if(!await this.dialogs.confirm('Remove folder "'+folder.name+'"? Collections and subfolders will move up one level; no requests will be deleted.'))return;
     const original=this.workspace.folders??[];
     const collectionIds=this.workspace.collections.map(c=>c.folderId);
     this.workspace.folders=original.filter(f=>f.id!==folder.id).map(f=>f.parentId===folder.id?{...f,parentId:folder.parentId}:f);
@@ -464,8 +465,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     const tab=this.activeRequestTab;
     if(tab)tab.collectionId=id;
   }
-  renameCurrentRequest():void {
-    const name=window.prompt('Request name',this.draft.name);
+  async renameCurrentRequest():Promise<void> {
+    const name=await this.dialogs.prompt('Request name',this.draft.name);
     if(name===null)return;
     const trimmed=name.trim();
     if(!trimmed){this.inform('Request name cannot be empty.');return;}
@@ -596,9 +597,9 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     if(!saved)return true;
     return JSON.stringify(saved)!==JSON.stringify(this.scenarioDraft);
   }
-  closeScenario():void {
+  async closeScenario():Promise<void> {
     if(this.scenarioBusy || this.scenarioSaving)return;
-    if(this.scenarioHasUnsavedChanges() && !confirm('Discard unsaved scenario edits?'))return;
+    if(this.scenarioHasUnsavedChanges() && !await this.dialogs.confirm('Discard unsaved scenario edits?'))return;
     this.showScenarioDialog=false;
     this.scenarioDraft=null;
     this.scenarioReport=null;
@@ -693,7 +694,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   async deleteScenario(definition:ScenarioDefinition):Promise<void> {
     if(this.scenarioBusy || this.scenarioSaving || this.vaultLocked)return;
-    if(!confirm('Delete scenario "'+definition.name+'"? Saved requests are preserved.'))return;
+    if(!await this.dialogs.confirm('Delete scenario "'+definition.name+'"? Saved requests are preserved.'))return;
     const original=this.workspace.scenarios;
     this.workspace.scenarios=(original??[]).filter(item=>item.id!==definition.id);
     if(!await this.persist()){
@@ -714,7 +715,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     const definition=this.scenarioDraft!;
     const steps=definition.steps.length;
     const environment=this.activeEnvironment?.name??'No environment';
-    if(!confirm('Execute '+steps+' API requests in sequence using '+environment+'? Requests can change server data. Use a safe test environment.'))return;
+    if(!await this.dialogs.confirm('Execute '+steps+' API requests in sequence using '+environment+'? Requests can change server data. Use a safe test environment.'))return;
     this.scenarioError='';
     this.scenarioReport=null;
     this.scenarioBusy=true;
@@ -754,9 +755,9 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     const collection:Collection={id:makeId(),name,requests:[]};
     this.workspace.collections.push(collection);this.collapsedCollectionIds.delete(collection.id);this.onCollectionSelection(collection.id);this.newCollectionName='';this.showCreateCollection=false;this.persist();this.inform('Collection created');
   }
-  deleteCollection(collection:Collection):void {
+  async deleteCollection(collection:Collection):Promise<void> {
     if(this.running){this.inform('Finish the running request first.');return;}
-    if(!window.confirm(`Delete "${collection.name}" and all ${collection.requests.length} saved requests? Unsaved tabs in this Collection will also be discarded.`))return;
+    if(!await this.dialogs.confirm(`Delete "${collection.name}" and all ${collection.requests.length} saved requests? Unsaved tabs in this Collection will also be discarded.`))return;
     this.syncActiveRequestTab();
     const removedIds=new Set(collection.requests.map(r=>r.id));
     this.workspace.collections=this.workspace.collections.filter(c=>c.id!==collection.id);
@@ -809,9 +810,9 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.openDraftTab(copy,null,this.activeCollectionId);
     this.inform('Save this copy to a collection');
   }
-  deleteRequest():void {
+  async deleteRequest():Promise<void> {
     if(this.running){this.inform('Finish the running request first.');return;}
-    if(!this.activeRequestId || !confirm('Delete this saved request? Unsaved edits to this request will also be discarded.'))return;
+    if(!this.activeRequestId || !await this.dialogs.confirm('Delete this saved request? Unsaved edits to this request will also be discarded.'))return;
     this.syncActiveRequestTab();
     const deleted=this.activeRequestId;
     for(const c of this.workspace.collections)c.requests=c.requests.filter(r=>r.id!==deleted);
@@ -830,7 +831,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     if(this.workspace.environments.length>=MAX_ENVIRONMENTS){this.inform('Workspace limit reached (80 environments).');return;}
     const environment:Environment={id:makeId(),name:'New environment',variables:[row('baseUrl','http://localhost:3000')]};this.workspace.environments.push(environment);this.workspace.selectedEnvironmentId=environment.id;this.persist();
   }
-  removeEnvironment(id:string):void {if(!confirm('Delete this environment?'))return;this.workspace.environments=this.workspace.environments.filter(e=>e.id!==id);if(this.workspace.selectedEnvironmentId===id)this.workspace.selectedEnvironmentId=null;this.persist();}
+  async removeEnvironment(id:string):Promise<void> {if(!await this.dialogs.confirm('Delete this environment?'))return;this.workspace.environments=this.workspace.environments.filter(e=>e.id!==id);if(this.workspace.selectedEnvironmentId===id)this.workspace.selectedEnvironmentId=null;this.persist();}
   changeEnvironment(id:string):void {this.workspace.selectedEnvironmentId=id||null;this.persist();}
   toggleEnvironmentDialog():void{this.showEnvironments=!this.showEnvironments;this.showMenu=false;}
   async send():Promise<void> {
@@ -861,10 +862,10 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     try{await navigator.clipboard.writeText(text);this.inform('Full response copied to clipboard');}
     catch{this.inform('Could not copy; select the text manually');}
   }
-  saveResponse():void {
+  async saveResponse():Promise<void> {
     if(!this.response)return;
     if(this.response.binary){this.inform('Binary response export is not available in this version.');return;}
-    if(!confirm('Response files may contain API keys or private data. Save the full, unencrypted response to your device?'))return;
+    if(!await this.dialogs.confirm('Response files may contain API keys or private data. Save the full, unencrypted response to your device?'))return;
     const blob=new Blob([this.response.body],{type:'text/plain;charset=utf-8'});
     const url=URL.createObjectURL(blob);
     const anchor=document.createElement('a');
@@ -892,9 +893,9 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     if(this.projectReading || this.projectRunBusy)return;
     this.projectReviewed=checked;this.clearProjectRun();
   }
-  buildProjectTemplate():void {
+  async buildProjectTemplate():Promise<void> {
     if(this.vaultLocked || !this.showProjectDialog || this.projectReading)return;
-    if(this.projectText && !confirm('Replace the current unsaved project text?'))return;
+    if(this.projectText && !await this.dialogs.confirm('Replace the current unsaved project text?'))return;
     this.projectEdited();
     try {
       this.projectText=serializeProject(scenarioProjectTemplate(this.workspace,this.projectScenarioId));
@@ -904,7 +905,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   async openPortableProject(event:Event):Promise<void> {
     const input=event.target as HTMLInputElement;const file=input.files?.[0];input.value='';
     if(!file || this.projectReading || this.vaultLocked || !this.showProjectDialog)return;
-    if(this.projectText && !confirm('Replace the current unsaved project text?'))return;
+    if(this.projectText && !await this.dialogs.confirm('Replace the current unsaved project text?'))return;
     this.projectEdited();this.projectReading=true;const generation=++this.projectReadGeneration;
     try {
       if(file.size>MAX_PROJECT_BYTES)throw new Error('Size limit');
@@ -917,7 +918,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   async openNativeProjectFolder():Promise<void> {
     if(!this.isDesktop || this.vaultLocked || !this.showProjectDialog || this.projectReading || this.projectRunBusy)return;
-    if(this.projectText && !confirm('Replace the current unsaved project text?'))return;
+    if(this.projectText && !await this.dialogs.confirm('Replace the current unsaved project text?'))return;
     this.projectReading=true;const generation=++this.projectReadGeneration;
     this.projectError='';this.projectMessage='';
     try {
@@ -974,7 +975,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       const scenario=project.scenarios.find(s=>s.id===this.projectRunScenario);
       if(!scenario)throw new Error('Invalid scenario');
       const workspace=projectRuntime(project,this.projectRunEnvironment,name=>this.projectSecretValues[name]);
-      if(!confirm('Execute the selected project scenario? Review every endpoint and request first. Requests may modify remote data.'))return;
+      if(!await this.dialogs.confirm('Execute the selected project scenario? Review every endpoint and request first. Requests may modify remote data.'))return;
       this.projectRunBusy=true;this.projectRunController=new AbortController();
       this.projectSecretValues=Object.create(null);
       this.projectRunResult=await runScenario(scenario,workspace,executePortableRequest,{signal:this.projectRunController.signal});
@@ -1000,12 +1001,12 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       this.projectMessage='Project download requested. Keep only reviewed templates in Git.';
     }catch{this.projectError='Invalid portable project. Nothing was downloaded.';}
   }
-  exportWorkspace():void {
-    if(!confirm('The backup may include passwords, tokens and API keys in saved requests and environments. Export to a private location?'))return;
+  async exportWorkspace():Promise<void> {
+    if(!await this.dialogs.confirm('The backup may include passwords, tokens and API keys in saved requests and environments. Export to a private location?'))return;
     downloadJson(this.workspace,'api-studio-workspace.json');this.closePopup();
   }
   async importWorkspace(event:Event):Promise<void> {
-    if(this.running || this.scenarioBusy || this.scenarioSaving || this.vaultLocked || this.importBusy || this.importPending){this.inform('Finish the current operation before importing a workspace.');return;}
+    if(this.running || this.scenarioBusy || this.scenarioSaving || this.vaultLocked || this.importBusy || this.dialogs.request){this.inform('Finish the current operation before importing a workspace.');return;}
     const input=event.target as HTMLInputElement;
     const file=input.files?.[0];input.value='';
     if(!file)return;
@@ -1023,23 +1024,13 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
         : result.kind==='postman-collection'
           ? 'Add '+result.importedRequests+' Postman requests in '+result.importedCollections+' collections to your existing workspace? No existing collections or history will be removed. Imported JSON may contain secrets.'
           : 'Add this Postman environment to your existing workspace? The imported environment will become active. Imported JSON may contain secrets.';
-      this.importPending={result,original:this.workspace,snapshot:JSON.stringify(this.workspace),prompt};
-    }catch(err:unknown){
-      this.error='Import failed: '+(err instanceof Error?err.message:'Unknown file format.');
-    }finally{this.importBusy=false;this.closePopup();}
-  }
-  cancelWorkspaceImport():void {if(!this.importBusy)this.importPending=null;}
-  async confirmWorkspaceImport():Promise<void> {
-    const pending=this.importPending;
-    if(!pending || this.importBusy || this.vaultLocked || this.running || this.scenarioBusy || this.scenarioSaving)return;
-    if(pending.original!==this.workspace || pending.snapshot!==JSON.stringify(this.workspace)){
-      this.importPending=null;this.error='Workspace changed during import. Select the file again.';return;
-    }
-    this.importBusy=true;
-    const result=pending.result;
-    const native=result.kind==='native';
-    try {
       const original=this.workspace;
+      const snapshot=JSON.stringify(original);
+      this.closePopup();
+      if(!await this.dialogs.confirm(prompt,'Confirm workspace import','Confirm import','Cancel import'))return;
+      if(this.vaultLocked || this.running || this.scenarioBusy || this.scenarioSaving || original!==this.workspace || snapshot!==JSON.stringify(this.workspace)){
+        this.error='Workspace changed during import. Select the file again.';return;
+      }
       const originallyBlocked=this.workspaceLoadBlocked;
       this.workspace=result.workspace;
       if(native)this.workspaceLoadBlocked=false;
@@ -1059,19 +1050,20 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
         ? 'Postman environment added':'Postman collection imported ('+result.importedRequests+' requests)');
     }catch(err:unknown){
       this.error='Import failed: '+(err instanceof Error?err.message:'Unknown file format.');
-    }finally{this.importBusy=false;this.importPending=null;this.closePopup();}
+    }finally{this.importBusy=false;this.closePopup();}
   }
-  clearHistory():void{if(!confirm('Clear request history? Saved collections will not be changed.'))return;this.workspace.history=[];this.persist();}
+  async clearHistory():Promise<void>{if(!await this.dialogs.confirm('Clear request history? Saved collections will not be changed.'))return;this.workspace.history=[];this.persist();}
   @HostListener('document:keydown',['$event']) onShortcut(event:KeyboardEvent):void {
-    const dialog=document.querySelector<HTMLElement>('section[aria-modal="true"]');
-    if(dialog || this.importPending || this.importBusy || this.showHelp || this.showEnvironments || this.showSecurityDialog || this.showScenarioDialog || this.showProjectDialog || this.pendingCloseTabKey){
+    const dialog=(document.querySelector<HTMLElement>('.shared-dialog') ?? document.querySelector<HTMLElement>('section[aria-modal="true"]'));
+    if(dialog || this.dialogs.request || this.importBusy || this.showHelp || this.showEnvironments || this.showSecurityDialog || this.showScenarioDialog || this.showProjectDialog || this.pendingCloseTabKey){
       if(event.key==='Escape'){
         event.preventDefault();
+        if(this.dialogs.request){this.dialogs.cancel();return;}
         this.showHelp=false;this.showEnvironments=false;this.pendingCloseTabKey=null;
         if(!this.securityWorking)this.showSecurityDialog=false;
-        if(this.showScenarioDialog)this.closeScenario();
+        if(this.showScenarioDialog)void this.closeScenario();
         if(this.showProjectDialog)this.closeProjectManager();
-        if(this.importPending)this.cancelWorkspaceImport();
+        
       }else if(event.key==='Tab'){
         event.preventDefault();
         if(dialog){

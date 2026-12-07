@@ -1,3 +1,4 @@
+import {answerDialog} from '../helpers/dialog.mjs';
 import {test,expect} from '@playwright/test';
 
 const tabs=page=>page.getByRole('tablist',{name:'Open requests'});
@@ -51,8 +52,8 @@ test('save-and-close stores renamed draft in its chosen collection',async({page}
   await page.goto('/');
   await newTab(page).click();
   await page.getByRole('textbox',{name:'Request URL'}).fill('https://example.test/save-on-close');
-  page.once('dialog',dialog=>dialog.accept('Saved from modal'));
   await page.getByRole('button',{name:'Rename',exact:true}).click();
+  await answerDialog(page,true,'Saved from modal');
   await page.getByRole('button',{name:'Close tab Saved from modal'}).click();
   await page.getByRole('button',{name:'Save and close'}).click();
   await expect(page.locator('.request-nav').filter({hasText:'Saved from modal'})).toBeVisible();
