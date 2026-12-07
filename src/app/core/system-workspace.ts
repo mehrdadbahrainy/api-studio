@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { loadWorkspace, hasLegacyWorkspace, removeLegacyWorkspace } from './storage';
 import type { Workspace } from './models';
+import {BoundedPersistenceQueue,PersistenceMode} from './bounded-persistence';
 import { parseWorkspace } from './workspace-utils';
 
 /**
@@ -9,7 +10,11 @@ import { parseWorkspace } from './workspace-utils';
  * different Windows profile may prevent recovery: private JSON backups matter.
  */
 export class SystemWorkspace {
-  private pending: Promise<void> = Promise.resolve();
+  private readonly queue=new BoundedPersistenceQueue<string>(async snapshot=>{
+    await invoke('write_protected_workspace',{payload:snapshot});
+    const verified=await invoke<string|null>('read_protected_workspace');
+    if(verified!==snapshot)throw new Error('Protected workspace save verification failed.');
+  });
 
   static async supported(): Promise<boolean> {
     return invoke<boolean>('is_system_vault_supported');
@@ -52,17 +57,9 @@ export class SystemWorkspace {
     return vault;
   }
 
-  save(workspace: Workspace): Promise<void> {
+  save(workspace:Workspace,mode:PersistenceMode='exact'):Promise<void>{
     parseWorkspace(workspace);
-    const snapshot = JSON.stringify(workspace);
-    const operation = this.pending.catch(() => undefined).then(async () => {
-      await invoke('write_protected_workspace', {payload:snapshot});
-      const verified = await invoke<string | null>('read_protected_workspace');
-      if (verified !== snapshot) throw new Error('Protected workspace save verification failed.');
-    });
-    this.pending = operation;
-    return operation;
+    return this.queue.enqueue(JSON.stringify(workspace),mode);
   }
-
-  flush(): Promise<void> { return this.pending; }
+  flush():Promise<void>{return this.queue.flush();}
 }

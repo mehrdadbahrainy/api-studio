@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { AfterViewChecked, Component, HostListener, OnDestroy, ViewChild, inject, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { isTauri, invoke } from '@tauri-apps/api/core';
+import {PersistenceMode} from './core/bounded-persistence';
 import { SecureWorkspace, describeVaultError } from './core/secure-workspace';
 import { SystemWorkspace } from './core/system-workspace';
 import { MAX_EDITOR_TABS, readTabPreferences, requestIsDirty, resolveSavedTabIds, writeTabPreferences } from './core/editor-tab-state';
@@ -367,7 +368,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       // Persist IDs only inside the Windows-protected workspace instead.
       if(this.vaultLocked || !this.secureWorkspace)return;
       this.workspace.openTabState=preferences;
-      void this.persist();
+      void this.persist('autosave');
     } else {
       writeTabPreferences(typeof localStorage==='undefined'?null:localStorage,preferences);
     }
@@ -518,7 +519,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   toggleWorkspaceMenu():void{if(!this.backgroundBlocked)this.showMenu=!this.showMenu;}
   closePopup():void{this.showMenu=false;}
   inform(text:string):void {this.notice=text;if(this.notificationTimer)clearTimeout(this.notificationTimer);this.notificationTimer=setTimeout(()=>this.notice='',2800);}
-  async persist():Promise<boolean> {
+  async persist(mode:PersistenceMode='exact'):Promise<boolean> {
     if(this.workspaceLoadBlocked){
       this.warning='Previous workspace could not be read and was preserved. Restore a valid API Studio backup explicitly before saving.';
       return false;
@@ -534,7 +535,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       // Request, before the tab.savedId catches up. No drafts are stored here.
       this.workspace.openTabState=this.savedTabPreferences();
       try {
-        await this.secureWorkspace.save(this.workspace);
+        await this.secureWorkspace.save(this.workspace,mode);
         this.warning='';
         return true;
       } catch {
@@ -582,27 +583,43 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.openDraftTab(draft,null,this.workspace.collections[0]?.id??null);
     this.inform('History request loaded. Save it to a collection if needed.');
   }
-  createCollection():void {
+  createCollection():Promise<void>{return this.mutateWorkspace(()=>this.createCollectionInternal());}
+  private async createCollectionInternal():Promise<void> {
     const name=this.newCollectionName.trim();if(!name)return;
     if(this.workspace.collections.length>=MAX_COLLECTIONS){this.inform('Workspace limit reached (150 collections).');return;}
     const collection:Collection={id:makeId(),name,requests:[]};
-    this.workspace.collections.push(collection);this.collapsedCollectionIds.delete(collection.id);this.onCollectionSelection(collection.id);this.newCollectionName='';this.showCreateCollection=false;this.persist();this.inform('Collection created');
+    const previous=this.workspace.collections;const tab=this.tabStore.current;const previousDestination=tab.collectionId;
+    this.workspace.collections=[...previous,collection];tab.collectionId=collection.id;
+    if(!await this.persist()){this.workspace.collections=previous;tab.collectionId=previousDestination;return;}
+    this.collapsedCollectionIds.delete(collection.id);this.newCollectionName='';this.showCreateCollection=false;this.inform('Collection created');
+  }
+  private async commitCollectionChange(next:Collection[],keepTab:(tab:OpenRequestTab)=>boolean):Promise<boolean>{
+    const previous=this.workspace.collections,previousTabs=this.requestTabs,previousActive=this.tabStore.current;
+    const previousPreferences=this.workspace.openTabState;
+    this.workspace.collections=next;
+    this.requestTabs=previousTabs.filter(keepTab);
+    if(!this.requestTabs.length){
+      const first=next.flatMap(c=>c.requests)[0];
+      this.requestTabs.push(first?this.newTab(first,first.id,first.collectionId):this.newTab(freshRequest(),null,next[0]?.id??null));
+    }
+    if(!this.requestTabs.some(t=>t.key===this.activeTabKey))this.showRequestTab(this.requestTabs[0]);
+    if(!await this.persist()){
+      this.workspace.collections=previous;this.requestTabs=previousTabs;this.showRequestTab(previousActive);
+      if(previousPreferences===undefined)delete this.workspace.openTabState;else this.workspace.openTabState=previousPreferences;
+      return false;
+    }
+    if(!this.isDesktop)this.rememberOpenRequestTabs();
+    return true;
   }
   deleteCollection(collection:Collection):Promise<void>{return this.mutateWorkspace(()=>this.deleteCollectionInternal(collection));}
   private async deleteCollectionInternal(collection:Collection):Promise<void> {
     if(this.running){this.inform('Finish the running request first.');return;}
     if(!await this.dialogs.confirm(`Delete "${collection.name}" and all ${collection.requests.length} saved requests? Unsaved tabs in this Collection will also be discarded.`))return;
     const removedIds=new Set(collection.requests.map(r=>r.id));
-    this.workspace.collections=this.workspace.collections.filter(c=>c.id!==collection.id);
+    if(!await this.commitCollectionChange(this.workspace.collections.filter(c=>c.id!==collection.id),
+      t=>t.collectionId!==collection.id && (!t.savedId || !removedIds.has(t.savedId))))return;
     this.collapsedCollectionIds.delete(collection.id);this.rememberLayout();
-    this.requestTabs=this.requestTabs.filter(t=>t.collectionId!==collection.id && (!t.savedId || !removedIds.has(t.savedId)));
-    if(!this.requestTabs.length){
-      const first=this.workspace.collections.flatMap(c=>c.requests)[0];
-      this.requestTabs.push(first?this.newTab(first,first.id,first.collectionId):this.newTab(freshRequest(),null,this.workspace.collections[0]?.id??null));
-    }
-    if(!this.requestTabs.some(t=>t.key===this.activeTabKey))this.showRequestTab(this.requestTabs[0]);
-    if(!this.isDesktop)this.rememberOpenRequestTabs();
-    await this.persist();this.inform('Collection removed');
+    this.inform('Collection removed');
   }
   async saveRequest():Promise<void> {
     if(this.backgroundBlocked || this.running)return;
@@ -653,25 +670,40 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     if(this.running){this.inform('Finish the running request first.');return;}
     if(!this.activeRequestId || !await this.dialogs.confirm('Delete this saved request? Unsaved edits to this request will also be discarded.'))return;
     const deleted=this.activeRequestId;
-    for(const c of this.workspace.collections)c.requests=c.requests.filter(r=>r.id!==deleted);
-    this.requestTabs=this.requestTabs.filter(t=>t.savedId!==deleted);
-    if(!this.requestTabs.length){
-      const first=this.workspace.collections.flatMap(c=>c.requests)[0];
-      this.requestTabs.push(first?this.newTab(first,first.id,first.collectionId):this.newTab(freshRequest(),null,this.workspace.collections[0]?.id??null));
-    }
-    if(!this.requestTabs.some(t=>t.key===this.activeTabKey))this.showRequestTab(this.requestTabs[0]);
-    if(!this.isDesktop)this.rememberOpenRequestTabs();
-    await this.persist();this.inform('Request deleted');
+    if(await this.commitCollectionChange(this.workspace.collections.map(c=>({...c,requests:c.requests.filter(r=>r.id!==deleted)})),
+      t=>t.savedId!==deleted))this.inform('Request deleted');
   }
   createRow(items:KeyValue[]):void {if(!addEditableRow(items))this.inform('Row limit reached (200).');}
   removeRow(items:KeyValue[],id:string):void {removeEditableRow(items,id);}
-  createEnvironment():void {
+  createEnvironment():Promise<void>{return this.mutateWorkspace(()=>this.createEnvironmentInternal());}
+  private async createEnvironmentInternal():Promise<void> {
     if(this.workspace.environments.length>=MAX_ENVIRONMENTS){this.inform('Workspace limit reached (80 environments).');return;}
-    const environment:Environment={id:makeId(),name:'New environment',variables:[row('baseUrl','http://localhost:3000')]};this.workspace.environments.push(environment);this.workspace.selectedEnvironmentId=environment.id;this.persist();
+    const environment:Environment={id:makeId(),name:'New environment',variables:[row('baseUrl','http://localhost:3000')]};
+    const previous=this.workspace.environments,selected=this.workspace.selectedEnvironmentId;
+    this.workspace.environments=[...previous,environment];this.workspace.selectedEnvironmentId=environment.id;
+    if(!await this.persist()){this.workspace.environments=previous;this.workspace.selectedEnvironmentId=selected;}
   }
   removeEnvironment(id:string):Promise<void>{return this.mutateWorkspace(()=>this.removeEnvironmentInternal(id));}
-  private async removeEnvironmentInternal(id:string):Promise<void> {if(!await this.dialogs.confirm('Delete this environment?'))return;this.workspace.environments=this.workspace.environments.filter(e=>e.id!==id);if(this.workspace.selectedEnvironmentId===id)this.workspace.selectedEnvironmentId=null;await this.persist();}
-  changeEnvironment(id:string):void {this.workspace.selectedEnvironmentId=id||null;this.persist();}
+  private async removeEnvironmentInternal(id:string):Promise<void> {
+    if(!await this.dialogs.confirm('Delete this environment?'))return;
+    const previous=this.workspace.environments,selected=this.workspace.selectedEnvironmentId;
+    this.workspace.environments=previous.filter(e=>e.id!==id);if(selected===id)this.workspace.selectedEnvironmentId=null;
+    if(!await this.persist()){this.workspace.environments=previous;this.workspace.selectedEnvironmentId=selected;}
+  }
+  changeEnvironment(id:string):void {if(this.workspaceBusy||this.dialogs.request)return;this.workspace.selectedEnvironmentId=id||null;void this.persist('autosave');}
+  updateEnvironmentField<T extends object,K extends keyof T>(target:T,key:K,value:T[K]):void {
+    if(this.workspaceBusy||this.dialogs.request)return;
+    target[key]=value;void this.persist('autosave');
+  }
+  editEnvironmentRows(items:KeyValue[],id?:string):void {
+    if(this.workspaceBusy||this.dialogs.request)return;
+    if(id)this.removeRow(items,id);else this.createRow(items);
+    void this.persist('autosave');
+  }
+  async finishEnvironmentEditing():Promise<void>{
+    if(this.workspaceBusy||this.dialogs.request)return;
+    await this.mutateWorkspace(async()=>{if(await this.persist())this.showEnvironments=false;});
+  }
   toggleEnvironmentDialog():void{this.showEnvironments=!this.showEnvironments;this.showMenu=false;}
   async send():Promise<void> {
     if(this.backgroundBlocked || this.running)return;
@@ -683,14 +715,14 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       const result=await executeRequest(sentDraft,this.activeEnvironment,{signal:this.controller.signal});
       origin.response=result;
       this.workspace.history=addHistory(this.workspace.history,sentDraft,result.status,result.durationMs);
-      this.persist();
+      void this.persist('autosave');
     }catch(err:unknown){
       const message=err instanceof Error?err.message:String(err);
       origin.error=this.controller?.signal.aborted
         ? 'Request cancelled.'
         : (err instanceof RequestValidationError || err instanceof RequestTransportError)
           ? message : 'Request failed unexpectedly. Please check the request and try again.';
-      this.workspace.history=addHistory(this.workspace.history,sentDraft,null,null);this.persist();
+      this.workspace.history=addHistory(this.workspace.history,sentDraft,null,null);void this.persist('autosave');
     }finally{this.running=false;this.controller=null;}
   }
   cancelRequest():void {this.controller?.abort();}
@@ -755,7 +787,11 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     else if(restore)this.newRequest();
   }
   clearHistory():Promise<void>{return this.mutateWorkspace(()=>this.clearHistoryInternal());}
-  private async clearHistoryInternal():Promise<void> {if(!await this.dialogs.confirm('Clear request history? Saved collections will not be changed.'))return;this.workspace.history=[];await this.persist();}
+  private async clearHistoryInternal():Promise<void> {
+    if(!await this.dialogs.confirm('Clear request history? Saved collections will not be changed.'))return;
+    const previous=this.workspace.history;this.workspace.history=[];
+    if(!await this.persist())this.workspace.history=previous;
+  }
   @HostListener('document:keydown',['$event']) onShortcut(event:KeyboardEvent):void {
     const dialog=(document.querySelector<HTMLElement>('.shared-dialog') ?? document.querySelector<HTMLElement>('section[aria-modal="true"]'));
     if(dialog || this.dialogs.request || this.workspaceBusy || this.showHelp || this.showEnvironments || this.showSecurityDialog || this.showScenarioDialog || this.showProjectDialog || this.pendingCloseTabKey){

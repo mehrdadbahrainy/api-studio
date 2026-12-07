@@ -159,3 +159,18 @@ test('repeated Postman imports are additive and never execute imported scripts',
   expect(await page.evaluate(()=>window.qaImportedScript)).toBeUndefined();
   await expect(page.locator('.alert.warning')).toContainText('scripts');
 });
+
+test('failed collection deletion restores exact saved data and open draft',async({page})=>{
+  await page.goto('/');
+  await page.getByRole('button',{name:/Save request/}).click();
+  await expect(page.locator('.toast')).toContainText('Request saved');
+  const before=await page.evaluate(k=>localStorage.getItem(k),key);
+  await page.getByRole('textbox',{name:'Request URL'}).fill('https://example.test/unsaved-rollback');
+  await page.evaluate(k=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(name,value){if(name===k)throw new Error('injected disk failure');return original.call(this,name,value);};},key);
+  await page.getByRole('button',{name:'Delete Getting started',exact:true}).click();
+  await answerDialog(page,true);
+  await expect(page.locator('.alert.warning')).toContainText('Local storage');
+  await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue('https://example.test/unsaved-rollback');
+  await expect(page.locator('.request-nav').filter({hasText:'Get a sample TODO'})).toBeVisible();
+  expect(await page.evaluate(k=>localStorage.getItem(k),key)).toBe(before);
+});
