@@ -14,6 +14,8 @@ import { CHANGELOG_URL, DOCUMENTATION_URL, ISSUES_URL, LICENSE_URL, PERSIAN_GUID
 import { executeRequest } from './core/http-transport';
 import { ScenarioAssertion, ScenarioDefinition, ScenarioExtraction, ScenarioRunResult, ScenarioStep, runScenario } from './core/scenario-runner';
 import { redactedScenarioReport } from './core/scenario-report';
+import { MAX_PROJECT_BYTES, parseProject, serializeProject } from './core/project-format';
+import { scenarioProjectTemplate } from './core/project-template';
 import { MAX_SCENARIOS, parseScenarios } from './core/scenario-storage';
 import { loadWorkspace, saveWorkspace, downloadJson } from './core/storage';
 import { addHistory, parseWorkspace, MAX_COLLECTIONS, MAX_REQUESTS, MAX_ENVIRONMENTS } from './core/workspace-utils';
@@ -101,6 +103,14 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   newCollectionName='';
   filter='';
   showMenu=false;
+  showProjectDialog=false;
+  projectText='';
+  projectScenarioId='';
+  projectReviewed=false;
+  projectMessage='';
+  projectError='';
+  projectReading=false;
+  private projectReadGeneration=0;
   responseHeight=340;
   private controller:AbortController|null=null;
   private notificationTimer:ReturnType<typeof setTimeout>|null=null;
@@ -852,6 +862,55 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     setTimeout(()=>URL.revokeObjectURL(url),500);
     this.inform('Response saved');
   }
+  openProjectManager():void {
+    if(this.vaultLocked || this.running || this.scenarioBusy || this.scenarioSaving)return;
+    this.projectText='';this.projectScenarioId='';this.projectReviewed=false;
+    this.projectMessage='';this.projectError='';this.showProjectDialog=true;this.closePopup();
+  }
+  closeProjectManager():void {
+    this.projectReadGeneration++;this.projectReading=false;this.showProjectDialog=false;
+    this.projectText='';this.projectReviewed=false;this.projectMessage='';this.projectError='';
+  }
+  projectEdited():void {this.projectReviewed=false;this.projectMessage='';this.projectError='';}
+  buildProjectTemplate():void {
+    if(this.vaultLocked || !this.showProjectDialog || this.projectReading)return;
+    if(this.projectText && !confirm('Replace the current unsaved project text?'))return;
+    this.projectEdited();
+    try {
+      this.projectText=serializeProject(scenarioProjectTemplate(this.workspace,this.projectScenarioId));
+      this.projectMessage='Template created. Review all request text and configure external variable references before saving.';
+    }catch{this.projectError='Cannot create template. Select a saved scenario and replace literal credentials with variable references in its requests.';}
+  }
+  async openPortableProject(event:Event):Promise<void> {
+    const input=event.target as HTMLInputElement;const file=input.files?.[0];input.value='';
+    if(!file || this.projectReading || this.vaultLocked || !this.showProjectDialog)return;
+    if(this.projectText && !confirm('Replace the current unsaved project text?'))return;
+    this.projectEdited();this.projectReading=true;const generation=++this.projectReadGeneration;
+    try {
+      if(file.size>MAX_PROJECT_BYTES)throw new Error('Size limit');
+      const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+      const canonical=serializeProject(parseProject(text));
+      if(generation!==this.projectReadGeneration)return;
+      this.projectText=canonical;this.projectMessage='Project opened. No workspace data changed and no requests sent.';
+    }catch{if(generation===this.projectReadGeneration)this.projectError='Invalid portable project file. Existing text and workspace were preserved.';}
+    finally{if(generation===this.projectReadGeneration)this.projectReading=false;}
+  }
+  validatePortableProject():void {
+    this.projectError='';this.projectMessage='';
+    try{parseProject(this.projectText);this.projectMessage='Project structure is valid. No HTTP requests sent.';}
+    catch{this.projectError='Invalid portable project. Check the format, references and credential placeholders.';}
+  }
+  savePortableProject():void {
+    if(!this.projectReviewed || this.vaultLocked || !this.showProjectDialog || this.projectReading)return;
+    this.projectError='';this.projectMessage='';
+    try {
+      const canonical=serializeProject(parseProject(this.projectText));
+      const url=URL.createObjectURL(new Blob([canonical],{type:'application/json'}));
+      const anchor=document.createElement('a');anchor.href=url;anchor.download='api-studio.project.json';anchor.click();
+      setTimeout(()=>URL.revokeObjectURL(url),500);
+      this.projectMessage='Project download requested. Keep only reviewed templates in Git.';
+    }catch{this.projectError='Invalid portable project. Nothing was downloaded.';}
+  }
   exportWorkspace():void {
     if(!confirm('The backup may include passwords, tokens and API keys in saved requests and environments. Export to a private location?'))return;
     downloadJson(this.workspace,'api-studio-workspace.json');this.closePopup();
@@ -900,12 +959,13 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   clearHistory():void{if(!confirm('Clear request history? Saved collections will not be changed.'))return;this.workspace.history=[];this.persist();}
   @HostListener('document:keydown',['$event']) onShortcut(event:KeyboardEvent):void {
     const dialog=document.querySelector<HTMLElement>('section[aria-modal="true"]');
-    if(dialog || this.showHelp || this.showEnvironments || this.showSecurityDialog || this.showScenarioDialog || this.pendingCloseTabKey){
+    if(dialog || this.showHelp || this.showEnvironments || this.showSecurityDialog || this.showScenarioDialog || this.showProjectDialog || this.pendingCloseTabKey){
       if(event.key==='Escape'){
         event.preventDefault();
         this.showHelp=false;this.showEnvironments=false;this.pendingCloseTabKey=null;
         if(!this.securityWorking)this.showSecurityDialog=false;
         if(this.showScenarioDialog)this.closeScenario();
+        if(this.showProjectDialog)this.closeProjectManager();
       }else if(event.key==='Tab'){
         event.preventDefault();
         if(dialog){

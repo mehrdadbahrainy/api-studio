@@ -293,3 +293,11 @@
   .scenario-rule select{max-width:none}
   .scenario-footer .button{flex:1}
 }
+
+.project-dialog{width:min(820px,96vw);max-height:92vh;overflow:auto;background:white;border-radius:12px;padding:20px}
+.project-body{display:grid;gap:12px;color:#34425f;font-size:13px}
+.project-body label:not(.project-review){display:grid;gap:6px}
+.project-body textarea{width:100%;min-height:180px;resize:vertical;font:12px monospace;border:1px solid #d4dcea;padding:10px;border-radius:6px}
+.project-body select{max-width:100%;padding:8px;border:1px solid #d4dcea}
+.project-warning{background:#fff5e3;padding:10px;border-radius:6px}
+.project-review,.project-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

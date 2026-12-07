@@ -1,0 +1,50 @@
+import {test,expect} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+const key='api-studio.workspace.v1';
+const request={id:'r',collectionId:'c',name:'Saved request',method:'GET',url:'{{baseUrl}}/orders',params:[],headers:[],bodyMode:'none',body:'',formData:[],authMode:'bearer',bearerToken:'{{token}}',basicUsername:'',basicPassword:''};
+const workspace={version:1,collections:[{id:'c',name:'Orders',requests:[request]}],environments:[{id:'e',name:'Local',variables:[{id:'v',enabled:true,key:'token',value:'private-fixture-token'},{id:'b',enabled:true,key:'baseUrl',value:'http://private-fixture-host'}]}],selectedEnvironmentId:'e',history:[],scenarios:[{id:'s',name:'Order flow',stopOnFailure:true,steps:[{id:'step',requestId:'r',assertions:[{kind:'status-equals',expected:200}],extractions:[]}]}]};
+async function open(page){
+  await page.goto('/');
+  await page.evaluate(({key,workspace})=>localStorage.setItem(key,JSON.stringify(workspace)),{key,workspace});
+  await page.reload();
+  await page.getByRole('button',{name:'Workspace actions'}).click();
+  await page.getByRole('button',{name:'Portable projects (CLI / Git)'}).click();
+  return page.getByRole('dialog',{name:'Portable projects'});
+}
+test('selected scenario template is reviewed, downloaded and reopened without changing workspace',async({page})=>{
+  const d=await open(page);
+  const before=await page.evaluate(key=>localStorage.getItem(key),key);
+  await d.getByRole('combobox',{name:'Project scenario'}).selectOption('s');
+  await d.getByRole('button',{name:'Create scenario template'}).click();
+  const editor=d.getByRole('textbox',{name:'Project JSON'});
+  const text=await editor.inputValue();
+  expect(text).not.toContain('private-fixture-token');expect(text).not.toContain('private-fixture-host');
+  expect(JSON.parse(text).scenarios[0].id).toBe('s');
+  const save=d.getByRole('button',{name:'Download project JSON'});
+  await expect(save).toBeDisabled();
+  await d.getByRole('checkbox').check();
+  await editor.fill(text+' ');
+  await expect(save).toBeDisabled();
+  await d.getByRole('checkbox').check();
+  const [download]=await Promise.all([page.waitForEvent('download'),save.click()]);
+  expect(download.suggestedFilename()).toBe('api-studio.project.json');
+  const downloaded=await readFile(await download.path());
+  await d.getByRole('button',{name:'Close project'}).click();
+  await page.getByRole('button',{name:'Workspace actions'}).click();
+  await page.getByRole('button',{name:'Portable projects (CLI / Git)'}).click();
+  await d.getByLabel('Open project JSON',{exact:true}).setInputFiles({name:'project.json',mimeType:'application/json',buffer:downloaded});
+  await expect(d.getByRole('status')).toContainText('Project opened');
+  expect(JSON.parse(await editor.inputValue()).scenarios[0].id).toBe('s');
+  expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(before);
+});
+test('invalid file and invalid edited text preserve workspace and cannot download',async({page})=>{
+  const d=await open(page);
+  const before=await page.evaluate(key=>localStorage.getItem(key),key);
+  await d.getByLabel('Open project JSON',{exact:true}).setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{"version":1}')});
+  await expect(d.getByRole('alert')).toContainText('Invalid portable project file');
+  await d.getByRole('textbox',{name:'Project JSON'}).fill('{"version":1}');
+  await d.getByRole('checkbox').check();
+  await d.getByRole('button',{name:'Download project JSON'}).click();
+  await expect(d.getByRole('alert')).toContainText('Nothing was downloaded');
+  expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(before);
+});

@@ -109,7 +109,7 @@
         <button type="button" class="header-icon-button" title="New request (Ctrl+N)" aria-label="New request" (click)="newRequest()"><svg class="ui-icon" viewBox="0 0 24 24"><use href="assets/lucide.svg#plus"></use></svg></button>
         <div class="menu-container">
           <button type="button" class="header-icon-button ellipsis" (click)="showMenu=!showMenu" title="Workspace actions" aria-label="Workspace actions"><svg class="ui-icon" viewBox="0 0 24 24"><use href="assets/lucide.svg#ellipsis"></use></svg></button>
-          @if (showMenu) {<div class="menu-popover"><button (click)="exportWorkspace()">Export workspace as JSON</button><label class="import-choice">Import JSON (API Studio / Postman)<input type="file" accept=".json,application/json" (change)="importWorkspace($event)" hidden></label><button (click)="duplicateRequest();closePopup()">Duplicate request</button>@if(isDesktop){<button (click)="showSecurityDialog=true;securityError='';closePopup()">Security settings</button>}<button (click)="openHelp()">Help &amp; About</button><button (click)="openHelp();checkUpdates()">Check for updates</button>@if(isSaved){<button class="danger" (click)="deleteRequest();closePopup()">Delete saved request</button>}</div>}
+          @if (showMenu) {<div class="menu-popover"><button (click)="openProjectManager()">Portable projects (CLI / Git)</button><button (click)="exportWorkspace()">Export workspace as JSON</button><label class="import-choice">Import JSON (API Studio / Postman)<input type="file" accept=".json,application/json" (change)="importWorkspace($event)" hidden></label><button (click)="duplicateRequest();closePopup()">Duplicate request</button>@if(isDesktop){<button (click)="showSecurityDialog=true;securityError='';closePopup()">Security settings</button>}<button (click)="openHelp()">Help &amp; About</button><button (click)="openHelp();checkUpdates()">Check for updates</button>@if(isSaved){<button class="danger" (click)="deleteRequest();closePopup()">Delete saved request</button>}</div>}
         </div>
       </div>
     </header>
@@ -457,5 +457,25 @@
         <small>Your data is preserved on migration failures. Never delete your previous AppData files without a verified private backup.</small>
       </form>
     }
+  </div>
+}
+
+@if(showProjectDialog){
+  <div class="modal-backdrop">
+    <section class="modal project-dialog" role="dialog" aria-modal="true" aria-label="Portable projects">
+      <div class="modal-heading"><h2>Portable projects</h2><button type="button" class="button" (click)="closeProjectManager()">Close project</button></div>
+      <div class="project-body">
+        <p>Open or create a Git-friendly template for CLI execution. This editor is separate from your private workspace. No requests are sent here.</p>
+        <label>Saved scenario <select aria-label="Project scenario" [(ngModel)]="projectScenarioId" [disabled]="projectReading"><option value="">Select a saved scenario</option>@for(s of workspace.scenarios??[];track s.id){<option [value]="s.id">{{s.name}}</option>}</select></label>
+        <button type="button" class="button" [disabled]="!projectScenarioId || projectReading" (click)="buildProjectTemplate()">Create scenario template</button>
+        <label>Open project JSON <input type="file" aria-label="Open project JSON" accept=".json,application/json" [disabled]="projectReading" (change)="openPortableProject($event)"></label>
+        <label>Project JSON <textarea aria-label="Project JSON" [(ngModel)]="projectText" (ngModelChange)="projectEdited()" [disabled]="projectReading" spellcheck="false" rows="12"></textarea></label>
+        <p class="project-warning">Environment values are not copied from the workspace. Review all free-form URLs, headers, bodies, names and assertions for secrets. Do not enter real credentials in this editor.</p>
+        <label class="project-review"><input type="checkbox" [(ngModel)]="projectReviewed" [disabled]="projectReading"> I reviewed this template and removed private values.</label>
+        @if(projectError){<p role="alert" class="scenario-error">{{projectError}}</p>}
+        @if(projectMessage){<p role="status">{{projectMessage}}</p>}
+        <div class="project-actions"><button type="button" class="button" [disabled]="!projectText || projectReading" (click)="validatePortableProject()">Validate project</button><button type="button" class="button primary" [disabled]="!projectReviewed || !projectText || projectReading" (click)="savePortableProject()">Download project JSON</button></div>
+      </div>
+    </section>
   </div>
 }
