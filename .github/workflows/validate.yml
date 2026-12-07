@@ -75,6 +75,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Fresh dependency install
         run: npm install --no-audit --no-fund
+      - name: Run native Rust project storage tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
       - name: Build real installer
         run: npm run desktop:build
       - name: Native startup regression test (Windows Server 2025)

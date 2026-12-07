@@ -913,6 +913,33 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     }catch{if(generation===this.projectReadGeneration)this.projectError='Invalid portable project file. Existing text and workspace were preserved.';}
     finally{if(generation===this.projectReadGeneration)this.projectReading=false;}
   }
+  async openNativeProjectFolder():Promise<void> {
+    if(!this.isDesktop || this.vaultLocked || !this.showProjectDialog || this.projectReading || this.projectRunBusy)return;
+    if(this.projectText && !confirm('Replace the current unsaved project text?'))return;
+    this.projectReading=true;const generation=++this.projectReadGeneration;
+    this.projectError='';this.projectMessage='';
+    try {
+      const text=await invoke<string|null>('open_project_folder');
+      if(text===null || generation!==this.projectReadGeneration)return;
+      const canonical=serializeProject(parseProject(text));
+      this.projectEdited();this.projectText=canonical;
+      this.projectMessage='Project folder opened. No workspace data changed and no requests sent.';
+    }catch{if(generation===this.projectReadGeneration)this.projectError='Could not open a valid project from the selected folder. Existing text was preserved.';}
+    finally{if(generation===this.projectReadGeneration)this.projectReading=false;}
+  }
+  async createNativeProjectFile():Promise<void> {
+    if(!this.isDesktop || this.vaultLocked || !this.showProjectDialog || !this.projectReviewed || this.projectReading || this.projectRunBusy)return;
+    this.projectError='';this.projectMessage='';
+    try {
+      const payload=serializeProject(parseProject(this.projectText));
+      this.projectReading=true;const generation=++this.projectReadGeneration;
+      try {
+        const created=await invoke<boolean>('create_project_in_folder',{payload});
+        if(generation===this.projectReadGeneration && created)this.projectMessage='Project created in selected folder. Existing files were not overwritten.';
+      }catch{if(generation===this.projectReadGeneration)this.projectError='Could not create project. Existing files are protected; select another folder or download a copy.';}
+      finally{if(generation===this.projectReadGeneration)this.projectReading=false;}
+    }catch{this.projectError='Invalid portable project. Nothing was saved.';}
+  }
   validatePortableProject():void {
     this.projectError='';this.projectMessage='';
     try{parseProject(this.projectText);this.projectMessage='Project structure is valid. No HTTP requests sent.';}

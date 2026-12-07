@@ -1,4 +1,5 @@
 mod system_vault;
+mod project_folder;
 use std::fs;
 use std::path::PathBuf;
 use tauri::Manager;
@@ -90,8 +91,11 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             open_project_link,
+            project_folder::open_project_folder,
+            project_folder::create_project_in_folder,
             read_encrypted_workspace,
             write_encrypted_workspace,
             legacy_stronghold_exists,
