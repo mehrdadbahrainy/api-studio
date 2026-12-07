@@ -35,3 +35,23 @@ test('environment and close-confirmation dialogs prevent background shortcuts',a
   await expect(page.getByRole('heading',{name:'Close this request?'})).toHaveCount(0);
   await expect(page.getByRole('tablist',{name:'Open requests'}).getByRole('tab')).toHaveCount(2);
 });
+
+test('shared confirmation owns focus and Escape cancels only the top dialog',async({page})=>{
+  await page.goto('/');
+  await page.getByRole('button',{name:'Edit environments'}).click();
+  const env=page.getByRole('dialog',{name:'Manage environments'});
+  await env.getByRole('button',{name:'Add environment'}).click();
+  const remove=env.getByRole('button',{name:'Delete',exact:true});
+  await remove.click();
+  const dialog=page.getByRole('dialog',{name:'Confirm action',exact:true});
+  await expect(dialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button',{name:'Confirm',exact:true})).toBeFocused();
+  await page.keyboard.press('Control+n');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(env).toBeVisible();
+  await expect(remove).toBeFocused();
+  await expect(env.getByRole('textbox',{name:'Environment name'})).toHaveValue('New environment');
+  await expect(page.getByRole('tablist',{name:'Open requests'}).getByRole('tab')).toHaveCount(1);
+});

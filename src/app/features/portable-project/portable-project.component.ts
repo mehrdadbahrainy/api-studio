@@ -1,0 +1,175 @@
+import {Component, EventEmitter, Input, Output, OnDestroy, inject} from '@angular/core';
+import {FormsModule} from '@angular/forms';
+import {isTauri,invoke} from '@tauri-apps/api/core';
+import {ProjectReview} from '../../core/project-review';
+import {Workspace} from '../../core/models';
+import {MAX_PROJECT_BYTES,parseProject,serializeProject,projectRuntime,PortableProject} from '../../core/project-format';
+import {scenarioProjectTemplate} from '../../core/project-template';
+import {ScenarioRunResult,runScenario} from '../../core/scenario-runner';
+import {executePortableRequest} from '../../core/http-transport';
+import {redactedScenarioReport} from '../../core/scenario-report';
+import {junitScenarioReport} from '../../core/junit-report';
+import {downloadJson} from '../../core/storage';
+import {DialogService} from '../../shared/dialog/dialog.service';
+import {ScenarioReportComponent} from '../../shared/scenario-report/scenario-report.component';
+@Component({selector:'app-portable-project',standalone:true,imports:[FormsModule,ScenarioReportComponent],
+ templateUrl:'./portable-project.component.html'})
+export class PortableProjectComponent implements OnDestroy {
+  @Input({required:true}) workspace!:Workspace;
+  @Output() closed=new EventEmitter<void>();
+  readonly isDesktop=isTauri();
+  private readonly dialogs=inject(DialogService);
+  private destroyed=false;
+  projectText='';
+  projectScenarioId='';
+  private readonly review=new ProjectReview();
+  get projectReviewed():boolean{return this.review.matches(this.projectText);}
+  projectMessage='';
+  projectError='';
+  projectReading=false;
+  private projectReadGeneration=0;
+  projectRunDefinition:PortableProject|null=null;
+  projectRunScenario='';
+  projectRunEnvironment='';
+  projectSecretValues:Record<string,string>=Object.create(null);
+  projectRunBusy=false;
+  projectRunResult:ScenarioRunResult|null=null;
+  private projectRunController:AbortController|null=null;
+
+  private reviewedProject():PortableProject {
+    if(!this.projectReviewed)throw new Error('Review current project first.');
+    return parseProject(this.projectText);
+  }
+  private async allowReplacement():Promise<boolean>{
+    const text=this.projectText;
+    const allowed=!text || await this.dialogs.confirm('Replace the current unsaved project text?');
+    return allowed && !this.destroyed && !this.projectReading && !this.projectRunBusy && text===this.projectText;
+  }
+  closeProjectManager():void {
+    if(!this.projectRunBusy && !this.projectReading && !this.dialogs.request)this.closed.emit();
+  }
+  ngOnDestroy():void {
+    this.destroyed=true;this.projectReadGeneration++;this.projectRunController?.abort();
+    this.clearProjectRun();this.projectText='';this.review.revoke();
+  }
+  projectEdited():void {this.clearProjectRun();this.review.revoke();this.projectMessage='';this.projectError='';}
+  changeProjectText(value:string):void {
+    if(this.projectReading || this.projectRunBusy || value===this.projectText)return;
+    this.projectText=value;this.projectEdited();
+  }
+  changeProjectReview(checked:boolean):void {
+    if(this.projectReading || this.projectRunBusy)return;
+    if(checked)this.review.approve(this.projectText);else this.review.revoke();this.clearProjectRun();
+  }
+  async buildProjectTemplate():Promise<void> {
+    if(this.destroyed || this.projectReading)return;
+    if(!await this.allowReplacement())return;
+    try {
+      const canonical=serializeProject(scenarioProjectTemplate(this.workspace,this.projectScenarioId));
+      this.projectEdited();this.projectText=canonical;
+      this.projectMessage='Template created. Review all request text and configure external variable references before saving.';
+    }catch{this.projectError='Cannot create template. Select a saved scenario and replace literal credentials with variable references in its requests.';}
+  }
+  async openPortableProject(event:Event):Promise<void> {
+    const input=event.target as HTMLInputElement;const file=input.files?.[0];input.value='';
+    if(!file || this.projectReading || this.destroyed)return;
+    if(!await this.allowReplacement())return;
+    this.projectReading=true;const generation=++this.projectReadGeneration;
+    try {
+      if(file.size>MAX_PROJECT_BYTES)throw new Error('Size limit');
+      const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+      const canonical=serializeProject(parseProject(text));
+      if(generation!==this.projectReadGeneration)return;
+      this.projectEdited();this.projectText=canonical;this.projectMessage='Project opened. No workspace data changed and no requests sent.';
+    }catch{if(generation===this.projectReadGeneration)this.projectError='Invalid portable project file. Existing text and workspace were preserved.';}
+    finally{if(generation===this.projectReadGeneration)this.projectReading=false;}
+  }
+  async openNativeProjectFolder():Promise<void> {
+    if(!this.isDesktop || this.destroyed || this.projectReading || this.projectRunBusy)return;
+    if(!await this.allowReplacement())return;
+    this.projectReading=true;const generation=++this.projectReadGeneration;
+    this.projectError='';this.projectMessage='';
+    try {
+      const text=await invoke<string|null>('open_project_folder');
+      if(text===null || generation!==this.projectReadGeneration)return;
+      const canonical=serializeProject(parseProject(text));
+      this.projectEdited();this.projectText=canonical;
+      this.projectMessage='Project folder opened. No workspace data changed and no requests sent.';
+    }catch{if(generation===this.projectReadGeneration)this.projectError='Could not open a valid project from the selected folder. Existing text was preserved.';}
+    finally{if(generation===this.projectReadGeneration)this.projectReading=false;}
+  }
+  async createNativeProjectFile():Promise<void> {
+    if(!this.isDesktop || this.destroyed || !this.projectReviewed || this.projectReading || this.projectRunBusy)return;
+    this.projectError='';this.projectMessage='';
+    try {
+      const payload=serializeProject(this.reviewedProject());
+      this.projectReading=true;const generation=++this.projectReadGeneration;
+      try {
+        const created=await invoke<boolean>('create_project_in_folder',{payload});
+        if(generation===this.projectReadGeneration && created)this.projectMessage='Project created in selected folder. Existing files were not overwritten.';
+      }catch{if(generation===this.projectReadGeneration)this.projectError='Could not create project. Existing files are protected; select another folder or download a copy.';}
+      finally{if(generation===this.projectReadGeneration)this.projectReading=false;}
+    }catch{this.projectError='Invalid portable project. Nothing was saved.';}
+  }
+  validatePortableProject():void {
+    this.projectError='';this.projectMessage='';
+    try{parseProject(this.projectText);this.projectMessage='Project structure is valid. No HTTP requests sent.';}
+    catch{this.projectError='Invalid portable project. Check the format, references and credential placeholders.';}
+  }
+  clearProjectRun():void {
+    this.projectRunDefinition=null;this.projectRunScenario='';this.projectRunEnvironment='';
+    this.projectSecretValues=Object.create(null);this.projectRunResult=null;
+  }
+  prepareProjectRun():void {
+    if(this.projectReading || this.projectRunBusy || this.destroyed || !this.projectReviewed)return;
+    this.clearProjectRun();this.projectError='';this.projectMessage='';
+    try {
+      this.projectRunDefinition=this.reviewedProject();
+      this.projectMessage='Select a scenario and environment. Enter external values for this run only.';
+    }catch{this.projectError='Invalid portable project. No requests sent.';}
+  }
+  changeProjectRunEnvironment(value:string):void {
+    this.projectRunEnvironment=value;this.projectSecretValues=Object.create(null);this.projectRunResult=null;
+  }
+  get projectSecretNames():string[] {
+    const env=this.projectRunDefinition?.environments.find(e=>e.id===this.projectRunEnvironment);
+    return [...new Set((env?.variables??[]).flatMap(v=>v.enabled && v.source==='env'?[v.env]:[]))];
+  }
+  async runPortableProject():Promise<void> {
+    if(this.projectRunBusy || this.projectReading || this.destroyed || !this.projectReviewed || !this.projectRunDefinition)return;
+    this.projectError='';this.projectMessage='';this.projectRunResult=null;
+    try {
+      const project=this.reviewedProject();
+      const scenario=project.scenarios.find(s=>s.id===this.projectRunScenario);
+      if(!scenario)throw new Error('Invalid scenario');
+      const reviewedText=this.projectText;
+      const workspace=projectRuntime(project,this.projectRunEnvironment,name=>this.projectSecretValues[name]);
+      if(!await this.dialogs.confirm('Execute the selected project scenario? Review every endpoint and request first. Requests may modify remote data.') || this.destroyed || !this.projectReviewed || this.projectText!==reviewedText)return;
+      this.projectRunBusy=true;this.projectRunController=new AbortController();
+      this.projectSecretValues=Object.create(null);
+      const result=await runScenario(scenario,workspace,executePortableRequest,{signal:this.projectRunController.signal});
+      if(!this.destroyed)this.projectRunResult=result;
+    }catch{this.projectError='Project run could not start or complete. Check the scenario, environment and required values.';}
+    finally{this.projectRunBusy=false;this.projectRunController=null;this.projectSecretValues=Object.create(null);}
+  }
+  cancelPortableRun():void {this.projectRunController?.abort();}
+  exportPortableReport(format:'json'|'junit'):void {
+    if(this.projectRunBusy || !this.projectRunResult)return;
+    if(format==='json'){downloadJson(redactedScenarioReport(this.projectRunResult),'api-studio-project-report.json');return;}
+    const url=URL.createObjectURL(new Blob([junitScenarioReport(this.projectRunResult)],{type:'application/xml'}));
+    const a=document.createElement('a');a.href=url;a.download='api-studio-project-report.xml';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),500);
+  }
+  savePortableProject():void {
+    if(!this.projectReviewed || this.destroyed || this.projectReading || this.projectRunBusy)return;
+    this.projectError='';this.projectMessage='';
+    try {
+      const canonical=serializeProject(this.reviewedProject());
+      const url=URL.createObjectURL(new Blob([canonical],{type:'application/json'}));
+      const anchor=document.createElement('a');anchor.href=url;anchor.download='api-studio.project.json';anchor.click();
+      setTimeout(()=>URL.revokeObjectURL(url),500);
+      this.projectMessage='Project download requested. Keep only reviewed templates in Git.';
+    }catch{this.projectError='Invalid portable project. Nothing was downloaded.';}
+  }
+
+}
