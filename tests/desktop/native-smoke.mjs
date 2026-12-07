@@ -162,13 +162,25 @@ async function nativeImportAcceptance(page) {
   for(const version of ['2.0','2.1']){
     const data={info:{name:'Native QA '+version,schema:`https://schema.getpostman.com/json/collection/v${version}.0/collection.json`},item:[{name:'Nested',item:[{name:'Native imported '+version,request:{method:'GET',url:'http://127.0.0.1:4311/echo'}}]}]};
     await page.getByRole('button',{name:'Workspace actions'}).click();
-    await withNativeDialog(page,'confirm',/^Add \d+ Postman requests/,()=>page.locator('.import-choice input[type=file]').setInputFiles({name:'qa-postman.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))}));
+    await page.locator('.import-choice input[type=file]').setInputFiles({name:'qa-postman.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    const review=page.getByRole('dialog',{name:'Confirm workspace import'});
+    await expect(review).toContainText('Add 1 Postman requests');
+    const before=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('read_protected_workspace'));
+    await review.getByRole('button',{name:'Cancel import'}).click();
+    await expect(review).toHaveCount(0);
+    if(await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('read_protected_workspace'))!==before)throw new Error('Cancelled import modified protected workspace');
+    await page.getByRole('button',{name:'Workspace actions'}).click();
+    await page.locator('.import-choice input[type=file]').setInputFiles({name:'qa-postman.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await review.getByRole('button',{name:'Confirm import',exact:true}).click();
     await expect(page.locator('.toast')).toContainText('Postman collection imported');
     await expect(page.locator('.request-nav').filter({hasText:'Native imported '+version})).toBeVisible();
     await expect(page.getByTitle('Getting started').locator('span')).toBeVisible();
   }
   await page.getByRole('button',{name:'Workspace actions'}).click();
-  await withNativeDialog(page,'confirm',/^Add this Postman environment/,()=>page.locator('.import-choice input[type=file]').setInputFiles({name:'qa-environment.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({name:'Native QA environment',_postman_variable_scope:'environment',values:[{key:'baseUrl',value:'http://127.0.0.1:4311',enabled:true}]}))}));
+  await page.locator('.import-choice input[type=file]').setInputFiles({name:'qa-environment.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({name:'Native QA environment',_postman_variable_scope:'environment',values:[{key:'baseUrl',value:'http://127.0.0.1:4311',enabled:true}]}))});
+  const review=page.getByRole('dialog',{name:'Confirm workspace import'});
+  await expect(review).toContainText('Add this Postman environment');
+  await review.getByRole('button',{name:'Confirm import',exact:true}).click();
   await expect(page.locator('.toast')).toContainText('Postman environment added');
   await page.getByRole('button',{name:'Workspace actions'}).click();
   await page.locator('.import-choice input[type=file]').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{invalid')});

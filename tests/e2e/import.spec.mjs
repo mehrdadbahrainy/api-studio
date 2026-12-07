@@ -16,12 +16,12 @@ const postman = {
 test('import Postman collection adds requests without destroying existing saved data',async({page})=>{
   await page.goto('/');
   await expect(page.getByTitle('Getting started').locator('span')).toBeVisible();
-  page.on('dialog',dialog=>dialog.accept());
   await page.getByRole('button',{name:'Workspace actions'}).click();
   await page.locator('.import-choice input[type=file]').setInputFiles({
     name:'orders.postman_collection.json',mimeType:'application/json',
     buffer:Buffer.from(JSON.stringify(postman),'utf8')
   });
+  await page.getByRole('dialog',{name:'Confirm workspace import'}).getByRole('button',{name:'Confirm import',exact:true}).click();
   await expect(page.locator('.toast')).toContainText('Postman collection imported (2 requests)');
   await expect(page.getByTitle('Getting started').locator('span')).toBeVisible();
   await expect(page.getByTitle('Imported Orders / Orders').locator('span')).toBeVisible();
@@ -50,10 +50,11 @@ test('native API Studio restore still requests explicit replacement confirmation
   await page.getByRole('button',{name:'Workspace actions'}).click();
   const workspace={version:1,collections:[{id:'custom',name:'Backup Collection',requests:[]}],
     environments:[],selectedEnvironmentId:null,history:[]};
-  page.on('dialog',dialog=>dialog.dismiss());
   await page.locator('.import-choice input[type=file]').setInputFiles({
     name:'workspace.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(workspace),'utf8')
   });
   await expect(page.getByTitle('Getting started').locator('span')).toBeVisible();
+  await expect(page.getByRole('dialog',{name:'Confirm workspace import'})).toContainText('Replace ALL current collections');
+  await page.getByRole('dialog',{name:'Confirm workspace import'}).getByRole('button',{name:'Cancel import'}).click();
   await expect(page.getByTitle('Backup Collection')).toHaveCount(0);
 });

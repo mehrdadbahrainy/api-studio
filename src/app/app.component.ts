@@ -20,7 +20,7 @@ import { scenarioProjectTemplate } from './core/project-template';
 import { MAX_SCENARIOS, parseScenarios } from './core/scenario-storage';
 import { loadWorkspace, saveWorkspace, downloadJson } from './core/storage';
 import { addHistory, parseWorkspace, MAX_COLLECTIONS, MAX_REQUESTS, MAX_ENVIRONMENTS } from './core/workspace-utils';
-import { parseImportedJson } from './core/import-json';
+import { parseImportedJson, ImportResult } from './core/import-json';
 import { activeVariables, readableBytes, RequestValidationError } from './core/request-utils';
 import { RequestTransportError } from './core/network-errors';
 import { AuthMode, BodyMode, Collection, EditorTab, Environment, HistoryEntry, HttpMethod, HttpResult, KeyValue, RequestDraft, ResponseTab, Workspace, copyRequest, freshRequest, initialWorkspace, makeId, row } from './core/models';
@@ -104,6 +104,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   newCollectionName='';
   filter='';
   showMenu=false;
+  importPending: {result:ImportResult; original:Workspace; snapshot:string; prompt:string}|null=null;
+  importBusy=false;
   showProjectDialog=false;
   projectText='';
   projectScenarioId='';
@@ -1003,11 +1005,12 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     downloadJson(this.workspace,'api-studio-workspace.json');this.closePopup();
   }
   async importWorkspace(event:Event):Promise<void> {
-    if(this.running){this.inform('Finish the running request before importing a workspace.');return;}
+    if(this.running || this.scenarioBusy || this.scenarioSaving || this.vaultLocked || this.importBusy || this.importPending){this.inform('Finish the current operation before importing a workspace.');return;}
     const input=event.target as HTMLInputElement;
     const file=input.files?.[0];input.value='';
     if(!file)return;
     if(file.size>8_000_000){this.error='Import file is too large (8 MB limit).';return;}
+    this.importBusy=true;
     try {
       let json:unknown;
       try { json=JSON.parse(await file.text()); }
@@ -1020,7 +1023,22 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
         : result.kind==='postman-collection'
           ? 'Add '+result.importedRequests+' Postman requests in '+result.importedCollections+' collections to your existing workspace? No existing collections or history will be removed. Imported JSON may contain secrets.'
           : 'Add this Postman environment to your existing workspace? The imported environment will become active. Imported JSON may contain secrets.';
-      if(!confirm(prompt))return;
+      this.importPending={result,original:this.workspace,snapshot:JSON.stringify(this.workspace),prompt};
+    }catch(err:unknown){
+      this.error='Import failed: '+(err instanceof Error?err.message:'Unknown file format.');
+    }finally{this.importBusy=false;this.closePopup();}
+  }
+  cancelWorkspaceImport():void {if(!this.importBusy)this.importPending=null;}
+  async confirmWorkspaceImport():Promise<void> {
+    const pending=this.importPending;
+    if(!pending || this.importBusy || this.vaultLocked || this.running || this.scenarioBusy || this.scenarioSaving)return;
+    if(pending.original!==this.workspace || pending.snapshot!==JSON.stringify(this.workspace)){
+      this.importPending=null;this.error='Workspace changed during import. Select the file again.';return;
+    }
+    this.importBusy=true;
+    const result=pending.result;
+    const native=result.kind==='native';
+    try {
       const original=this.workspace;
       const originallyBlocked=this.workspaceLoadBlocked;
       this.workspace=result.workspace;
@@ -1041,18 +1059,19 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
         ? 'Postman environment added':'Postman collection imported ('+result.importedRequests+' requests)');
     }catch(err:unknown){
       this.error='Import failed: '+(err instanceof Error?err.message:'Unknown file format.');
-    }finally{this.closePopup();}
+    }finally{this.importBusy=false;this.importPending=null;this.closePopup();}
   }
   clearHistory():void{if(!confirm('Clear request history? Saved collections will not be changed.'))return;this.workspace.history=[];this.persist();}
   @HostListener('document:keydown',['$event']) onShortcut(event:KeyboardEvent):void {
     const dialog=document.querySelector<HTMLElement>('section[aria-modal="true"]');
-    if(dialog || this.showHelp || this.showEnvironments || this.showSecurityDialog || this.showScenarioDialog || this.showProjectDialog || this.pendingCloseTabKey){
+    if(dialog || this.importPending || this.importBusy || this.showHelp || this.showEnvironments || this.showSecurityDialog || this.showScenarioDialog || this.showProjectDialog || this.pendingCloseTabKey){
       if(event.key==='Escape'){
         event.preventDefault();
         this.showHelp=false;this.showEnvironments=false;this.pendingCloseTabKey=null;
         if(!this.securityWorking)this.showSecurityDialog=false;
         if(this.showScenarioDialog)this.closeScenario();
         if(this.showProjectDialog)this.closeProjectManager();
+        if(this.importPending)this.cancelWorkspaceImport();
       }else if(event.key==='Tab'){
         event.preventDefault();
         if(dialog){
