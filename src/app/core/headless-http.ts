@@ -1,8 +1,9 @@
-import { Environment, HttpResult, RequestDraft, row } from './models';
+import { Environment, HttpResult, RequestDraft } from './models';
 import { prepareRequest } from './request-utils';
 import { RequestTransportError } from './network-errors';
 
-export const MAX_HEADLESS_RESPONSE_BYTES = 5 * 1024 * 1024;
+import {readBoundedResponse,MAX_RESPONSE_BYTES} from './bounded-response';
+export const MAX_HEADLESS_RESPONSE_BYTES = MAX_RESPONSE_BYTES;
 export interface HeadlessOptions { signal?: AbortSignal; timeoutMs?: number; }
 
 /** Node fetch adapter for the existing scenario engine. No Tauri or window imports.
@@ -28,37 +29,7 @@ export async function executeHeadlessRequest(draft: RequestDraft, environment?: 
       await response.body?.cancel();
       throw new RequestTransportError('unreachable','Redirects are disabled in headless mode.');
     }
-    const contentType = response.headers.get('content-type') ?? '';
-    const limit = MAX_HEADLESS_RESPONSE_BYTES;
-    const declared = Number(response.headers.get('content-length') ?? '0');
-    let sizeBytes = 0, oversized = false;
-    const chunks: Uint8Array[] = [];
-    if (declared > limit && response.body) {
-      oversized = true; sizeBytes = declared;
-      await response.body.cancel();
-    } else if (response.body) {
-      const reader = response.body.getReader();
-      try {
-        while (true) {
-          const {done,value} = await reader.read();
-          if (done) break;
-          sizeBytes += value.byteLength;
-          if (sizeBytes > limit) {oversized=true; await reader.cancel(); break;}
-          chunks.push(value);
-        }
-      } finally {reader.releaseLock();}
-    }
-    const binary = oversized || /(?:application\/octet-stream|image\/|audio\/|video\/|application\/pdf)/i.test(contentType);
-    let body = '';
-    if (oversized) body = 'Response exceeds the 5 MB preview limit. Body not displayed.';
-    else if (binary) body = 'Binary response received. Body preview is not available in this version.';
-    else {
-      const decoder = new TextDecoder('utf-8');
-      body = chunks.map(c=>decoder.decode(c,{stream:true})).join('') + decoder.decode();
-    }
-    if (controller.signal.aborted) throw new Error('Aborted');
-    return {status:response.status,statusText:response.statusText,durationMs:Math.round(performance.now()-start),
-      sizeBytes,headers:[...response.headers.entries()].map(([key,value])=>row(key,value)),body,contentType,binary};
+    return await readBoundedResponse(response,controller.signal,start);
   } catch (error) {
     if (options.signal?.aborted) throw new RequestTransportError('cancelled','Request cancelled.');
     if (timedOut) throw new RequestTransportError('timeout','Request timed out.');
