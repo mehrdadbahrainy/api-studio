@@ -882,6 +882,14 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.projectText='';this.projectReviewed=false;this.projectMessage='';this.projectError='';
   }
   projectEdited():void {this.clearProjectRun();this.projectReviewed=false;this.projectMessage='';this.projectError='';}
+  changeProjectText(value:string):void {
+    if(this.projectReading || this.projectRunBusy || value===this.projectText)return;
+    this.projectText=value;this.projectEdited();
+  }
+  changeProjectReview(checked:boolean):void {
+    if(this.projectReading || this.projectRunBusy)return;
+    this.projectReviewed=checked;this.clearProjectRun();
+  }
   buildProjectTemplate():void {
     if(this.vaultLocked || !this.showProjectDialog || this.projectReading)return;
     if(this.projectText && !confirm('Replace the current unsaved project text?'))return;
