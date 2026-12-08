@@ -24,3 +24,11 @@ test('read startup failure detaches handlers and does not leave abort listener',
  await assert.rejects(readOwnedFile(new Blob(['x']),100,owner.signal,()=>reader),/read failed/);
  owner.abort();assert.equal(reader.aborts,0);assert.equal(reader.onload,null);assert.equal(reader.onerror,null);
 });
+
+test('captured late load and abort callbacks cannot abort twice after cancellation',async()=>{
+ const owner=new AbortController(),reader=fake();
+ const pending=readOwnedFile(new Blob(['x']),100,owner.signal,()=>reader);
+ const load=reader.onload,abort=reader.onabort;
+ owner.abort();await assert.rejects(pending,{name:'AbortError'});
+ reader.readyState=1;load();abort();assert.equal(reader.aborts,1);
+});

@@ -3,8 +3,18 @@
 export class OperationScope {
   private readonly controller=new AbortController();
   get signal():AbortSignal{return this.controller.signal;}
-  get closed():boolean{return this.signal.aborted;}
-  close():void{this.controller.abort();}
+  private disposed=false;
+  get closed():boolean{return this.disposed;}
+  close():void{
+    if(this.disposed)return;
+    this.disposed=true;
+    this.controller.abort();
+  }
+  /** Publish UI state only while owner is live. Cleanup/rollback belongs outside this gate. */
+  publish(action:()=>void):boolean{
+    if(this.disposed)return false;
+    action();return true;
+  }
   /** Link a cancellable operation; dispose its parent listener on completion. */
   operation():{controller:AbortController;release:()=>void}{
     const controller=new AbortController();

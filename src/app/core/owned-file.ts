@@ -13,10 +13,12 @@ export function readOwnedFile(file:Blob,maxBytes:number,signal:AbortSignal,creat
       if(error)reject(error);else resolve(bytes!);
     };
     const cancel=():void=>{
+      if(settled)return;
       finish(new DOMException('Read cancelled','AbortError'));
       if(reader.readyState===1)reader.abort();
     };
     reader.onload=()=>{
+      if(settled)return;
       if(signal.aborted){cancel();return;}
       if(!(reader.result instanceof ArrayBuffer)){finish(new Error('Invalid file read result.'));return;}
       finish(null,reader.result);

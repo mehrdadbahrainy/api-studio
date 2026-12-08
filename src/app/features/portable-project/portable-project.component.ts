@@ -31,7 +31,6 @@ export class PortableProjectComponent implements OnDestroy {
   projectMessage='';
   projectError='';
   projectReading=false;
-  private projectReadGeneration=0;
   projectRunDefinition:PortableProject|null=null;
   projectRunScenario='';
   projectRunEnvironment='';
@@ -53,8 +52,9 @@ export class PortableProjectComponent implements OnDestroy {
     if(!this.destroyed && !this.operation.busy && !this.projectRunBusy && !this.projectReading && !this.dialogs.request)this.closed.emit();
   }
   ngOnDestroy():void {
-    this.scope.close();this.projectReadGeneration++;this.projectRunController?.abort();this.projectRunController=null;
+    this.scope.close();this.projectRunController=null;
     this.clearProjectRun();this.projectText='';this.review.revoke();
+    this.projectError='';this.projectMessage='';this.projectReading=false;this.projectRunBusy=false;
   }
   projectEdited():void {this.clearProjectRun();this.review.revoke();this.projectMessage='';this.projectError='';}
   changeProjectText(value:string):void {
@@ -83,17 +83,16 @@ export class PortableProjectComponent implements OnDestroy {
     const releaseLease=this.operation.acquire();if(!releaseLease)return;
     try{
     if(!await this.allowReplacement()||this.destroyed)return;
-    this.projectReading=true;const generation=++this.projectReadGeneration;
+    this.projectReading=true;
     try {
       if(file.size>MAX_PROJECT_BYTES)throw new Error('Size limit');
       const bytes=await readOwnedFile(file,MAX_PROJECT_BYTES,this.scope.signal);
-      if(this.destroyed || generation!==this.projectReadGeneration)return;
+      if(this.destroyed)return;
       const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
       const canonical=serializeProject(parseProject(text));
-      if(generation!==this.projectReadGeneration)return;
-      this.projectEdited();this.projectText=canonical;this.projectMessage='Project opened. No workspace data changed and no requests sent.';
-    }catch{if(generation===this.projectReadGeneration)this.projectError='Invalid portable project file. Existing text and workspace were preserved.';}
-    finally{if(generation===this.projectReadGeneration)this.projectReading=false;}
+      this.scope.publish(()=>{this.projectEdited();this.projectText=canonical;this.projectMessage='Project opened. No workspace data changed and no requests sent.';});
+    }catch{this.scope.publish(()=>{this.projectError='Invalid portable project file. Existing text and workspace were preserved.';});}
+    finally{this.scope.publish(()=>{this.projectReading=false;});}
     }finally{releaseLease();}
   }
   async openNativeProjectFolder():Promise<void> {
@@ -101,16 +100,15 @@ export class PortableProjectComponent implements OnDestroy {
     const releaseLease=this.operation.acquire();if(!releaseLease)return;
     try{
     if(!await this.allowReplacement()||this.destroyed)return;
-    this.projectReading=true;const generation=++this.projectReadGeneration;
+    this.projectReading=true;
     this.projectError='';this.projectMessage='';
     try {
       const text=await invoke<string|null>('open_project_folder');
-      if(text===null || generation!==this.projectReadGeneration)return;
+      if(text===null || this.destroyed)return;
       const canonical=serializeProject(parseProject(text));
-      this.projectEdited();this.projectText=canonical;
-      this.projectMessage='Project folder opened. No workspace data changed and no requests sent.';
-    }catch{if(generation===this.projectReadGeneration)this.projectError='Could not open a valid project from the selected folder. Existing text was preserved.';}
-    finally{if(generation===this.projectReadGeneration)this.projectReading=false;}
+      this.scope.publish(()=>{this.projectEdited();this.projectText=canonical;this.projectMessage='Project folder opened. No workspace data changed and no requests sent.';});
+    }catch{this.scope.publish(()=>{this.projectError='Could not open a valid project from the selected folder. Existing text was preserved.';});}
+    finally{this.scope.publish(()=>{this.projectReading=false;});}
     }finally{releaseLease();}
   }
   async createNativeProjectFile():Promise<void> {
@@ -120,16 +118,17 @@ export class PortableProjectComponent implements OnDestroy {
     this.projectError='';this.projectMessage='';
     try {
       const payload=serializeProject(this.reviewedProject());
-      this.projectReading=true;const generation=++this.projectReadGeneration;
+      this.projectReading=true;
       try {
         const created=await invoke<boolean>('create_project_in_folder',{payload});
-        if(generation===this.projectReadGeneration && created)this.projectMessage='Project created in selected folder. Existing files were not overwritten.';
-      }catch{if(generation===this.projectReadGeneration)this.projectError='Could not create project. Existing files are protected; select another folder or download a copy.';}
-      finally{if(generation===this.projectReadGeneration)this.projectReading=false;}
+        if(created)this.scope.publish(()=>{this.projectMessage='Project created in selected folder. Existing files were not overwritten.';});
+      }catch{this.scope.publish(()=>{this.projectError='Could not create project. Existing files are protected; select another folder or download a copy.';});}
+      finally{this.scope.publish(()=>{this.projectReading=false;});}
     }catch{this.projectError='Invalid portable project. Nothing was saved.';}
     }finally{releaseLease();}
   }
   validatePortableProject():void {
+    if(this.destroyed || this.operation.busy)return;
     this.projectError='';this.projectMessage='';
     try{parseProject(this.projectText);this.projectMessage='Project structure is valid. No HTTP requests sent.';}
     catch{this.projectError='Invalid portable project. Check the format, references and credential placeholders.';}
@@ -139,7 +138,7 @@ export class PortableProjectComponent implements OnDestroy {
     this.projectSecretValues=Object.create(null);this.projectRunResult=null;
   }
   prepareProjectRun():void {
-    if(this.projectReading || this.projectRunBusy || this.destroyed || !this.projectReviewed)return;
+    if(this.operation.busy || this.projectReading || this.projectRunBusy || this.destroyed || !this.projectReviewed)return;
     this.clearProjectRun();this.projectError='';this.projectMessage='';
     try {
       this.projectRunDefinition=this.reviewedProject();
@@ -147,6 +146,7 @@ export class PortableProjectComponent implements OnDestroy {
     }catch{this.projectError='Invalid portable project. No requests sent.';}
   }
   changeProjectRunEnvironment(value:string):void {
+    if(this.destroyed || this.operation.busy)return;
     this.projectRunEnvironment=value;this.projectSecretValues=Object.create(null);this.projectRunResult=null;
   }
   get projectSecretNames():string[] {
@@ -175,15 +175,15 @@ export class PortableProjectComponent implements OnDestroy {
       this.projectSecretValues=Object.create(null);
       try{
         const result=await runScenario(scenario,workspace,executePortableRequest,{signal:controller.signal});
-        if(!this.destroyed)this.projectRunResult=result;
+        this.scope.publish(()=>{this.projectRunResult=result;});
       }finally{release();}
-    }catch{if(!this.destroyed)this.projectError='Project run could not start or complete. Check the scenario, environment and required values.';}
-    finally{if(!this.destroyed){this.projectRunBusy=false;this.projectRunController=null;this.projectSecretValues=Object.create(null);}}
+    }catch{this.scope.publish(()=>{this.projectError='Project run could not start or complete. Check the scenario, environment and required values.';});}
+    finally{this.scope.publish(()=>{this.projectRunBusy=false;this.projectRunController=null;this.projectSecretValues=Object.create(null);});}
     }finally{releaseLease();}
   }
   cancelPortableRun():void {this.projectRunController?.abort();}
   exportPortableReport(format:'json'|'junit'):void {
-    if(this.destroyed || this.projectRunBusy || !this.projectRunResult)return;
+    if(this.destroyed || this.operation.busy || this.projectRunBusy || !this.projectRunResult)return;
     const report=this.projectRunResult;
     try{
       exportFile(()=>format==='json'?jsonPayload(redactedScenarioReport(report),'api-studio-project-report.json'):
@@ -191,7 +191,7 @@ export class PortableProjectComponent implements OnDestroy {
     }catch(error){this.projectError=error instanceof ExportPreparationError?'Could not prepare project report. Your project result remains available.':'Could not start report download. Your project result remains available.';}
   }
   savePortableProject():void {
-    if(!this.projectReviewed || this.destroyed || this.projectReading || this.projectRunBusy)return;
+    if(!this.projectReviewed || this.destroyed || this.operation.busy || this.projectReading || this.projectRunBusy)return;
     this.projectError='';this.projectMessage='';
     try {
       exportFile(()=>({text:serializeProject(this.reviewedProject()),filename:'api-studio.project.json',mime:'application/json'}));

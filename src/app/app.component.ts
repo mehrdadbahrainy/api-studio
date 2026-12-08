@@ -115,7 +115,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   private async mutateWorkspace(action:()=>Promise<void>):Promise<void>{
     if(this.scope.closed || this.workspaceBusy || this.running || this.vaultLocked || this.dialogs.request)return;
     this.mutationBusy=true;
-    try{await action();}finally{this.mutationBusy=false;}
+    try{await action();}finally{this.scope.publish(()=>{this.mutationBusy=false;});}
   }
   get workspaceBusy():boolean{return this.mutationBusy || this.savingRequest || this.closingTab || this.importBusy || this.securityWorking || this.scenarioSaving || this.scenarioBusy;}
   get backgroundBlocked():boolean{return this.workspaceBusy || !!this.dialogs.request || !!this.pendingCloseTabKey || this.showHelp || this.showEnvironments || this.showSecurityDialog || this.showScenarioDialog || this.showProjectDialog || this.vaultLocked;}
@@ -314,7 +314,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       if(this.scope.closed)return;
       this.updateCheckError='Could not reach GitHub Releases. Check your network and retry.';
       if(!silent)this.updateInfo=this.updateCheckError;
-    }finally{if(!this.scope.closed)this.checkingUpdates=false;}
+    }finally{this.scope.publish(()=>{this.checkingUpdates=false;});}
   }
   get activeEnvironment():Environment|undefined {return this.workspace.environments.find(x=>x.id===this.workspace.selectedEnvironmentId);}
   get activeCollection():Collection|undefined {return this.activeCollectionId?this.savedIndex().collections.get(this.activeCollectionId):undefined;}
@@ -342,9 +342,9 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       const next=ensureFolderPath(original??[],path);
       if(next.folders.length===(original?.length??0)){this.inform('Folder already exists.');return;}
       this.workspace.folders=next.folders;this.structureChanged();
-      if(!await this.persist()){this.workspace.folders=original;this.structureChanged();this.error='Could not save folder; workspace was kept unchanged.';return;}
+      if(!await this.persist()){this.workspace.folders=original;this.structureChanged();this.scope.publish(()=>{this.error='Could not save folder; workspace was kept unchanged.';});return;}
       this.inform('Folder created');
-    }catch(e){this.error=e instanceof Error?e.message:'Invalid folder name.';}
+    }catch(e){this.scope.publish(()=>{this.error=e instanceof Error?e.message:'Invalid folder name.';});}
   }
   moveCollectionToFolder(collection:Collection):Promise<void>{return this.mutateWorkspace(()=>this.moveCollectionToFolderInternal(collection));}
   private async moveCollectionToFolderInternal(collection:Collection):Promise<void> {
@@ -361,10 +361,10 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       this.workspace.folders=next.folders;this.structureChanged();
       if(!await this.persist()){
         collection.folderId=originalId;this.workspace.folders=originalFolders;this.structureChanged();
-        this.error='Could not move Collection. Original location was restored.';return;
+        this.scope.publish(()=>{this.error='Could not move Collection. Original location was restored.';});return;
       }
       this.inform('Collection moved');
-    }catch(e){this.error=e instanceof Error?e.message:'Invalid folder path.';}
+    }catch(e){this.scope.publish(()=>{this.error=e instanceof Error?e.message:'Invalid folder path.';});}
   }
   deleteFolder(folder:Folder):Promise<void>{return this.mutateWorkspace(()=>this.deleteFolderInternal(folder));}
   private async deleteFolderInternal(folder:Folder):Promise<void> {
@@ -378,8 +378,9 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     if(!await this.persist()){
       this.workspace.folders=original;
       this.workspace.collections.forEach((c,i)=>{c.folderId=collectionIds[i]});this.structureChanged();
-      this.error='Could not remove folder; saved data was restored.';return;
+      this.scope.publish(()=>{this.error='Could not remove folder; saved data was restored.';});return;
     }
+    if(this.scope.closed)return;
     this.collapsedFolderIds.delete(folder.id);this.folderRevision.update(v=>v+1);
     this.inform('Folder removed, requests preserved');
   }
@@ -486,7 +487,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     try{
       this.showRequestTab(tab);
       if(await this.saveTab(tab) && !this.scope.closed && !this.isTabDirty(tab))this.removeRequestTab(key);
-    }finally{this.closingTab=false;}
+    }finally{this.scope.publish(()=>{this.closingTab=false;});}
   }
   onCollectionSelection(id:string|null):void {
     if(!this.savingRequest && !this.closingTab)this.activeCollectionId=id;
@@ -580,10 +581,10 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       this.workspace.openTabState=this.savedTabPreferences();
       try {
         await this.secureWorkspace.save(this.workspace,mode);
-        if(!this.scope.closed)this.warning='';
+        this.scope.publish(()=>{this.warning='';});
         return true;
       } catch {
-        if(!this.scope.closed)this.warning='Encrypted workspace save failed. Your latest changes may not be stored. Export a private backup before closing.';
+        this.scope.publish(()=>{this.warning='Encrypted workspace save failed. Your latest changes may not be stored. Export a private backup before closing.';});
         return false;
       }
     }
@@ -635,6 +636,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     const previous=this.workspace.collections;const tab=this.tabStore.current;const previousDestination=tab.collectionId;
     this.workspace.collections=[...previous,collection];this.structureChanged();tab.collectionId=collection.id;
     if(!await this.persist()){this.workspace.collections=previous;this.structureChanged();tab.collectionId=previousDestination;return;}
+    if(this.scope.closed)return;
     this.collapsedCollectionIds.delete(collection.id);this.newCollectionName='';this.showCreateCollection=false;this.inform('Collection created');
   }
   private async commitCollectionChange(next:Collection[],keepTab:(tab:OpenRequestTab)=>boolean):Promise<boolean>{
@@ -669,6 +671,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     const removedIds=new Set(collection.requests.map(r=>r.id));
     if(!await this.commitCollectionChange(this.workspace.collections.filter(c=>c.id!==collection.id),
       t=>t.collectionId!==collection.id && (!t.savedId || !removedIds.has(t.savedId))))return;
+    if(this.scope.closed)return;
     this.collapsedCollectionIds.delete(collection.id);this.rememberLayout();
     this.inform('Collection removed');
   }
@@ -679,7 +682,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   private async saveTab(tab:OpenRequestTab):Promise<boolean>{
     if(this.savingRequest || this.running || this.vaultLocked || !this.requestTabs.includes(tab))return false;
     this.savingRequest=true;
-    try{return await this.commitRequest(tab);}finally{this.savingRequest=false;}
+    try{return await this.commitRequest(tab);}finally{this.scope.publish(()=>{this.savingRequest=false;});}
   }
   private async commitRequest(tab:OpenRequestTab):Promise<boolean> {
     if(!tab.draft.url.trim()){tab.error='Enter a request URL before saving.';return false;}
@@ -705,9 +708,10 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       }
       this.structureChanged();
       tab.draft=previousDraft;tab.savedId=previousRequestId;tab.collectionId=previousDestinationId;
-      tab.error='Could not save the request. Your unsaved edits remain open; check the workspace warning and retry.';
+      this.scope.publish(()=>{tab.error='Could not save the request. Your unsaved edits remain open; check the workspace warning and retry.';});
       return false;
     }
+    if(this.scope.closed)return false;
     if(!this.isDesktop)this.rememberOpenRequestTabs();
     tab.error='';this.inform('Request saved');return true;
   }
@@ -754,7 +758,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   async finishEnvironmentEditing():Promise<void>{
     if(this.workspaceBusy||this.dialogs.request)return;
-    await this.mutateWorkspace(async()=>{if(await this.persist())this.showEnvironments=false;});
+    await this.mutateWorkspace(async()=>{if(await this.persist())this.scope.publish(()=>{this.showEnvironments=false;});});
   }
   toggleEnvironmentDialog():void{this.showEnvironments=!this.showEnvironments;this.showMenu=false;}
   async send():Promise<void> {
@@ -777,7 +781,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
         : (err instanceof RequestValidationError || err instanceof RequestTransportError)
           ? message : 'Request failed unexpectedly. Please check the request and try again.';
       this.workspace.history=addHistory(this.workspace.history,sentDraft,null,null);void this.persist('autosave');
-    }finally{release();if(!this.scope.closed){this.running=false;this.controller=null;}}
+    }finally{release();this.scope.publish(()=>{this.running=false;this.controller=null;});}
   }
   cancelRequest():void {this.controller?.abort();}
   openProjectManager():void {
@@ -826,7 +830,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       if(!(await this.persist())){
         this.workspace=original;
         this.workspaceLoadBlocked=originallyBlocked;
-        this.error='Import was not saved. Existing workspace remains open; check storage permissions and retry.';
+        this.scope.publish(()=>{this.error='Import was not saved. Existing workspace remains open; check storage permissions and retry.';});
         return;
       }
       if(this.scope.closed)return;
@@ -837,8 +841,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       this.inform(native?'Workspace restored':result.kind==='postman-environment'
         ? 'Postman environment added':'Postman collection imported ('+result.importedRequests+' requests)');
     }catch(err:unknown){
-      if(!this.scope.closed)this.error='Import failed: '+(err instanceof Error?err.message:'Unknown file format.');
-    }finally{if(!this.scope.closed)this.importBusy=false;}
+      this.scope.publish(()=>{this.error='Import failed: '+(err instanceof Error?err.message:'Unknown file format.');});
+    }finally{this.scope.publish(()=>{this.importBusy=false;});}
     if(this.scope.closed)return;
     if(restore)this.restoreRequestTabs();
     if(importedRequest)this.selectRequest(importedRequest);

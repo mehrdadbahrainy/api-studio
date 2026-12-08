@@ -32,7 +32,7 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
   scenarioSaving=false;
   private scenarioController:AbortController|null=null;
   ngOnInit():void {this.scenarioDraft=parseScenarios([this.definition])[0];}
-  ngOnDestroy():void {this.scope.close();this.scenarioController?.abort();this.scenarioController=null;this.scenarioDraft=null;this.scenarioReport=null;}
+  ngOnDestroy():void {this.scope.close();this.scenarioController=null;this.scenarioDraft=null;this.scenarioReport=null;this.scenarioError='';this.scenarioBusy=false;this.scenarioSaving=false;}
   get activeEnvironment(){return this.workspace.environments.find(e=>e.id===this.workspace.selectedEnvironmentId);}
   scenarioHasUnsavedChanges():boolean {
     if(!this.scenarioDraft)return false;
@@ -42,7 +42,7 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
   async closeScenario():Promise<void> {
     if(this.runLease.busy || this.scenarioBusy || this.scenarioSaving || this.destroyed || this.dialogs.request)return;
     if(this.scenarioHasUnsavedChanges() && !await this.dialogs.confirm('Discard unsaved scenario edits?','Confirm action','Confirm','Cancel',this.scope.signal))return;
-    if(!this.destroyed)this.closed.emit();
+    this.scope.publish(()=>this.closed.emit());
   }
   addScenarioStep():void {
     if(!this.scenarioDraft || this.scenarioBusy || this.scenarioDraft.steps.length>=limits.steps)return;
@@ -109,7 +109,7 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
       this.scenarioDraft=parseScenarios([clean])[0];
       this.notice.emit('Scenario saved');
       return true;
-    }finally{this.scenarioSaving=false;}
+    }finally{this.scope.publish(()=>{this.scenarioSaving=false;});}
   }
   async runScenarioFromEditor():Promise<void> {
     if(this.scenarioBusy || this.scenarioSaving || !this.scenarioDraft || this.destroyed || this.dialogs.request)return;
@@ -128,12 +128,12 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
     try{
       const report=await runScenario(definition,this.workspace,executeRequest,
         {signal:controller.signal,environment:this.activeEnvironment,timeoutMs:30_000});
-      if(!this.destroyed)this.scenarioReport=report;
+      this.scope.publish(()=>{this.scenarioReport=report;});
     }catch{
-      if(!this.destroyed)this.scenarioError='Scenario execution could not start. Check its saved steps and try again.';
+      this.scope.publish(()=>{this.scenarioError='Scenario execution could not start. Check its saved steps and try again.';});
     }finally{
       release();
-      if(!this.destroyed){this.scenarioBusy=false;this.scenarioController=null;}
+      this.scope.publish(()=>{this.scenarioBusy=false;this.scenarioController=null;});
     }
     }finally{releaseLease();}
   }

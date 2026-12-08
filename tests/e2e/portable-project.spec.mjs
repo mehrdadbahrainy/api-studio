@@ -184,6 +184,7 @@ test('destroying a mounted portable project cancels its pending file reader with
  expect(await page.evaluate(()=>window.qaLifecycle.cleaned)).toBe(true);
  await page.evaluate(()=>{window.qaLifecycle.late();window.qaLifecycle.restore();});
  expect(await page.evaluate(()=>({text:window.qaLifecycle.oldChild.projectText,error:window.qaLifecycle.oldChild.projectError}))).toEqual({text:'',error:''});
+ expect(await page.evaluate(()=>({reading:window.qaLifecycle.oldChild.projectReading,busy:window.qaLifecycle.oldChild.projectRunBusy,message:window.qaLifecycle.oldChild.projectMessage}))).toEqual({reading:false,busy:false,message:''});
  await page.evaluate(()=>{window.qaLifecycle.oldChild=null;window.qaLifecycle.late=null;});
  await page.getByRole('button',{name:'Workspace actions'}).click();
  await page.getByRole('button',{name:'Portable projects (CLI / Git)'}).click();
