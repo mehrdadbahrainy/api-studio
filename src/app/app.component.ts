@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { AfterViewChecked, Component, HostListener, OnDestroy, ViewChild, inject, ViewEncapsulation } from '@angular/core';
+import { AfterViewChecked, Component, HostListener, OnDestroy, ViewChild, inject, ViewEncapsulation, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { isTauri, invoke } from '@tauri-apps/api/core';
 import {PersistenceMode} from './core/bounded-persistence';
@@ -12,6 +12,7 @@ import { checkForUpdates, RELEASES_PAGE } from './core/update-check';
 import {RequestTabStore,OpenRequestTab,createRequestTab} from './core/request-tab-store';
 import { ResponseMode } from './core/response-viewer';
 import { Folder } from './core/models';
+import {indexWorkspace} from './core/workspace-index';
 import { collectionNavigation, ensureFolderPath, folderBreadcrumb, NavigationItem } from './core/folder-utils';
 import { CHANGELOG_URL, DOCUMENTATION_URL, ISSUES_URL, LICENSE_URL, PERSIAN_GUIDE_URL, SOURCE_REPOSITORY, UpdateStatus } from './core/release-catalog';
 import {DialogService} from './shared/dialog/dialog.service';
@@ -63,7 +64,16 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   updateInfo='';
   updateCheckError='';
   private secureWorkspace:SecureWorkspace|SystemWorkspace|null=null;
-  workspace:Workspace;
+  private readonly workspaceState=signal<Workspace|null>(null);
+  private readonly structureRevision=signal(0);
+  private readonly folderRevision=signal(0);
+  private readonly filterState=signal('');
+  get workspace():Workspace{return this.workspaceState()!;}
+  set workspace(value:Workspace){this.workspaceState.set(value);}
+  private structureChanged():void{this.structureRevision.update(v=>v+1);}
+  private readonly savedIndex=computed(()=>{this.structureRevision();return indexWorkspace(this.workspace);});
+  private readonly navigation=computed(()=>{this.structureRevision();this.folderRevision();return collectionNavigation(this.workspace,this.filterState(),this.collapsedFolderIds);});
+  get savedRequestList():RequestDraft[]{return this.savedIndex().requestList;}
   get draft():RequestDraft{return this.tabStore.current.draft;}
   set draft(value:RequestDraft){this.tabStore.current.draft=value;}
   get activeRequestId():string|null{return this.tabStore.current.savedId;}
@@ -119,7 +129,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   get scenarioSaving():boolean{return this.scenarioBuilder?.scenarioSaving??false;}
   showCreateCollection=false;
   newCollectionName='';
-  filter='';
+  get filter():string{return this.filterState();}
+  set filter(value:string){this.filterState.set(value);}
   showMenu=false;
   readonly dialogs=inject(DialogService);
   @ViewChild(PortableProjectComponent) private projectManager?:PortableProjectComponent;
@@ -291,17 +302,18 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     }finally{if(!this.scope.closed)this.checkingUpdates=false;}
   }
   get activeEnvironment():Environment|undefined {return this.workspace.environments.find(x=>x.id===this.workspace.selectedEnvironmentId);}
-  get activeCollection():Collection|undefined {return this.workspace.collections.find(x=>x.id===this.activeCollectionId);}
-  get totalRequests():number {return this.workspace.collections.reduce((a,c)=>a+c.requests.length,0);}
+  get activeCollection():Collection|undefined {return this.activeCollectionId?this.savedIndex().collections.get(this.activeCollectionId):undefined;}
+  get totalRequests():number {return this.savedIndex().requestList.length;}
   get isSaved():boolean{return !!this.activeRequestId;}
   get requestTitle():string{return this.draft.name || 'Untitled request';}
   get navigationItems():NavigationItem[] {
-    return collectionNavigation(this.workspace,this.filter,this.collapsedFolderIds);
+    return this.navigation();
   }
   isFolderExpanded(id:string):boolean{return !!this.filter.trim() || !this.collapsedFolderIds.has(id);}
   toggleFolder(id:string):void {
     if(this.collapsedFolderIds.has(id))this.collapsedFolderIds.delete(id);
     else this.collapsedFolderIds.add(id);
+    this.folderRevision.update(v=>v+1);
   }
   createFolder():Promise<void>{return this.mutateWorkspace(()=>this.createFolderInternal());}
   private async createFolderInternal():Promise<void> {
@@ -314,8 +326,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     try{
       const next=ensureFolderPath(original??[],path);
       if(next.folders.length===(original?.length??0)){this.inform('Folder already exists.');return;}
-      this.workspace.folders=next.folders;
-      if(!await this.persist()){this.workspace.folders=original;this.error='Could not save folder; workspace was kept unchanged.';return;}
+      this.workspace.folders=next.folders;this.structureChanged();
+      if(!await this.persist()){this.workspace.folders=original;this.structureChanged();this.error='Could not save folder; workspace was kept unchanged.';return;}
       this.inform('Folder created');
     }catch(e){this.error=e instanceof Error?e.message:'Invalid folder name.';}
   }
@@ -331,9 +343,9 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     try{
       const next=ensureFolderPath(originalFolders??[],path);
       collection.folderId=next.id;
-      this.workspace.folders=next.folders;
+      this.workspace.folders=next.folders;this.structureChanged();
       if(!await this.persist()){
-        collection.folderId=originalId;this.workspace.folders=originalFolders;
+        collection.folderId=originalId;this.workspace.folders=originalFolders;this.structureChanged();
         this.error='Could not move Collection. Original location was restored.';return;
       }
       this.inform('Collection moved');
@@ -347,18 +359,19 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     const collectionIds=this.workspace.collections.map(c=>c.folderId);
     this.workspace.folders=original.filter(f=>f.id!==folder.id).map(f=>f.parentId===folder.id?{...f,parentId:folder.parentId}:f);
     for(const collection of this.workspace.collections)if(collection.folderId===folder.id)collection.folderId=folder.parentId;
+    this.structureChanged();
     if(!await this.persist()){
       this.workspace.folders=original;
-      this.workspace.collections.forEach((c,i)=>{c.folderId=collectionIds[i]});
+      this.workspace.collections.forEach((c,i)=>{c.folderId=collectionIds[i]});this.structureChanged();
       this.error='Could not remove folder; saved data was restored.';return;
     }
-    this.collapsedFolderIds.delete(folder.id);
+    this.collapsedFolderIds.delete(folder.id);this.folderRevision.update(v=>v+1);
     this.inform('Folder removed, requests preserved');
   }
 
   get activeRequestTab():OpenRequestTab|undefined { return this.tabStore.active; }
   isTabDirty(tab:OpenRequestTab):boolean {
-    const saved=tab.savedId?this.workspace.collections.flatMap(c=>c.requests).find(r=>r.id===tab.savedId)??null:null;
+    const saved=tab.savedId?this.savedIndex().requests.get(tab.savedId)??null:null;
     const destination=tab.key===this.activeTabKey?this.activeCollectionId:tab.collectionId;
     return requestIsDirty(tab.draft,saved,destination);
   }
@@ -369,7 +382,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     // The active editor may have just been saved before its tab.savedId was
     // synchronized; use the current activeRequestId to avoid losing that tab.
     const ids=this.requestTabs.map(t=>t.key===this.activeTabKey?this.activeRequestId:t.savedId)
-      .filter((id):id is string=>!!id && this.workspace.collections.some(c=>c.requests.some(r=>r.id===id)));
+      .filter((id):id is string=>!!id && this.savedIndex().requests.has(id));
     const distinct=[...new Set(ids)].slice(0,MAX_EDITOR_TABS);
     const active=this.activeRequestId && distinct.includes(this.activeRequestId)?this.activeRequestId:null;
     return {requestIds:distinct,activeRequestId:active};
@@ -394,7 +407,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     const ids=resolveSavedTabIds(this.workspace,prefs);
     this.tabStore.clearResponses();
     this.requestTabs=ids.map(id=>{
-      const saved=this.workspace.collections.flatMap(c=>c.requests).find(x=>x.id===id)!;
+      const saved=this.savedIndex().requests.get(id)!;
       return this.newTab(saved,id,saved.collectionId);
     });
     if(!this.requestTabs.length){
@@ -605,14 +618,14 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     if(this.workspace.collections.length>=MAX_COLLECTIONS){this.inform('Workspace limit reached (150 collections).');return;}
     const collection:Collection={id:makeId(),name,requests:[]};
     const previous=this.workspace.collections;const tab=this.tabStore.current;const previousDestination=tab.collectionId;
-    this.workspace.collections=[...previous,collection];tab.collectionId=collection.id;
-    if(!await this.persist()){this.workspace.collections=previous;tab.collectionId=previousDestination;return;}
+    this.workspace.collections=[...previous,collection];this.structureChanged();tab.collectionId=collection.id;
+    if(!await this.persist()){this.workspace.collections=previous;this.structureChanged();tab.collectionId=previousDestination;return;}
     this.collapsedCollectionIds.delete(collection.id);this.newCollectionName='';this.showCreateCollection=false;this.inform('Collection created');
   }
   private async commitCollectionChange(next:Collection[],keepTab:(tab:OpenRequestTab)=>boolean):Promise<boolean>{
     const previous=this.workspace.collections,previousTabs=this.requestTabs,previousActive=this.tabStore.current;
     const previousPreferences=this.workspace.openTabState;
-    this.workspace.collections=next;
+    this.workspace.collections=next;this.structureChanged();
     this.requestTabs=previousTabs.filter(keepTab);
     if(!this.requestTabs.length){
       const first=next.flatMap(c=>c.requests)[0];
@@ -620,7 +633,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     }
     if(!this.requestTabs.some(t=>t.key===this.activeTabKey))this.showRequestTab(this.requestTabs[0]);
     if(!await this.persist()){
-      this.workspace.collections=previous;this.requestTabs=previousTabs;this.showRequestTab(previousActive);
+      this.workspace.collections=previous;this.structureChanged();this.requestTabs=previousTabs;this.showRequestTab(previousActive);
       if(previousPreferences===undefined)delete this.workspace.openTabState;else this.workspace.openTabState=previousPreferences;
       return false;
     }
@@ -656,19 +669,20 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     const previousRequestId=tab.savedId;
     const previousDestinationId=tab.collectionId;
     const copy=copyRequest(tab.draft);copy.collectionId=destination.id;
-    const previouslySaved=this.workspace.collections.flatMap(c=>c.requests).find(x=>x.id===tab.savedId);
+    const previouslySaved=tab.savedId?this.savedIndex().requests.get(tab.savedId):undefined;
     if(!previouslySaved && this.totalRequests>=MAX_REQUESTS){tab.error='Workspace limit reached (2,000 saved requests).';return false;}
     if(previouslySaved){
       this.workspace.collections.forEach(c=>c.requests=c.requests.filter(r=>r.id!==previouslySaved.id));
       copy.id=previouslySaved.id;
     }else copy.id=makeId();
-    destination.requests.push(copy);tab.draft=copyRequest(copy);
+    destination.requests.push(copy);this.structureChanged();tab.draft=copyRequest(copy);
     tab.savedId=copy.id;tab.collectionId=destination.id;
     if(!await this.persist()){
       for(const previous of previousCollections){
         const collection=this.workspace.collections.find(c=>c.id===previous.id);
         if(collection)collection.requests=previous.requests;
       }
+      this.structureChanged();
       tab.draft=previousDraft;tab.savedId=previousRequestId;tab.collectionId=previousDestinationId;
       tab.error='Could not save the request. Your unsaved edits remain open; check the workspace warning and retry.';
       return false;

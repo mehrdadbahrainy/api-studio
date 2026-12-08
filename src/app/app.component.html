@@ -196,7 +196,7 @@
   </div>
 }
 @if(showScenarioDialog && scenarioDefinition;as definition){
-  <app-scenario-builder [workspace]="workspace" [definition]="definition" [persist]="persistScenarioWorkspace" (closed)="closeScenarioEditor()" (notice)="inform($event)"/>
+  <app-scenario-builder [scenarioSavedRequests]="savedRequestList" [workspace]="workspace" [definition]="definition" [persist]="persistScenarioWorkspace" (closed)="closeScenarioEditor()" (notice)="inform($event)"/>
 }
 
 @if(pendingCloseTabKey){

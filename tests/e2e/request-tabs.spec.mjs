@@ -101,3 +101,20 @@ test('rapid tab transitions preserve exact draft and save inactive target rather
   await page.locator('.request-nav').filter({hasText:'Target A'}).click();
   await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue('https://example.test/a');
 });
+
+test('derived navigation and dirty indicators follow edits save and rollback without stale results',async({page})=>{
+ await page.goto('/');
+ const indicator=page.locator('.draft-indicator');
+ await expect(indicator).toHaveText('Saved');
+ const field=page.getByRole('textbox',{name:'Request URL'}),original=await field.inputValue();
+ await field.fill('https://example.test/derived');await expect(indicator).toHaveText('Unsaved changes');
+ await field.fill(original);await expect(indicator).toHaveText('Saved');
+ await page.getByRole('textbox',{name:'Request name'}).fill('Derived navigation QA');
+ await page.getByRole('button',{name:/Save request/}).click();await expect(indicator).toHaveText('Saved');
+ await page.getByRole('textbox',{name:'Filter requests'}).fill('Derived navigation QA');
+ await expect(page.locator('.request-nav').filter({hasText:'Derived navigation QA'})).toBeVisible();
+ await page.getByRole('textbox',{name:'Filter requests'}).fill('no-match-qa');
+ await expect(page.locator('.request-nav')).toHaveCount(0);
+ await page.getByRole('textbox',{name:'Filter requests'}).fill('');
+ await expect(page.locator('.request-nav').filter({hasText:'Derived navigation QA'})).toBeVisible();
+});

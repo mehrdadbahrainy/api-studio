@@ -35,15 +35,27 @@ export function collectionNavigation(workspace:Workspace,filter:string,collapsed
   const q=filter.trim().toLowerCase();
   const rows:NavigationItem[]=[];
   const visited=new Set<string>();
-  const folderByParent=(id:string|null)=>folders.filter(f=>f.parentId===id);
-  const collectionsByParent=(id:string|null)=>workspace.collections.filter(c=>(c.folderId??null)===id);
+  const folderIndex=new Map(folders.map(f=>[f.id,f]));
+  const childFolders=new Map<string|null,Folder[]>(),childCollections=new Map<string|null,Collection[]>();
+  const append=<T>(map:Map<string|null,T[]>,key:string|null,item:T):void=>{
+    const existing=map.get(key);if(existing)existing.push(item);else map.set(key,[item]);
+  };
+  for(const f of folders)append(childFolders,f.parentId,f);
+  for(const c of workspace.collections)append(childCollections,c.folderId??null,c);
+  const folderByParent=(id:string|null)=>childFolders.get(id)??[];
+  const collectionsByParent=(id:string|null)=>childCollections.get(id)??[];
+  const matches=new Map<string,boolean>();
+  const checking=new Set<string>();
   const descendantsMatch=(id:string,ancestorsMatch=false):boolean=>{
-    const f=folders.find(x=>x.id===id);
+    const f=folderIndex.get(id);
     if(!f)return false;
     const match=ancestorsMatch||f.name.toLowerCase().includes(q);
     if(!q||match)return true;
-    if(collectionsByParent(id).some(c=>collectionMatches(c)))return true;
-    return folderByParent(id).some(c=>descendantsMatch(c.id,match));
+    if(matches.has(id))return matches.get(id)!;
+    if(checking.has(id))return false;
+    checking.add(id);
+    const found=collectionsByParent(id).some(c=>collectionMatches(c))||folderByParent(id).some(c=>descendantsMatch(c.id));
+    checking.delete(id);matches.set(id,found);return found;
   };
   const collectionMatches=(c:Collection):boolean=>!q||c.name.toLowerCase().includes(q)||
     c.requests.some(r=>(r.name+' '+r.method+' '+r.url).toLowerCase().includes(q));
@@ -68,7 +80,7 @@ export function collectionNavigation(workspace:Workspace,filter:string,collapsed
   // Workspaces from older or hand-edited backups may contain orphaned references;
   // expose them at root instead of hiding valuable collections.
   for(const collection of workspace.collections){
-    if(collection.folderId&&!folders.some(f=>f.id===collection.folderId))addCollection(collection,0);
+    if(collection.folderId&&!folderIndex.has(collection.folderId))addCollection(collection,0);
   }
   return rows;
 }

@@ -16,6 +16,7 @@ templateUrl:'./scenario-builder.component.html'})
 export class ScenarioBuilderComponent implements OnInit,OnDestroy {
   @Input({required:true}) workspace!:Workspace;
   @Input({required:true}) definition!:ScenarioDefinition;
+  @Input({required:true}) scenarioSavedRequests:RequestDraft[]=[];
   @Input({required:true}) persist!:()=>Promise<boolean>;
   @Output() closed=new EventEmitter<void>();
   @Output() notice=new EventEmitter<string>();
@@ -32,9 +33,6 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
   ngOnInit():void {this.scenarioDraft=parseScenarios([this.definition])[0];}
   ngOnDestroy():void {this.scope.close();this.scenarioController?.abort();this.scenarioController=null;this.scenarioDraft=null;this.scenarioReport=null;}
   get activeEnvironment(){return this.workspace.environments.find(e=>e.id===this.workspace.selectedEnvironmentId);}
-  get scenarioSavedRequests():RequestDraft[] {
-    return this.workspace.collections.flatMap(collection => collection.requests);
-  }
   scenarioHasUnsavedChanges():boolean {
     if(!this.scenarioDraft)return false;
     const saved=this.workspace.scenarios?.find(item => item.id===this.scenarioDraft?.id);
