@@ -13,3 +13,16 @@ export class OperationScope {
     return {controller,release:()=>this.signal.removeEventListener('abort',abort)};
   }
 }
+
+/** A single-flight lease spans approval, execution and cleanup, not only I/O.
+ * Closing the owner prevents new leases; an outstanding lease releases once. */
+export class ExclusiveOperation {
+  private active=false;
+  constructor(private readonly scope:OperationScope){}
+  get busy():boolean{return this.active;}
+  acquire(): (()=>void)|null {
+    if(this.active||this.scope.closed)return null;
+    this.active=true;let released=false;
+    return ()=>{if(!released){released=true;this.active=false;}};
+  }
+}

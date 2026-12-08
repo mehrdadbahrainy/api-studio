@@ -30,3 +30,10 @@ test('already aborted owner cannot open dialog or disturb another owner',async()
  const first=d.confirm('Existing');assert.equal(await d.ask({title:'T',message:'M',acceptLabel:'Y',cancelLabel:'N'},c.signal),null);
  assert.equal(d.request.message,'Existing');d.cancel();assert.equal(await first,false);
 });
+
+test('accept then destroy in same turn cannot authorize scoped confirmation or prompt',async()=>{
+ const d=new DialogController(),a=new AbortController(),b=new AbortController();
+ const confirm=d.confirm('Run','Confirm','Yes','No',a.signal);d.accept();a.abort();assert.equal(await confirm,false);
+ const prompt=d.prompt('Name','old',b.signal);d.value='new';d.accept();b.abort();assert.equal(await prompt,null);
+ const next=d.confirm('Next');d.accept();d.dispose();assert.equal(await next,false);
+});

@@ -8,6 +8,7 @@ import { SystemWorkspace } from './core/system-workspace';
 import { MAX_EDITOR_TABS, readTabPreferences, requestIsDirty, resolveSavedTabIds, writeTabPreferences } from './core/editor-tab-state';
 import { COLLAPSED_SIDEBAR_WIDTH, DEFAULT_SIDEBAR_WIDTH, clampSidebarWidth, readSidebarPreferences, writeSidebarPreferences } from './core/sidebar-state';
 import {OperationScope} from './core/operation-scope';
+import {readOwnedFile} from './core/owned-file';
 import { checkForUpdates, RELEASES_PAGE } from './core/update-check';
 import {RequestTabStore,OpenRequestTab,createRequestTab} from './core/request-tab-store';
 import { ResponseMode } from './core/response-viewer';
@@ -105,14 +106,14 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   clearCurrentResponse():void{if(!this.running&&!this.backgroundBlocked)this.tabStore.clearResponse(this.tabStore.current);}
   async clearAllResponses():Promise<void>{
     if(this.running||this.backgroundBlocked)return;
-    if(await this.dialogs.confirm('Clear responses from all open tabs? Saved requests and drafts will not change.'))this.tabStore.clearResponses();
+    if(await this.confirmOwned('Clear responses from all open tabs? Saved requests and drafts will not change.') && !this.scope.closed)this.tabStore.clearResponses();
   }
   running=false;
   savingRequest=false;
   closingTab=false;
   private mutationBusy=false;
   private async mutateWorkspace(action:()=>Promise<void>):Promise<void>{
-    if(this.workspaceBusy || this.running || this.vaultLocked || this.dialogs.request)return;
+    if(this.scope.closed || this.workspaceBusy || this.running || this.vaultLocked || this.dialogs.request)return;
     this.mutationBusy=true;
     try{await action();}finally{this.mutationBusy=false;}
   }
@@ -138,6 +139,13 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   importBusy=false;
   showProjectDialog=false;
   private readonly scope=new OperationScope();
+  private async confirmOwned(message:string,title='Confirm action',accept='Confirm',cancel='Cancel'):Promise<boolean>{
+    return await this.dialogs.confirm(message,title,accept,cancel,this.scope.signal) && !this.scope.closed;
+  }
+  private async promptOwned(message:string,initial:string):Promise<string|null>{
+    const value=await this.dialogs.prompt(message,initial,this.scope.signal);
+    return this.scope.closed?null:value;
+  }
   private controller:AbortController|null=null;
   private notificationTimer:ReturnType<typeof setTimeout>|null=null;
   private focusedDialog:HTMLElement|null=null;
@@ -194,8 +202,9 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       void this.checkUpdates(true);
     }
   }
-  ngOnDestroy():void {this.scope.close();this.dialogs.dispose();this.controller?.abort();this.controller=null;this.tabStore.dispose();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.notificationTimer=null;this.isResizingSidebar=false;this.lastBackgroundFocus=null;this.focusBeforeDialog=null;this.focusedDialog=null;}
+  ngOnDestroy():void {this.scope.close();this.dialogs.dispose();this.controller?.abort();this.controller=null;this.tabStore.dispose();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.notificationTimer=null;this.isResizingSidebar=false;this.lastBackgroundFocus=null;this.focusBeforeDialog=null;this.focusedDialog=null;this.vaultPassphrase='';this.newVaultPassphrase='';this.secureWorkspace=null;}
   private openWorkspace(workspace:Workspace, vault:SecureWorkspace|SystemWorkspace, mode:'system'|'password'):void {
+    if(this.scope.closed)return;
     this.secureWorkspace=vault;
     this.workspace=workspace;
     const first=workspace.collections.flatMap(c=>c.requests)[0];
@@ -219,19 +228,20 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       // null means either non-Windows desktop or an existing v0.1.2 password vault.
       // Do not overwrite that vault: the user must enter the existing passphrase once.
     } catch(error:unknown) {
-      this.vaultFatal=true;
-      this.vaultError=describeVaultError(error);
-    } finally { this.vaultStarting=false; }
+      if(!this.scope.closed){this.vaultFatal=true;this.vaultError=describeVaultError(error);}
+    } finally { if(!this.scope.closed)this.vaultStarting=false; }
   }
   async unlockVault():Promise<void> {
-    if (!this.isDesktop || this.vaultWorking || this.vaultStarting || this.vaultFatal)return;
+    if (this.scope.closed || !this.isDesktop || this.vaultWorking || this.vaultStarting || this.vaultFatal)return;
     this.vaultError='';this.vaultWorking=true;
     try {
       const opened=await SecureWorkspace.unlock(this.vaultPassphrase);
+      if(this.scope.closed)return;
       if(await SystemWorkspace.supported() && !await invoke<boolean>('password_mode_enabled')) {
         // Migration is additive and verified. The v0.1.2 encrypted file remains
         // untouched as a private recovery snapshot; Windows-protected storage
         // becomes canonical on the next launch.
+        if(this.scope.closed)return;
         const system=await SystemWorkspace.create(opened.workspace);
         this.openWorkspace(opened.workspace,system,'system');
         this.inform('Workspace unlocked and migrated. Future Windows starts need no app password.');
@@ -239,43 +249,47 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
         this.openWorkspace(opened.workspace,opened.vault,'password');
         if(opened.migrated)this.inform('Previous workspace was securely migrated.');
       }
-    }catch(error:unknown){this.vaultError=describeVaultError(error);}
-    finally{this.vaultWorking=false;}
+    }catch(error:unknown){if(!this.scope.closed)this.vaultError=describeVaultError(error);}
+    finally{if(!this.scope.closed)this.vaultWorking=false;}
   }
   async enablePassphrase():Promise<void> {
-    if(!this.isDesktop || this.vaultLocked || this.securityWorking || this.newVaultPassphrase.length<12)return;
+    if(this.scope.closed || !this.isDesktop || this.vaultLocked || this.securityWorking || this.newVaultPassphrase.length<12)return;
     this.securityError='';this.securityWorking=true;
     try {
       await this.secureWorkspace?.flush();
+      if(this.scope.closed)return;
       const vault=await SecureWorkspace.createWithPassphrase(this.newVaultPassphrase,this.workspace);
       // Remove the passwordless copy ONLY after a verified encrypted save.
       await invoke('remove_protected_workspace');
-      this.secureWorkspace=vault;
-      this.vaultMode='password';
+      if(!this.scope.closed){this.secureWorkspace=vault;this.vaultMode='password';}
       await invoke('set_password_mode',{enabled:true});
+      if(this.scope.closed)return;
       this.vaultMode='password';
       this.newVaultPassphrase='';
       this.showSecurityDialog=false;
       this.inform('Passphrase protection enabled. It will be required at the next start.');
-    }catch(error:unknown){this.securityError=describeVaultError(error);}
-    finally{this.securityWorking=false;}
+    }catch(error:unknown){if(!this.scope.closed)this.securityError=describeVaultError(error);}
+    finally{if(!this.scope.closed)this.securityWorking=false;}
   }
   async disablePassphrase():Promise<void> {
-    if(!this.isDesktop || this.vaultLocked || this.securityWorking)return;
+    if(this.scope.closed || !this.isDesktop || this.vaultLocked || this.securityWorking)return;
     this.securityError='';this.securityWorking=true;
     try {
       await this.secureWorkspace?.flush();
+      if(this.scope.closed)return;
       if(!await SystemWorkspace.supported())throw new Error('Windows protection unavailable.');
+      if(this.scope.closed)return;
       // Disarm the opt-in marker before writing the passwordless copy. If
       // Windows storage fails, the encrypted vault remains safe for retry.
       await invoke('set_password_mode',{enabled:false});
       const vault=await SystemWorkspace.create(this.workspace);
+      if(this.scope.closed)return;
       this.secureWorkspace=vault;
       this.vaultMode='system';
       this.showSecurityDialog=false;
       this.inform('Passwordless Windows-protected storage enabled.');
-    }catch(error:unknown){this.securityError=describeVaultError(error);}
-    finally{this.securityWorking=false;}
+    }catch(error:unknown){if(!this.scope.closed)this.securityError=describeVaultError(error);}
+    finally{if(!this.scope.closed)this.securityWorking=false;}
   }
   openHelp():void { this.showMenu=false;this.showHelp=true; }
   async openProjectLink(event:MouseEvent,url:string):Promise<void> {
@@ -319,8 +333,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   createFolder():Promise<void>{return this.mutateWorkspace(()=>this.createFolderInternal());}
   private async createFolderInternal():Promise<void> {
     if(this.vaultLocked)return;
-    const raw=await this.dialogs.prompt('Folder path (for example: Team / Orders)', '');
-    if(raw===null)return;
+    const raw=await this.promptOwned('Folder path (for example: Team / Orders)', '');
+    if(raw===null||this.scope.closed)return;
     const path=raw.split('/').map(x=>x.trim()).filter(Boolean);
     if(!path.length){this.inform('Enter a folder name.');return;}
     const original=this.workspace.folders;
@@ -336,8 +350,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   private async moveCollectionToFolderInternal(collection:Collection):Promise<void> {
     if(this.vaultLocked || this.running)return;
     const current=folderBreadcrumb(this.workspace.folders??[],collection.folderId);
-    const raw=await this.dialogs.prompt('Move Collection to folder path (blank = root)',current);
-    if(raw===null)return;
+    const raw=await this.promptOwned('Move Collection to folder path (blank = root)',current);
+    if(raw===null||this.scope.closed)return;
     const path=raw.split('/').map(x=>x.trim()).filter(Boolean);
     const originalFolders=this.workspace.folders;
     const originalId=collection.folderId;
@@ -355,7 +369,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   deleteFolder(folder:Folder):Promise<void>{return this.mutateWorkspace(()=>this.deleteFolderInternal(folder));}
   private async deleteFolderInternal(folder:Folder):Promise<void> {
     if(this.vaultLocked || this.running)return;
-    if(!await this.dialogs.confirm('Remove folder "'+folder.name+'"? Collections and subfolders will move up one level; no requests will be deleted.'))return;
+    if(!await this.confirmOwned('Remove folder "'+folder.name+'"? Collections and subfolders will move up one level; no requests will be deleted.') || this.scope.closed)return;
     const original=this.workspace.folders??[];
     const collectionIds=this.workspace.collections.map(c=>c.folderId);
     this.workspace.folders=original.filter(f=>f.id!==folder.id).map(f=>f.parentId===folder.id?{...f,parentId:folder.parentId}:f);
@@ -480,8 +494,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   async renameCurrentRequest():Promise<void> {
     if(this.backgroundBlocked || this.running)return;
     const tab=this.tabStore.current;
-    const name=await this.dialogs.prompt('Request name',tab.draft.name);
-    if(name===null || !this.requestTabs.includes(tab))return;
+    const name=await this.promptOwned('Request name',tab.draft.name);
+    if(name===null || this.scope.closed || !this.requestTabs.includes(tab))return;
     const trimmed=name.trim();
     if(!trimmed){this.inform('Request name cannot be empty.');return;}
     tab.draft.name=trimmed.slice(0,160);
@@ -566,10 +580,10 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       this.workspace.openTabState=this.savedTabPreferences();
       try {
         await this.secureWorkspace.save(this.workspace,mode);
-        this.warning='';
+        if(!this.scope.closed)this.warning='';
         return true;
       } catch {
-        this.warning='Encrypted workspace save failed. Your latest changes may not be stored. Export a private backup before closing.';
+        if(!this.scope.closed)this.warning='Encrypted workspace save failed. Your latest changes may not be stored. Export a private backup before closing.';
         return false;
       }
     }
@@ -592,7 +606,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   deleteScenario(definition:ScenarioDefinition):Promise<void>{return this.mutateWorkspace(()=>this.deleteScenarioInternal(definition));}
   private async deleteScenarioInternal(definition:ScenarioDefinition):Promise<void> {
     if(this.showScenarioDialog || this.running || this.vaultLocked)return;
-    if(!await this.dialogs.confirm('Delete scenario "'+definition.name+'"? Saved requests are preserved.'))return;
+    if(!await this.confirmOwned('Delete scenario "'+definition.name+'"? Saved requests are preserved.') || this.scope.closed)return;
     const next=(this.workspace.scenarios??[]).filter(item=>item.id!==definition.id);
     if(!await persistScenarioChange(this.workspace,next,this.persistScenarioWorkspace)){
       this.inform('Could not delete scenario. Previous workspace preserved.');
@@ -633,7 +647,13 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       this.requestTabs.push(first?this.newTab(first,first.id,first.collectionId):this.newTab(freshRequest(),null,next[0]?.id??null));
     }
     if(!this.requestTabs.some(t=>t.key===this.activeTabKey))this.showRequestTab(this.requestTabs[0]);
-    if(!await this.persist()){
+    const persisted=await this.persist();
+    if(this.scope.closed){
+      for(const tab of previousTabs){tab.response=null;tab.responseNotice='';}
+      if(!persisted){this.workspace.collections=previous;this.structureChanged();if(previousPreferences===undefined)delete this.workspace.openTabState;else this.workspace.openTabState=previousPreferences;}
+      return false;
+    }
+    if(!persisted){
       this.workspace.collections=previous;this.structureChanged();this.requestTabs=previousTabs;this.showRequestTab(previousActive);
       if(previousPreferences===undefined)delete this.workspace.openTabState;else this.workspace.openTabState=previousPreferences;
       return false;
@@ -645,7 +665,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   deleteCollection(collection:Collection):Promise<void>{return this.mutateWorkspace(()=>this.deleteCollectionInternal(collection));}
   private async deleteCollectionInternal(collection:Collection):Promise<void> {
     if(this.running){this.inform('Finish the running request first.');return;}
-    if(!await this.dialogs.confirm(`Delete "${collection.name}" and all ${collection.requests.length} saved requests? Unsaved tabs in this Collection will also be discarded.`))return;
+    if(!await this.confirmOwned(`Delete "${collection.name}" and all ${collection.requests.length} saved requests? Unsaved tabs in this Collection will also be discarded.`) || this.scope.closed)return;
     const removedIds=new Set(collection.requests.map(r=>r.id));
     if(!await this.commitCollectionChange(this.workspace.collections.filter(c=>c.id!==collection.id),
       t=>t.collectionId!==collection.id && (!t.savedId || !removedIds.has(t.savedId))))return;
@@ -700,7 +720,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   deleteRequest():Promise<void>{return this.mutateWorkspace(()=>this.deleteRequestInternal());}
   private async deleteRequestInternal():Promise<void> {
     if(this.running){this.inform('Finish the running request first.');return;}
-    if(!this.activeRequestId || !await this.dialogs.confirm('Delete this saved request? Unsaved edits to this request will also be discarded.'))return;
+    if(!this.activeRequestId || !await this.confirmOwned('Delete this saved request? Unsaved edits to this request will also be discarded.') || this.scope.closed)return;
     const deleted=this.activeRequestId;
     if(await this.commitCollectionChange(this.workspace.collections.map(c=>({...c,requests:c.requests.filter(r=>r.id!==deleted)})),
       t=>t.savedId!==deleted))this.inform('Request deleted');
@@ -717,7 +737,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   removeEnvironment(id:string):Promise<void>{return this.mutateWorkspace(()=>this.removeEnvironmentInternal(id));}
   private async removeEnvironmentInternal(id:string):Promise<void> {
-    if(!await this.dialogs.confirm('Delete this environment?'))return;
+    if(!await this.confirmOwned('Delete this environment?') || this.scope.closed)return;
     const previous=this.workspace.environments,selected=this.workspace.selectedEnvironmentId;
     this.workspace.environments=previous.filter(e=>e.id!==id);if(selected===id)this.workspace.selectedEnvironmentId=null;
     if(!await this.persist()){this.workspace.environments=previous;this.workspace.selectedEnvironmentId=selected;}
@@ -767,13 +787,13 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   async exportWorkspace():Promise<void> {
     if(this.backgroundBlocked)return;
     this.closePopup();
-    if(!await this.dialogs.confirm('The backup may include passwords, tokens and API keys in saved requests and environments. Export to a private location?'))return;
+    if(!await this.confirmOwned('The backup may include passwords, tokens and API keys in saved requests and environments. Export to a private location?') || this.scope.closed)return;
     if(this.scope.closed)return;
     try{exportFile(()=>jsonPayload(this.workspace,'api-studio-workspace.json'));}
     catch(error){this.inform(error instanceof ExportPreparationError?'Could not prepare workspace backup. No workspace data changed.':'Could not start workspace download. No workspace data changed.');}
   }
   async importWorkspace(event:Event):Promise<void> {
-    if(this.running || this.workspaceBusy || this.vaultLocked || this.dialogs.request){this.inform('Finish the current operation before importing a workspace.');return;}
+    if(this.scope.closed || this.running || this.workspaceBusy || this.vaultLocked || this.dialogs.request){this.inform('Finish the current operation before importing a workspace.');return;}
     const input=event.target as HTMLInputElement;
     const file=input.files?.[0];input.value='';
     if(!file)return;
@@ -784,7 +804,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     let restore=false;
     try {
       let json:unknown;
-      try { const text=await file.text();if(this.scope.closed)return;json=JSON.parse(text); }
+      try { const bytes=await readOwnedFile(file,8_000_000,this.scope.signal);if(this.scope.closed)return;json=JSON.parse(new TextDecoder().decode(bytes)); }
       catch { throw new Error('Invalid JSON file. Export a valid JSON collection from Postman or API Studio.'); }
       const result=parseImportedJson(json,this.workspace);
       const native=result.kind==='native';
@@ -796,7 +816,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
           : 'Add this Postman environment to your existing workspace? The imported environment will become active. Imported JSON may contain secrets.';
       const original=this.workspace;
       const snapshot=JSON.stringify(original);
-      if(!await this.dialogs.confirm(prompt,'Confirm workspace import','Confirm import','Cancel import'))return;
+      if(!await this.confirmOwned(prompt,'Confirm workspace import','Confirm import','Cancel import') || this.scope.closed)return;
       if(this.vaultLocked || this.running || this.scenarioBusy || this.scenarioSaving || original!==this.workspace || snapshot!==JSON.stringify(this.workspace)){
         this.error='Workspace changed during import. Select the file again.';return;
       }
@@ -817,8 +837,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       this.inform(native?'Workspace restored':result.kind==='postman-environment'
         ? 'Postman environment added':'Postman collection imported ('+result.importedRequests+' requests)');
     }catch(err:unknown){
-      this.error='Import failed: '+(err instanceof Error?err.message:'Unknown file format.');
-    }finally{this.importBusy=false;}
+      if(!this.scope.closed)this.error='Import failed: '+(err instanceof Error?err.message:'Unknown file format.');
+    }finally{if(!this.scope.closed)this.importBusy=false;}
     if(this.scope.closed)return;
     if(restore)this.restoreRequestTabs();
     if(importedRequest)this.selectRequest(importedRequest);
@@ -826,7 +846,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   clearHistory():Promise<void>{return this.mutateWorkspace(()=>this.clearHistoryInternal());}
   private async clearHistoryInternal():Promise<void> {
-    if(!await this.dialogs.confirm('Clear request history? Saved collections will not be changed.'))return;
+    if(!await this.confirmOwned('Clear request history? Saved collections will not be changed.') || this.scope.closed)return;
     const previous=this.workspace.history;this.workspace.history=[];
     if(!await this.persist())this.workspace.history=previous;
   }

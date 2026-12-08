@@ -7,7 +7,7 @@ import {SCENARIO_EDITOR_LIMITS as limits,newScenarioStep,defaultAssertion,change
 import {executeRequest} from '../../core/http-transport';
 import {exportFile,jsonPayload,ExportPreparationError} from '../../core/download';
 import {redactedScenarioReport} from '../../core/scenario-report';
-import {OperationScope} from '../../core/operation-scope';
+import {OperationScope,ExclusiveOperation} from '../../core/operation-scope';
 import {DialogService} from '../../shared/dialog/dialog.service';
 import {ScenarioReportComponent} from '../../shared/scenario-report/scenario-report.component';
 
@@ -22,6 +22,7 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
   @Output() notice=new EventEmitter<string>();
   private readonly dialogs=inject(DialogService);
   private readonly scope=new OperationScope();
+  private readonly runLease=new ExclusiveOperation(this.scope);
   private get destroyed():boolean{return this.scope.closed;}
   readonly limits=limits;
   scenarioDraft:ScenarioDefinition|null=null;
@@ -39,7 +40,7 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
     return scenarioDirty(this.scenarioDraft,saved);
   }
   async closeScenario():Promise<void> {
-    if(this.scenarioBusy || this.scenarioSaving || this.destroyed || this.dialogs.request)return;
+    if(this.runLease.busy || this.scenarioBusy || this.scenarioSaving || this.destroyed || this.dialogs.request)return;
     if(this.scenarioHasUnsavedChanges() && !await this.dialogs.confirm('Discard unsaved scenario edits?','Confirm action','Confirm','Cancel',this.scope.signal))return;
     if(!this.destroyed)this.closed.emit();
   }
@@ -112,6 +113,8 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
   }
   async runScenarioFromEditor():Promise<void> {
     if(this.scenarioBusy || this.scenarioSaving || !this.scenarioDraft || this.destroyed || this.dialogs.request)return;
+    const releaseLease=this.runLease.acquire();if(!releaseLease)return;
+    try{
     if(!await this.saveScenario() || this.destroyed)return;
     const definition=parseScenarios([this.scenarioDraft!])[0];
     const steps=definition.steps.length;
@@ -132,6 +135,7 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
       release();
       if(!this.destroyed){this.scenarioBusy=false;this.scenarioController=null;}
     }
+    }finally{releaseLease();}
   }
   cancelScenario():void {this.scenarioController?.abort();}
   exportScenarioReport():void {

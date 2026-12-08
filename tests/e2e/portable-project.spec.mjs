@@ -146,3 +146,37 @@ test('project download dispatch failure releases URL and preserves reviewed proj
  expect(await readFile(await download.path(),'utf8')).toBe(original);
  expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(before);
 });
+
+test('destroying a mounted portable project cancels its pending file reader without publishing stale text',async({page})=>{
+ const d=await open(page);
+ const before=await page.evaluate(key=>localStorage.getItem(key),key);
+ // Angular development-mode component API is used only by this test to force
+ // actual framework destruction while the UI intentionally disables Close.
+ await page.evaluate(()=>{
+   const original=FileReader.prototype.readAsArrayBuffer;
+   const abort=FileReader.prototype.abort;
+   const state=Object.getOwnPropertyDescriptor(FileReader.prototype,'readyState');
+   const held=new WeakSet();
+   window.qaLifecycle={started:0,aborted:0,restore:()=>{
+     FileReader.prototype.readAsArrayBuffer=original;FileReader.prototype.abort=abort;
+     Object.defineProperty(FileReader.prototype,'readyState',state);
+   }};
+   Object.defineProperty(FileReader.prototype,'readyState',{configurable:true,get(){return held.has(this)?1:state.get.call(this);}});
+   FileReader.prototype.readAsArrayBuffer=function(){held.add(this);window.qaLifecycle.started++;};
+   FileReader.prototype.abort=function(){if(held.has(this)){held.delete(this);window.qaLifecycle.aborted++;return;}return abort.call(this);};
+ });
+ await d.getByLabel('Open project JSON',{exact:true}).setInputFiles({name:'held.json',mimeType:'application/json',buffer:Buffer.from('{"version":1}')});
+ await expect.poll(()=>page.evaluate(()=>window.qaLifecycle.started)).toBe(1);
+ await page.evaluate(()=>{
+   const root=window.ng.getComponent(document.querySelector('app-root'));
+   root.showProjectDialog=false;window.ng.applyChanges(root);
+ });
+ await expect(d).toHaveCount(0);
+ await expect.poll(()=>page.evaluate(()=>window.qaLifecycle.aborted)).toBe(1);
+ await page.evaluate(()=>window.qaLifecycle.restore());
+ await page.getByRole('button',{name:'Workspace actions'}).click();
+ await page.getByRole('button',{name:'Portable projects (CLI / Git)'}).click();
+ await expect(d.getByRole('textbox',{name:'Project JSON'})).toHaveValue('');
+ await expect(d.getByRole('alert')).toHaveCount(0);
+ expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(before);
+});

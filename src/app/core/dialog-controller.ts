@@ -24,10 +24,12 @@ export class DialogController {
     });
   }
   async confirm(message:string,title='Confirm action',acceptLabel='Confirm',cancelLabel='Cancel',signal?:AbortSignal):Promise<boolean>{
-    return (await this.ask({title,message,acceptLabel,cancelLabel},signal))!==null;
+    const answer=await this.ask({title,message,acceptLabel,cancelLabel},signal);
+    return answer!==null && !this.disposed && !signal?.aborted;
   }
-  prompt(message:string,initialValue:string,signal?:AbortSignal):Promise<string|null>{
-    return this.ask({title:'Enter value',message,initialValue,acceptLabel:'Confirm',cancelLabel:'Cancel'},signal);
+  async prompt(message:string,initialValue:string,signal?:AbortSignal):Promise<string|null>{
+    const answer=await this.ask({title:'Enter value',message,initialValue,acceptLabel:'Confirm',cancelLabel:'Cancel'},signal);
+    return this.disposed||signal?.aborted?null:answer;
   }
   accept():void{this.finish(this.value);}
   cancel():void{this.finish(null);}
