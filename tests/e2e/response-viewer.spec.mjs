@@ -88,3 +88,20 @@ test('response memory budget refuses excess without evicting existing tabs and s
   await expect(page.locator('.response-code')).toHaveCount(0);
   await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue(fixture+'/budget-1');
 });
+
+test('formatted expansion stays bounded while raw and exported source remain exact',async({page})=>{
+ const json='['.repeat(100)+'0,'+'1,'.repeat(6000)+'2'+']'.repeat(100);
+ await page.route(fixture+'/preview-expansion',route=>route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:json}));
+ await page.goto('/');
+ await page.getByRole('textbox',{name:'Request URL'}).fill(fixture+'/preview-expansion');
+ await page.getByRole('button',{name:'Send',exact:true}).click();
+ await expect(page.getByRole('status').filter({hasText:'preview limited to 500,000 characters'})).toBeVisible();
+ const body=page.locator('.response-code');
+ expect((await body.textContent()).length).toBe(500000);
+ await page.locator('.response-format-control').getByRole('button',{name:'Raw'}).click();
+ await expect(body).toHaveText(json);
+ await expect(page.getByRole('status').filter({hasText:'preview limited to 500,000 characters'})).toHaveCount(0);
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Save response'}).click();await answerDialog(page);
+ expect(await readFile(await (await download).path(),'utf8')).toBe(json);
+});

@@ -30,7 +30,7 @@
           @if(responseTab==='body') {
             @if(currentResponsePreview;as preview){
               @if(preview.truncated){<div class="large-response-note" role="status">Large response: preview limited to 500,000 characters. Copy or Save to access the full text.</div>}
-              <div class="response-kind-label">{{preview.kind | uppercase}} · {{responseMode==='formatted'?'Formatted':'Raw'}}</div>
+              <div class="response-kind-label">{{preview.kind | uppercase}} · {{preview.formatted?'Formatted':responseMode==='formatted' && (preview.kind==='json'||preview.kind==='xml'||preview.kind==='html')?'Raw (format unavailable)':'Raw'}}</div>
               <pre class="response-code" tabindex="0">{{preview.text}}</pre>
             }
           }

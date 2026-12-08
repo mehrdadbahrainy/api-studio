@@ -53,3 +53,38 @@ test('response status classes and binary export policy',()=>{
  assert.equal(canExportResponse(result('hello')),true);
  assert.equal(canExportResponse({...result('diagnostic'),binary:true}),false);
 });
+
+test('JSON indentation expansion is capped before full formatted string exists',()=>{
+ const body='['.repeat(100)+'0,'+'1,'.repeat(6000)+'2'+']'.repeat(100);
+ const response=result(body),p=responsePreview(response,'formatted');
+ assert.ok(body.length<MAX_RESPONSE_PREVIEW_CHARS);
+ assert.equal(p.truncated,true);assert.equal(p.formatted,true);
+ assert.equal(p.text.length,MAX_RESPONSE_PREVIEW_CHARS);
+ assert.equal(responseClipboardText(response,'body'),body);
+});
+test('extreme nesting falls back to exact raw without recursive stringify',()=>{
+ const body='['.repeat(20000)+'0'+']'.repeat(20000);
+ const p=responsePreview(result(body),'formatted');
+ assert.equal(p.text,body);assert.equal(p.formatted,false);assert.equal(p.truncated,false);
+});
+test('markup indentation is bounded for many nested tags and preserves original',()=>{
+ for(const type of ['application/xml','text/html']){
+  const body='<a>'.repeat(25000)+'</a>'.repeat(25000);
+  const response=result(body,type),p=responsePreview(response,'formatted');
+  assert.equal(p.truncated,true);assert.equal(p.text.length,MAX_RESPONSE_PREVIEW_CHARS);
+  assert.equal(response.body,body);assert.equal(responsePreview(response,'raw').text,body);
+ }
+});
+test('bounded JSON pretty output matches native pretty formatting for ordinary data',()=>{
+ for(const source of ['{"a":{},"b":[],"2":3,"1":4,"s":"a\\n\\\"b","n":null}','[true,false,-0,1e400,{"x":1,"x":2}]','42','"text"','null']){
+  const p=responsePreview(result(source),'formatted');
+  assert.equal(p.text,JSON.stringify(JSON.parse(source),null,2));assert.equal(p.formatted,true);assert.equal(p.truncated,false);
+ }
+});
+test('invalid and oversized JSON remain raw, exact-limit raw is not marked truncated',()=>{
+ const invalid='{"x":';assert.equal(responsePreview(result(invalid),'formatted').formatted,false);
+ const exact='x'.repeat(MAX_RESPONSE_PREVIEW_CHARS);
+ assert.equal(responsePreview(result(exact,'text/plain'),'raw').truncated,false);
+ const huge='["'+exact+'"]';
+ const p=responsePreview(result(huge),'formatted');assert.equal(p.text.length,MAX_RESPONSE_PREVIEW_CHARS);assert.equal(p.formatted,false);assert.equal(p.truncated,true);
+});
