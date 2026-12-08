@@ -50,3 +50,15 @@ export async function collectDetachedNodeSummary(session){
     throw error;
   }
 }
+
+/** Compare the late measurement window with the early window in bytes/cycle.
+ * A declining rate is evidence of settling, not proof of no memory leak. */
+export function growthWindows(samples,key){
+  if(samples.length<3)throw Error('At least three samples required');
+  for(let i=0;i<samples.length;i++){
+    const s=samples[i];
+    if(!Number.isFinite(s[key])||!Number.isInteger(s.cycle)||s.cycle<0||(i&&s.cycle<=samples[i-1].cycle))throw Error('Invalid growth sample');
+  }
+  const first=samples[0],middle=samples[Math.floor((samples.length-1)/2)],last=samples.at(-1);
+  return {earlyPerCycle:(middle[key]-first[key])/(middle.cycle-first.cycle),latePerCycle:(last[key]-middle[key])/(last.cycle-middle.cycle),delta:last[key]-first[key]};
+}

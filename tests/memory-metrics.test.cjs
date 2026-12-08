@@ -30,3 +30,10 @@ test('detached node census exposes counts only and explicitly handles unsupporte
  assert.deepEqual(await collectDetachedNodeSummary({send:async()=>{throw Error('Method not found');}}),{available:false});
  await assert.rejects(collectDetachedNodeSummary({send:async()=>({})}),/Invalid detached/);
 });
+
+test('growth windows use actual cycle intervals and preserve shrinking slopes',async()=>{
+ const {growthWindows}=await import('./memory/renderer-metrics.mjs');
+ assert.deepEqual(growthWindows([{cycle:0,nodes:100},{cycle:10,nodes:120},{cycle:50,nodes:110}],'nodes'),{earlyPerCycle:2,latePerCycle:-0.25,delta:10});
+ assert.throws(()=>growthWindows([{cycle:0,nodes:1},{cycle:0,nodes:2},{cycle:2,nodes:3}],'nodes'),/Invalid growth/);
+ assert.throws(()=>growthWindows([{cycle:0,nodes:1}],'nodes'),/three samples/);
+});
