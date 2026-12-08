@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { isTauri, invoke } from '@tauri-apps/api/core';
 import {PersistenceMode} from './core/bounded-persistence';
 import {PersistenceCoordinator} from './core/persistence-coordinator';
+import {verifiedWrite,UncertainCommitError,RECOVERY_REQUIRED} from './core/verified-write';
 import { SecureWorkspace, describeVaultError } from './core/secure-workspace';
 import { SystemWorkspace } from './core/system-workspace';
 import { MAX_EDITOR_TABS, readTabPreferences, requestIsDirty, resolveSavedTabIds, writeTabPreferences } from './core/editor-tab-state';
@@ -114,7 +115,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   closingTab=false;
   private mutationBusy=false;
   private async mutateWorkspace(action:()=>Promise<void>):Promise<void>{
-    if(this.scope.closed || this.workspaceBusy || this.running || this.vaultLocked || this.dialogs.request)return;
+    if(this.scope.closed || this.storageRecoveryRequired || this.workspaceBusy || this.running || this.vaultLocked || this.dialogs.request)return;
     this.mutationBusy=true;
     try{await action();}finally{this.scope.publish(()=>{this.mutationBusy=false;});}
   }
@@ -123,6 +124,12 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   get error():string{return this.tabStore.current.error;}
   set error(value:string){this.tabStore.current.error=value;}
   warning='';
+  storageRecoveryRequired=false;
+  readonly recoveryWarning=RECOVERY_REQUIRED;
+  private requireStorageRecovery():void{
+    this.persistence.close();
+    this.scope.publish(()=>{this.storageRecoveryRequired=true;this.warning=RECOVERY_REQUIRED;});
+  }
   notice='';
   showEnvironments=false;
   showScenarioDialog=false;
@@ -255,7 +262,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     finally{if(!this.scope.closed)this.vaultWorking=false;}
   }
   async enablePassphrase():Promise<void> {
-    if(this.scope.closed || !this.isDesktop || this.vaultLocked || this.securityWorking || this.newVaultPassphrase.length<12)return;
+    if(this.scope.closed || this.storageRecoveryRequired || !this.isDesktop || this.vaultLocked || this.securityWorking || this.newVaultPassphrase.length<12)return;
     this.securityError='';this.securityWorking=true;
     try {
       if(!await this.persistence.flush())throw new Error('Workspace save failed before protection change.');
@@ -263,19 +270,22 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       if(this.scope.closed)return;
       const vault=await SecureWorkspace.createWithPassphrase(this.newVaultPassphrase,this.workspace);
       // Commit the preference after verifying encrypted data, before cleanup.
-      await invoke('set_password_mode',{enabled:true});
+      await verifiedWrite(true,()=>invoke<boolean>('password_mode_enabled'),()=>invoke<void>('set_password_mode',{enabled:true}));
       if(!this.scope.closed){this.secureWorkspace=vault;this.vaultMode='password';}
-      await invoke('remove_protected_workspace');
+      try{await invoke('remove_protected_workspace');}catch{
+        this.scope.publish(()=>{this.newVaultPassphrase='';this.securityError='Passphrase mode is active, but the previous passwordless copy could not be removed. Close the app and check storage permissions before using sensitive data.';});
+        return;
+      }
       if(this.scope.closed)return;
       this.vaultMode='password';
       this.newVaultPassphrase='';
       this.showSecurityDialog=false;
       this.inform('Passphrase protection enabled. It will be required at the next start.');
-    }catch(error:unknown){if(!this.scope.closed)this.securityError=describeVaultError(error);}
+    }catch(error:unknown){if(error instanceof UncertainCommitError)this.requireStorageRecovery();if(!this.scope.closed)this.securityError=describeVaultError(error);}
     finally{if(!this.scope.closed)this.securityWorking=false;}
   }
   async disablePassphrase():Promise<void> {
-    if(this.scope.closed || !this.isDesktop || this.vaultLocked || this.securityWorking)return;
+    if(this.scope.closed || this.storageRecoveryRequired || !this.isDesktop || this.vaultLocked || this.securityWorking)return;
     this.securityError='';this.securityWorking=true;
     try {
       if(!await this.persistence.flush())throw new Error('Workspace save failed before protection change.');
@@ -285,13 +295,13 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       if(this.scope.closed)return;
       // Keep password mode canonical until the new DPAPI copy is verified.
       const vault=await SystemWorkspace.create(this.workspace);
-      await invoke('set_password_mode',{enabled:false});
+      await verifiedWrite(false,()=>invoke<boolean>('password_mode_enabled'),()=>invoke<void>('set_password_mode',{enabled:false}));
       if(this.scope.closed)return;
       this.secureWorkspace=vault;
       this.vaultMode='system';
       this.showSecurityDialog=false;
       this.inform('Passwordless Windows-protected storage enabled.');
-    }catch(error:unknown){if(!this.scope.closed)this.securityError=describeVaultError(error);}
+    }catch(error:unknown){if(error instanceof UncertainCommitError)this.requireStorageRecovery();if(!this.scope.closed)this.securityError=describeVaultError(error);}
     finally{if(!this.scope.closed)this.securityWorking=false;}
   }
   openHelp():void { this.showMenu=false;this.showHelp=true; }
@@ -506,7 +516,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   @HostListener('window:beforeunload',['$event'])
   protectUnsavedTabs(event:BeforeUnloadEvent):void {
-    if(this.persistence.pending || this.securityWorking || this.requestTabs.some(t=>this.isTabDirty(t)) || (this.showScenarioDialog && this.scenarioBuilder?.scenarioHasUnsavedChanges())){
+    if(this.storageRecoveryRequired || this.persistence.pending || this.securityWorking || this.requestTabs.some(t=>this.isTabDirty(t)) || (this.showScenarioDialog && this.scenarioBuilder?.scenarioHasUnsavedChanges())){
       event.preventDefault();
       event.returnValue='';
     }
@@ -567,11 +577,12 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   closePopup():void{this.showMenu=false;}
   inform(text:string):void {if(this.scope.closed)return;this.notice=text;if(this.notificationTimer)clearTimeout(this.notificationTimer);this.notificationTimer=setTimeout(()=>{this.notificationTimer=null;if(!this.scope.closed)this.notice='';},2800);}
   private requestAutosave():void{
+    if(this.storageRecoveryRequired)return;
     if(this.isDesktop)this.persistence.request();else void this.writeWorkspace('autosave');
   }
-  persist():Promise<boolean>{return this.isDesktop?this.persistence.commit(()=>this.writeWorkspace('exact')):this.writeWorkspace('exact');}
+  persist():Promise<boolean>{if(this.storageRecoveryRequired)return Promise.resolve(false);return this.isDesktop?this.persistence.commit(()=>this.writeWorkspace('exact')):this.writeWorkspace('exact');}
   private async writeWorkspace(mode:PersistenceMode):Promise<boolean> {
-    if(this.scope.closed)return false;
+    if(this.scope.closed||this.storageRecoveryRequired)return false;
     if(this.workspaceLoadBlocked){
       this.warning='Previous workspace could not be read and was preserved. Restore a valid API Studio backup explicitly before saving.';
       return false;
@@ -590,7 +601,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
         await this.secureWorkspace.save(this.workspace,mode);
         this.scope.publish(()=>{this.warning='';});
         return true;
-      } catch {
+      } catch(error) {
+        if(error instanceof UncertainCommitError){this.requireStorageRecovery();return false;}
         this.scope.publish(()=>{this.warning='Encrypted workspace save failed. Your latest changes may not be stored. Export a private backup before closing.';});
         return false;
       }
@@ -683,11 +695,11 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.inform('Collection removed');
   }
   async saveRequest():Promise<void> {
-    if(this.backgroundBlocked || this.running)return;
+    if(this.storageRecoveryRequired || this.backgroundBlocked || this.running)return;
     await this.saveTab(this.tabStore.current);
   }
   private async saveTab(tab:OpenRequestTab):Promise<boolean>{
-    if(this.savingRequest || this.running || this.vaultLocked || !this.requestTabs.includes(tab))return false;
+    if(this.storageRecoveryRequired || this.savingRequest || this.running || this.vaultLocked || !this.requestTabs.includes(tab))return false;
     this.savingRequest=true;
     try{return await this.commitRequest(tab);}finally{this.scope.publish(()=>{this.savingRequest=false;});}
   }
@@ -753,18 +765,18 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.workspace.environments=previous.filter(e=>e.id!==id);if(selected===id)this.workspace.selectedEnvironmentId=null;
     if(!await this.persist()){this.workspace.environments=previous;this.workspace.selectedEnvironmentId=selected;}
   }
-  changeEnvironment(id:string):void {if(this.workspaceBusy||this.dialogs.request)return;this.workspace.selectedEnvironmentId=id||null;this.requestAutosave();}
+  changeEnvironment(id:string):void {if(this.storageRecoveryRequired||this.workspaceBusy||this.dialogs.request)return;this.workspace.selectedEnvironmentId=id||null;this.requestAutosave();}
   updateEnvironmentField<T extends object,K extends keyof T>(target:T,key:K,value:T[K]):void {
-    if(this.workspaceBusy||this.dialogs.request)return;
+    if(this.storageRecoveryRequired||this.workspaceBusy||this.dialogs.request)return;
     target[key]=value;this.requestAutosave();
   }
   editEnvironmentRows(items:KeyValue[],id?:string):void {
-    if(this.workspaceBusy||this.dialogs.request)return;
+    if(this.storageRecoveryRequired||this.workspaceBusy||this.dialogs.request)return;
     if(id)this.removeRow(items,id);else this.createRow(items);
     this.requestAutosave();
   }
   async finishEnvironmentEditing():Promise<void>{
-    if(this.workspaceBusy||this.dialogs.request)return;
+    if(this.storageRecoveryRequired||this.workspaceBusy||this.dialogs.request)return;
     await this.mutateWorkspace(async()=>{if(await this.persist())this.scope.publish(()=>{this.showEnvironments=false;});});
   }
   toggleEnvironmentDialog():void{this.showEnvironments=!this.showEnvironments;this.showMenu=false;}
@@ -804,7 +816,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     catch(error){this.inform(error instanceof ExportPreparationError?'Could not prepare workspace backup. No workspace data changed.':'Could not start workspace download. No workspace data changed.');}
   }
   async importWorkspace(event:Event):Promise<void> {
-    if(this.scope.closed || this.running || this.workspaceBusy || this.vaultLocked || this.dialogs.request){this.inform('Finish the current operation before importing a workspace.');return;}
+    if(this.scope.closed || this.storageRecoveryRequired || this.running || this.workspaceBusy || this.vaultLocked || this.dialogs.request){this.inform('Finish the current operation before importing a workspace.');return;}
     const input=event.target as HTMLInputElement;
     const file=input.files?.[0];input.value='';
     if(!file)return;

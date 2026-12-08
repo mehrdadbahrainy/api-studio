@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { loadWorkspace, hasLegacyWorkspace, removeLegacyWorkspace } from './storage';
 import type { Workspace } from './models';
 import {BoundedPersistenceQueue,PersistenceMode} from './bounded-persistence';
+import {verifiedWrite} from './verified-write';
 import { parseWorkspace } from './workspace-utils';
 
 /**
@@ -11,9 +12,7 @@ import { parseWorkspace } from './workspace-utils';
  */
 export class SystemWorkspace {
   private readonly queue=new BoundedPersistenceQueue<string>(async snapshot=>{
-    await invoke('write_protected_workspace',{payload:snapshot});
-    const verified=await invoke<string|null>('read_protected_workspace');
-    if(verified!==snapshot)throw new Error('Protected workspace save verification failed.');
+    await verifiedWrite<string|null>(snapshot,()=>invoke<string|null>('read_protected_workspace'),()=>invoke<void>('write_protected_workspace',{payload:snapshot}));
   });
 
   static async supported(): Promise<boolean> {

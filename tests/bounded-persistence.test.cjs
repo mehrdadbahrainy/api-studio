@@ -1,6 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {BoundedPersistenceQueue}=require('../.test-dist/bounded-persistence.js');
+const {UncertainCommitError}=require('../.test-dist/verified-write.js');
 function gate(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
 test('a thousand autosaves retain only active and latest waiting snapshot',async()=>{
  const first=gate(),writes=[];const q=new BoundedPersistenceQueue(async s=>{writes.push(s);if(s===0)await first.promise;});
@@ -50,4 +51,13 @@ test('failed snapshot preparation leaves accepted waiting work unchanged',async(
  const a=q.enqueue(1),b=q.enqueue(2,'autosave');
  await assert.rejects(q.enqueueSnapshot(()=>{throw Error('invalid');},'exact'),/invalid/);
  first.resolve();await Promise.all([a,b]);assert.deepEqual(writes,[1,2]);
+});
+
+test('uncertain commit quarantines queue and rejects waiting and future writes without allocation',async()=>{
+ const hold=gate(),writes=[];const q=new BoundedPersistenceQueue(async s=>{writes.push(s);await hold.promise;throw new UncertainCommitError();});
+ const a=q.enqueue(1),b=q.enqueue(2);const aa=assert.rejects(a,UncertainCommitError),bb=assert.rejects(b,UncertainCommitError);
+ hold.resolve();await Promise.all([aa,bb]);let allocations=0;
+ await assert.rejects(q.enqueueSnapshot(()=>{allocations++;return 3;}),UncertainCommitError);
+ await assert.rejects(q.flush(),UncertainCommitError);
+ assert.equal(allocations,0);assert.deepEqual(writes,[1]);assert.equal(q.pendingSnapshots,0);
 });

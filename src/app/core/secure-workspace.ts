@@ -2,14 +2,13 @@ import { invoke } from '@tauri-apps/api/core';
 import type { Workspace } from './models';
 import { loadWorkspace, removeLegacyWorkspace, hasLegacyWorkspace } from './storage';
 import {BoundedPersistenceQueue,PersistenceMode} from './bounded-persistence';
+import {verifiedWrite,UncertainCommitError,RECOVERY_REQUIRED} from './verified-write';
 import { createSalt, deriveVaultKey, decryptWorkspace, encryptWorkspace } from './vault-crypto';
 
 export class SecureWorkspace {
   private readonly queue=new BoundedPersistenceQueue<Workspace>(async snapshot=>{
     const payload=await encryptWorkspace(snapshot,this.key,this.salt);
-    await invoke('write_encrypted_workspace',{payload});
-    const persisted=await invoke<string|null>('read_encrypted_workspace');
-    if(persisted!==payload)throw new Error('Encrypted vault save verification failed.');
+    await verifiedWrite<string|null>(payload,()=>invoke<string|null>('read_encrypted_workspace'),()=>invoke<void>('write_encrypted_workspace',{payload}));
   });
   private constructor(private readonly key: CryptoKey, private readonly salt: Uint8Array) {}
   static async unlock(passphrase: string): Promise<{vault: SecureWorkspace; workspace: Workspace; migrated: boolean}> {
@@ -63,6 +62,7 @@ export class SecureWorkspace {
 
 /** Never echo raw Tauri/Rust errors, because they may contain local paths. */
 export function describeVaultError(error: unknown): string {
+  if(error instanceof UncertainCommitError)return RECOVERY_REQUIRED;
   const text = (error instanceof Error ? error.message : String(error)).toLowerCase();
   if (text.includes('stronghold vault exists'))
     return 'A v0.1.1 Stronghold vault exists and was preserved. Restore from a private JSON export before creating a new vault. Never delete the old AppData files.';
