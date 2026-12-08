@@ -4,7 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { isTauri, invoke } from '@tauri-apps/api/core';
 import {PersistenceMode} from './core/bounded-persistence';
 import {PersistenceCoordinator} from './core/persistence-coordinator';
-import {verifiedWrite,UncertainCommitError,RECOVERY_REQUIRED} from './core/verified-write';
+import {UncertainCommitError,RECOVERY_REQUIRED} from './core/verified-write';
+import {transitionProtection,cleanupPasswordlessCopy} from './core/protection-transition';
 import { SecureWorkspace, describeVaultError } from './core/secure-workspace';
 import { SystemWorkspace } from './core/system-workspace';
 import { MAX_EDITOR_TABS, readTabPreferences, requestIsDirty, resolveSavedTabIds, writeTabPreferences } from './core/editor-tab-state';
@@ -125,7 +126,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   set error(value:string){this.tabStore.current.error=value;}
   warning='';
   storageRecoveryRequired=false;
-  readonly recoveryWarning=RECOVERY_REQUIRED;
+  recoveryWarning=RECOVERY_REQUIRED;
   private requireStorageRecovery():void{
     this.persistence.close();
     this.scope.publish(()=>{this.storageRecoveryRequired=true;this.warning=RECOVERY_REQUIRED;});
@@ -255,11 +256,18 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
         this.openWorkspace(opened.workspace,system,'system');
         this.inform('Workspace unlocked and migrated. Future Windows starts need no app password.');
       } else {
+        // A crash after marker commit may leave the old DPAPI copy. Clean it only after successful unlock.
+        const cleaned=!(await SystemWorkspace.supported()) || await cleanupPasswordlessCopy(()=>invoke<boolean>('protected_workspace_exists'),()=>invoke<void>('remove_protected_workspace'));
         this.openWorkspace(opened.workspace,opened.vault,'password');
-        if(opened.migrated)this.inform('Previous workspace was securely migrated.');
+        if(!cleaned)this.requireProtectionCleanup();
+        else if(opened.migrated)this.inform('Previous workspace was securely migrated.');
       }
     }catch(error:unknown){if(!this.scope.closed)this.vaultError=describeVaultError(error);}
     finally{if(!this.scope.closed)this.vaultWorking=false;}
+  }
+  private requireProtectionCleanup():void{
+    this.requireStorageRecovery();
+    this.scope.publish(()=>{this.securityError='Passphrase mode is active, but the previous passwordless copy could not be removed. Close the app and check storage permissions before using sensitive data.';this.recoveryWarning=this.securityError+' Further saves are blocked until restart.';this.newVaultPassphrase='';});
   }
   async enablePassphrase():Promise<void> {
     if(this.scope.closed || this.storageRecoveryRequired || !this.isDesktop || this.vaultLocked || this.securityWorking || this.newVaultPassphrase.length<12)return;
@@ -268,14 +276,14 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       if(!await this.persistence.flush())throw new Error('Workspace save failed before protection change.');
       await this.secureWorkspace?.flush();
       if(this.scope.closed)return;
-      const vault=await SecureWorkspace.createWithPassphrase(this.newVaultPassphrase,this.workspace);
-      // Commit the preference after verifying encrypted data, before cleanup.
-      await verifiedWrite(true,()=>invoke<boolean>('password_mode_enabled'),()=>invoke<void>('set_password_mode',{enabled:true}));
-      if(!this.scope.closed){this.secureWorkspace=vault;this.vaultMode='password';}
-      try{await invoke('remove_protected_workspace');}catch{
-        this.scope.publish(()=>{this.newVaultPassphrase='';this.securityError='Passphrase mode is active, but the previous passwordless copy could not be removed. Close the app and check storage permissions before using sensitive data.';});
-        return;
-      }
+      const result=await transitionProtection(true,{
+        prepare:()=>SecureWorkspace.createWithPassphrase(this.newVaultPassphrase,this.workspace),
+        readMode:()=>invoke<boolean>('password_mode_enabled'),
+        writeMode:enabled=>invoke<void>('set_password_mode',{enabled}),
+        committed:vault=>this.scope.publish(()=>{this.secureWorkspace=vault;this.vaultMode='password';}),
+        cleanup:()=>invoke<void>('remove_protected_workspace')
+      });
+      if(result==='cleanup-required'){this.requireProtectionCleanup();return;}
       if(this.scope.closed)return;
       this.vaultMode='password';
       this.newVaultPassphrase='';
@@ -294,11 +302,13 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       if(!await SystemWorkspace.supported())throw new Error('Windows protection unavailable.');
       if(this.scope.closed)return;
       // Keep password mode canonical until the new DPAPI copy is verified.
-      const vault=await SystemWorkspace.create(this.workspace);
-      await verifiedWrite(false,()=>invoke<boolean>('password_mode_enabled'),()=>invoke<void>('set_password_mode',{enabled:false}));
+      await transitionProtection(false,{
+        prepare:()=>SystemWorkspace.create(this.workspace),
+        readMode:()=>invoke<boolean>('password_mode_enabled'),
+        writeMode:enabled=>invoke<void>('set_password_mode',{enabled}),
+        committed:vault=>this.scope.publish(()=>{this.secureWorkspace=vault;this.vaultMode='system';})
+      });
       if(this.scope.closed)return;
-      this.secureWorkspace=vault;
-      this.vaultMode='system';
       this.showSecurityDialog=false;
       this.inform('Passwordless Windows-protected storage enabled.');
     }catch(error:unknown){if(error instanceof UncertainCommitError)this.requireStorageRecovery();if(!this.scope.closed)this.securityError=describeVaultError(error);}

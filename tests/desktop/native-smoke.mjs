@@ -7,7 +7,7 @@ import {answerDialog} from '../helpers/dialog.mjs';
  */
 import { chromium, expect } from '@playwright/test';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 
@@ -389,6 +389,27 @@ async function main() {
   await saved.click();
   await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue('https://example.com/native-test');
 
+  // Real filesystem obstruction: first encrypted destination cannot be created.
+  // This is a disposable CI profile, never a personal workspace.
+  const vaultDir=join(process.env.LOCALAPPDATA,'io.github.mehrdadbahrainy.apistudio');
+  const encryptedPath=join(vaultDir,'workspace.encrypted.json');
+  if(existsSync(encryptedPath))throw new Error('Expected no encrypted destination before fault fixture');
+  const originalProtected=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('read_protected_workspace'));
+  mkdirSync(encryptedPath);
+  try{
+    await page.getByRole('button',{name:'Workspace actions'}).click();
+    await page.getByRole('button',{name:'Security settings'}).click();
+    await page.getByLabel('New workspace passphrase').fill(passphrase);
+    await page.getByRole('button',{name:'Enable passphrase on next start'}).click();
+    await expect(page.getByRole('dialog',{name:'Security settings'}).getByRole('alert')).toBeVisible({timeout:30000});
+    const unchanged=await page.evaluate(async()=>({marker:await window.__TAURI_INTERNALS__.invoke('password_mode_enabled'),data:await window.__TAURI_INTERNALS__.invoke('read_protected_workspace')}));
+    if(unchanged.marker||unchanged.data!==originalProtected)throw new Error('Failed protection preparation changed canonical workspace');
+  }finally{rmSync(encryptedPath,{recursive:true,force:true});}
+  await stop();page=await start(19321);
+  await expect(page.locator('.vault-backdrop')).toBeHidden({timeout:30000});
+  if(await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('read_protected_workspace'))!==originalProtected)throw new Error('Failed enable did not preserve restart data');
+  console.log('PASS: native encrypted destination obstruction preserves DPAPI mode and workspace across restart');
+
   // Opt-in passphrase should create encrypted storage and remove the
   // passwordless DPAPI copy only after the encrypted write is verified.
   await page.getByRole('button',{name:'Workspace actions'}).click();
@@ -416,6 +437,26 @@ async function main() {
   await page.getByRole('button',{name:'Unlock existing encrypted vault'}).click();
   await expect(page.locator('.vault-backdrop')).toBeHidden({timeout:30_000});
   await page.getByTitle('Legacy smoke collection').locator('span').waitFor({state:'visible'});
+  // Real marker deletion failure after destination preparation.
+  const markerPath=join(vaultDir,'workspace.password-mode');
+  if(!existsSync(markerPath))throw new Error('Expected committed password marker');
+  execFileSync('attrib.exe',['+R',markerPath],{stdio:'ignore'});
+  try{
+    await page.getByRole('button',{name:'Workspace actions'}).click();
+    await page.getByRole('button',{name:'Security settings'}).click();
+    await page.getByRole('button',{name:'Use Windows protection without app password'}).click();
+    await expect(page.getByRole('dialog',{name:'Security settings'}).getByRole('alert')).toBeVisible({timeout:30000});
+    const marker=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('password_mode_enabled'));
+    if(!marker)throw new Error('Failed disable changed canonical password mode');
+  }finally{execFileSync('attrib.exe',['-R',markerPath],{stdio:'ignore'});}
+  await stop();page=await start(19321);
+  await page.locator('#vault-passphrase').waitFor({state:'visible',timeout:30000});
+  await page.locator('#vault-passphrase').fill(passphrase);
+  await page.getByRole('button',{name:'Unlock existing encrypted vault'}).click();
+  await expect(page.locator('.vault-backdrop')).toBeHidden({timeout:30000});
+  await expect(page.getByTitle('Legacy smoke collection').locator('span')).toBeVisible();
+  if(await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('protected_workspace_exists')))throw new Error('Startup did not clean uncommitted passwordless destination');
+  console.log('PASS: native marker deletion failure preserves password mode and startup cleans uncommitted DPAPI copy');
   // The user can explicitly disable password mode and fall back to DPAPI.
   await page.getByRole('button',{name:'Workspace actions'}).click();
   await page.getByRole('button',{name:'Security settings'}).click();

@@ -233,17 +233,17 @@
     <section class="modal" role="dialog" aria-modal="true" aria-labelledby="security-heading" (click)="$event.stopPropagation()">
       <header class="modal-heading">
         <div><p class="kicker">WORKSPACE SECURITY</p><h2 id="security-heading">Security settings</h2><p>Windows protects your workspace automatically. You can add an app passphrase if you prefer.</p></div>
-        <button class="modal-close" type="button" (click)="showSecurityDialog=false" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#x"></use></svg></button>
+        <button class="modal-close" type="button" (click)="!securityWorking && (showSecurityDialog=false)" [disabled]="securityWorking" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#x"></use></svg></button>
       </header>
       <div class="modal-body">
         @if(vaultMode==='system'){
           <div class="modal-warning">Current mode: Windows user account protection (DPAPI). No app password is required. A private JSON backup is recommended before Windows account recovery or moving to another computer.</div>
           <label class="auth-field"><span>Optional workspace passphrase (at least 12 characters)</span>
             <input type="password" name="newVaultPassphrase" [(ngModel)]="newVaultPassphrase" minlength="12" autocomplete="new-password" aria-label="New workspace passphrase" [disabled]="securityWorking" placeholder="Choose a passphrase to enable locking"></label>
-          <button class="button primary" type="button" [disabled]="securityWorking || newVaultPassphrase.length<12" (click)="enablePassphrase()">Enable passphrase on next start</button>
+          <button class="button primary" type="button" [disabled]="storageRecoveryRequired || securityWorking || newVaultPassphrase.length<12" (click)="enablePassphrase()">Enable passphrase on next start</button>
         } @else {
           <div class="modal-warning">Current mode: password-protected encrypted workspace. Removing the app passphrase stores the workspace under your Windows user account protection.</div>
-          <button class="button primary" type="button" [disabled]="securityWorking" (click)="disablePassphrase()">Use Windows protection without app password</button>
+          <button class="button primary" type="button" [disabled]="storageRecoveryRequired || securityWorking" (click)="disablePassphrase()">Use Windows protection without app password</button>
         }
         @if(securityError){<div class="alert error" role="alert">{{securityError}}</div>}
         <p class="help-note">Workspace JSON exports are not encrypted. Keep backups private. Never share API keys or credentials publicly.</p>
