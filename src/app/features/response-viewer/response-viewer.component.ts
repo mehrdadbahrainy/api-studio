@@ -4,6 +4,7 @@ import {HttpResult,ResponseTab} from '../../core/models';
 import {ResponseMode,ResponsePreview,responsePreview,responseFileName,responseClipboardText,responseStatusClass,canExportResponse} from '../../core/response-viewer';
 import {readableBytes} from '../../core/request-utils';
 import {OperationScope} from '../../core/operation-scope';
+import {downloadText} from '../../core/download';
 import {DialogService} from '../../shared/dialog/dialog.service';
 
 @Component({selector:'app-response-viewer',standalone:true,imports:[CommonModule],
@@ -44,10 +45,9 @@ export class ResponseViewerComponent implements OnChanges,OnDestroy {
     if(!canExportResponse(response)){this.notice.emit('Binary response export is not available in this version.');return;}
     if(!await this.dialogs.confirm('Response files may contain API keys or private data. Save the full, unencrypted response to your device?','Confirm action','Confirm','Cancel',this.scope.signal))return;
     if(this.scope.closed||this.response!==response)return;
-    const url=URL.createObjectURL(new Blob([response.body],{type:'text/plain;charset=utf-8'}));
-    const anchor=document.createElement('a');
-    anchor.href=url;anchor.download=responseFileName(response);anchor.click();
-    setTimeout(()=>URL.revokeObjectURL(url),500);
-    this.notice.emit('Response saved');
+    try{
+      downloadText(response.body,responseFileName(response),'text/plain;charset=utf-8');
+      this.notice.emit('Response saved');
+    }catch{this.notice.emit('Could not start response download. The response remains available.');}
   }
 }

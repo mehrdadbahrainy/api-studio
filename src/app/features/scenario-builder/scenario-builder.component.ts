@@ -5,7 +5,7 @@ import {ScenarioAssertion,ScenarioDefinition,ScenarioExtraction,ScenarioStep,Sce
 import {parseScenarios} from '../../core/scenario-storage';
 import {SCENARIO_EDITOR_LIMITS as limits,newScenarioStep,defaultAssertion,changeExtraction,parseExpected,scenarioDirty,moveStep,removeStep,validatedScenario,upsertScenario,persistScenarioChange} from '../../core/scenario-editor';
 import {executeRequest} from '../../core/http-transport';
-import {downloadJson} from '../../core/storage';
+import {downloadJson} from '../../core/download';
 import {redactedScenarioReport} from '../../core/scenario-report';
 import {OperationScope} from '../../core/operation-scope';
 import {DialogService} from '../../shared/dialog/dialog.service';
@@ -136,7 +136,8 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
   cancelScenario():void {this.scenarioController?.abort();}
   exportScenarioReport():void {
     if(this.destroyed || this.scenarioBusy || !this.scenarioReport)return;
-    downloadJson(redactedScenarioReport(this.scenarioReport),'api-studio-scenario-report.json');
+    try{downloadJson(redactedScenarioReport(this.scenarioReport),'api-studio-scenario-report.json');}
+    catch{this.scenarioError='Could not start report download. Your scenario result remains available.';}
   }
 
 

@@ -9,7 +9,7 @@ import {ScenarioRunResult,runScenario} from '../../core/scenario-runner';
 import {executePortableRequest} from '../../core/http-transport';
 import {redactedScenarioReport} from '../../core/scenario-report';
 import {junitScenarioReport} from '../../core/junit-report';
-import {downloadJson} from '../../core/storage';
+import {downloadJson,downloadText} from '../../core/download';
 import {OperationScope} from '../../core/operation-scope';
 import {DialogService} from '../../shared/dialog/dialog.service';
 import {ScenarioReportComponent} from '../../shared/scenario-report/scenario-report.component';
@@ -166,22 +166,20 @@ export class PortableProjectComponent implements OnDestroy {
   }
   cancelPortableRun():void {this.projectRunController?.abort();}
   exportPortableReport(format:'json'|'junit'):void {
-    if(this.projectRunBusy || !this.projectRunResult)return;
-    if(format==='json'){downloadJson(redactedScenarioReport(this.projectRunResult),'api-studio-project-report.json');return;}
-    const url=URL.createObjectURL(new Blob([junitScenarioReport(this.projectRunResult)],{type:'application/xml'}));
-    const a=document.createElement('a');a.href=url;a.download='api-studio-project-report.xml';a.click();
-    setTimeout(()=>URL.revokeObjectURL(url),500);
+    if(this.destroyed || this.projectRunBusy || !this.projectRunResult)return;
+    try{
+      if(format==='json')downloadJson(redactedScenarioReport(this.projectRunResult),'api-studio-project-report.json');
+      else downloadText(junitScenarioReport(this.projectRunResult),'api-studio-project-report.xml','application/xml');
+    }catch{this.projectError='Could not start report download. Your project result remains available.';}
   }
   savePortableProject():void {
     if(!this.projectReviewed || this.destroyed || this.projectReading || this.projectRunBusy)return;
     this.projectError='';this.projectMessage='';
     try {
       const canonical=serializeProject(this.reviewedProject());
-      const url=URL.createObjectURL(new Blob([canonical],{type:'application/json'}));
-      const anchor=document.createElement('a');anchor.href=url;anchor.download='api-studio.project.json';anchor.click();
-      setTimeout(()=>URL.revokeObjectURL(url),500);
+      downloadText(canonical,'api-studio.project.json','application/json');
       this.projectMessage='Project download requested. Keep only reviewed templates in Git.';
-    }catch{this.projectError='Invalid portable project. Nothing was downloaded.';}
+    }catch{this.projectError='Could not start project download. Check the project and try again.';}
   }
 
 }

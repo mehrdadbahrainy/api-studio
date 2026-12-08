@@ -24,7 +24,8 @@ import {newScenario,persistScenarioChange} from './core/scenario-editor';
 import {ScenarioBuilderComponent} from './features/scenario-builder/scenario-builder.component';
 import {RequestEditorComponent} from './features/request-editor/request-editor.component';
 import {ResponseViewerComponent} from './features/response-viewer/response-viewer.component';
-import { loadWorkspace, saveWorkspace, downloadJson } from './core/storage';
+import { loadWorkspace, saveWorkspace } from './core/storage';
+import { downloadJson } from './core/download';
 import { addHistory, parseWorkspace, MAX_COLLECTIONS, MAX_REQUESTS, MAX_ENVIRONMENTS } from './core/workspace-utils';
 import { parseImportedJson } from './core/import-json';
 import { addEditableRow, removeEditableRow, RequestValidationError } from './core/request-utils';
@@ -767,7 +768,9 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     if(this.backgroundBlocked)return;
     this.closePopup();
     if(!await this.dialogs.confirm('The backup may include passwords, tokens and API keys in saved requests and environments. Export to a private location?'))return;
-    downloadJson(this.workspace,'api-studio-workspace.json');
+    if(this.scope.closed)return;
+    try{downloadJson(this.workspace,'api-studio-workspace.json');}
+    catch{this.inform('Could not start workspace download. No workspace data changed.');}
   }
   async importWorkspace(event:Event):Promise<void> {
     if(this.running || this.workspaceBusy || this.vaultLocked || this.dialogs.request){this.inform('Finish the current operation before importing a workspace.');return;}
