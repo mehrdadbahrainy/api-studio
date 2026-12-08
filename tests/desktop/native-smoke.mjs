@@ -7,7 +7,7 @@ import {answerDialog} from '../helpers/dialog.mjs';
  */
 import { chromium, expect } from '@playwright/test';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, mkdirSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, existsSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 
@@ -24,6 +24,40 @@ const key = 'api-studio.workspace.v1';
 const delay = ms => new Promise(r => setTimeout(r, ms));
 let spawned = null, browser = null;
 const mock = spawn(process.execPath, [resolve('tests/e2e/mock-api.mjs')], {stdio:'ignore',windowsHide:true});
+
+// Windows-only fault adapter; shared marker implementation is platform neutral.
+async function holdDeleteDenied(path){
+  const dir=mkdtempSync(join(tmpdir(),'api-studio-delete-denied-'));
+  const ready=join(dir,'ready');
+  const child=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+    "$ErrorActionPreference='Stop'; $f=[System.IO.File]::Open($env:QA_LOCK_PATH,[System.IO.FileMode]::Open,[System.IO.FileAccess]::Read,[System.IO.FileShare]::Read); try {[System.IO.File]::WriteAllText($env:QA_LOCK_READY,'ready'); while ($true) {Start-Sleep -Milliseconds 100}} finally {$f.Dispose()}"],
+    {env:{...process.env,QA_LOCK_PATH:path,QA_LOCK_READY:ready},stdio:'ignore',windowsHide:true});
+  let error;child.on('error',e=>{error=e;});
+  let released=false;
+  const release=async()=>{
+    if(released)return;released=true;
+    if(child.exitCode===null&&child.signalCode===null){
+      const ended=new Promise(ok=>child.once('exit',ok));
+      child.kill();await Promise.race([ended,delay(5000)]);
+    }
+    rmSync(dir,{recursive:true,force:true});
+  };
+  try{
+    await expect.poll(()=>{if(error)throw error;if(child.exitCode!==null)throw new Error('Fault adapter exited');return existsSync(ready);},{timeout:15000}).toBe(true);
+    return release;
+  }catch(e){await release();throw e;}
+}
+async function proveDeleteDenied(dir){
+  const probe=join(dir,'qa-delete-probe.tmp');
+  writeFileSync(probe,'synthetic probe',{flag:'wx'});
+  let release;
+  try{
+    release=await holdDeleteDenied(probe);
+    let denied=false;
+    try{unlinkSync(probe);}catch{denied=true;}
+    if(!denied||!existsSync(probe))throw new Error('Fault adapter does not deny deletion on this runner');
+  }finally{if(release)await release();rmSync(probe,{force:true});}
+}
 
 async function realHttpAcceptance(page) {
   const fixture='http://127.0.0.1:4311';
@@ -410,6 +444,33 @@ async function main() {
   if(await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('read_protected_workspace'))!==originalProtected)throw new Error('Failed enable did not preserve restart data');
   console.log('PASS: native encrypted destination obstruction preserves DPAPI mode and workspace across restart');
 
+  // Real cleanup failure after mode commit: block deletion of the old DPAPI primary.
+  const protectedPath=join(vaultDir,'workspace.protected.dat');
+  await proveDeleteDenied(vaultDir);
+  const releaseProtected=await holdDeleteDenied(protectedPath);
+  try{
+    await page.getByRole('button',{name:'Workspace actions'}).click();
+    await page.getByRole('button',{name:'Security settings'}).click();
+    await page.getByLabel('New workspace passphrase').fill(passphrase);
+    await page.getByRole('button',{name:'Enable passphrase on next start'}).click();
+    await expect(page.getByRole('dialog',{name:'Security settings'}).getByRole('alert')).toContainText('previous passwordless copy could not be removed',{timeout:30000});
+    const state=await page.evaluate(async()=>({marker:await window.__TAURI_INTERNALS__.invoke('password_mode_enabled'),old:await window.__TAURI_INTERNALS__.invoke('protected_workspace_exists')}));
+    if(!state.marker||!state.old)throw new Error('Cleanup failure did not preserve committed password mode and old copy');
+    await expect(page.getByRole('button',{name:'Use Windows protection without app password'})).toBeDisabled();
+  }finally{await releaseProtected();}
+  await stop();page=await start(19321);
+  await page.locator('#vault-passphrase').waitFor({state:'visible',timeout:30000});
+  await page.locator('#vault-passphrase').fill(passphrase);
+  await page.getByRole('button',{name:'Unlock existing encrypted vault'}).click();
+  await expect(page.locator('.vault-backdrop')).toBeHidden({timeout:30000});
+  if(await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('protected_workspace_exists')))throw new Error('Startup cleanup did not remove old copy');
+  console.log('PASS: native cleanup failure blocks further protection changes and restart cleans old copy after unlock');
+  // Return to system mode before the original successful enable acceptance.
+  await page.getByRole('button',{name:'Workspace actions'}).click();
+  await page.getByRole('button',{name:'Security settings'}).click();
+  await page.getByRole('button',{name:'Use Windows protection without app password'}).click();
+  await expect(page.getByRole('heading',{name:'Security settings'})).toBeHidden({timeout:30000});
+
   // Opt-in passphrase should create encrypted storage and remove the
   // passwordless DPAPI copy only after the encrypted write is verified.
   await page.getByRole('button',{name:'Workspace actions'}).click();
@@ -440,15 +501,17 @@ async function main() {
   // Real marker deletion failure after destination preparation.
   const markerPath=join(vaultDir,'workspace.password-mode');
   if(!existsSync(markerPath))throw new Error('Expected committed password marker');
-  execFileSync('attrib.exe',['+R',markerPath],{stdio:'ignore'});
+  await proveDeleteDenied(vaultDir);
+  const markerBefore=readFileSync(markerPath);
+  const releaseMarker=await holdDeleteDenied(markerPath);
   try{
     await page.getByRole('button',{name:'Workspace actions'}).click();
     await page.getByRole('button',{name:'Security settings'}).click();
     await page.getByRole('button',{name:'Use Windows protection without app password'}).click();
     await expect(page.getByRole('dialog',{name:'Security settings'}).getByRole('alert')).toBeVisible({timeout:30000});
     const marker=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('password_mode_enabled'));
-    if(!marker)throw new Error('Failed disable changed canonical password mode');
-  }finally{execFileSync('attrib.exe',['-R',markerPath],{stdio:'ignore'});}
+    if(!marker||!readFileSync(markerPath).equals(markerBefore))throw new Error('Failed disable changed canonical password mode');
+  }finally{await releaseMarker();}
   await stop();page=await start(19321);
   await page.locator('#vault-passphrase').waitFor({state:'visible',timeout:30000});
   await page.locator('#vault-passphrase').fill(passphrase);

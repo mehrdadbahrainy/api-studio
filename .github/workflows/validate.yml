@@ -63,6 +63,19 @@ jobs:
             test-results/
           if-no-files-found: ignore
           retention-days: 7
+  portable-storage:
+    name: Portable Rust storage (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test production storage modules without desktop runtime
+        run: cargo test --manifest-path tests/portable-storage/Cargo.toml --lib
   desktop-windows:
     name: Fresh Windows desktop installer build
     runs-on: windows-2025

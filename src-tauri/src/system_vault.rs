@@ -129,11 +129,7 @@ pub fn remove_protected_workspace(app: tauri::AppHandle) -> Result<(), String> {
     let (primary, backup) = paths(&app)?;
     // Delete the stale backup first. If clearing the current file then fails,
     // the current protected workspace is still available on the next launch.
-    for file in [backup, primary] {
-        if file.exists() {
-            fs::remove_file(file).map_err(|_| "Could not clear previous passwordless workspace.")?;
-        }
-    }
+    for file in [backup, primary] {crate::protection_mode::remove_copy(&file)?;}
     Ok(())
 }
 
@@ -147,17 +143,12 @@ fn password_mode_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 pub fn password_mode_enabled(app: tauri::AppHandle) -> Result<bool, String> {
     let _guard=workspace_file::WORKSPACE_IO.lock().map_err(|_| "Workspace storage unavailable.")?;
     let marker = password_mode_path(&app)?;
-    Ok(marker.exists())
+    crate::protection_mode::read_mode(&marker)
 }
 
 #[tauri::command]
 pub fn set_password_mode(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     let _guard=workspace_file::WORKSPACE_IO.lock().map_err(|_| "Workspace storage unavailable.")?;
     let marker = password_mode_path(&app)?;
-    if enabled {
-        workspace_file::replace_marker(&marker,b"password-mode-v1")?;
-    } else if marker.exists() {
-        fs::remove_file(marker).map_err(|_| "Cannot disable passphrase preference.")?;
-    }
-    Ok(())
+    crate::protection_mode::write_mode(&marker,enabled)
 }

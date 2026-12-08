@@ -1,4 +1,5 @@
 mod system_vault;
+mod protection_mode;
 mod workspace_file;
 mod workspace_lease;
 mod project_folder;
