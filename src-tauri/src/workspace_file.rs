@@ -7,7 +7,7 @@ use tempfile::NamedTempFile;
 // Serialize workspace filesystem operations within the running application.
 pub static WORKSPACE_IO: Mutex<()> = Mutex::new(());
 
-fn stage(dir: &Path, bytes: &[u8]) -> Result<NamedTempFile, String> {
+pub(crate) fn stage(dir: &Path, bytes: &[u8]) -> Result<NamedTempFile, String> {
     let mut file = NamedTempFile::new_in(dir).map_err(|_| "Cannot stage workspace file.")?;
     file.write_all(bytes).map_err(|_| "Workspace write failed.")?;
     file.as_file().sync_all().map_err(|_| "Workspace sync failed.")?;

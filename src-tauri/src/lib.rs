@@ -1,5 +1,6 @@
 mod system_vault;
 mod workspace_file;
+mod workspace_lease;
 mod project_folder;
 use std::path::PathBuf;
 use tauri::Manager;
@@ -10,12 +11,14 @@ const LEGACY_STRONGHOLD: &str = "workspace.stronghold";
 const MAX_VAULT_BYTES: usize = 20 * 1024 * 1024;
 
 fn workspace_paths(app: &tauri::AppHandle) -> Result<(PathBuf, PathBuf), String> {
+    workspace_lease::require(app)?;
     let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     Ok((dir.join(ENCRYPTED_FILE), dir.join("workspace.encrypted.bak")))
 }
 
 #[tauri::command]
 fn legacy_stronghold_exists(app: tauri::AppHandle) -> Result<bool, String> {
+    workspace_lease::require(&app)?;
     let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     Ok(dir.join(LEGACY_STRONGHOLD).exists())
 }
@@ -77,6 +80,11 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let dir=app.path().app_local_data_dir()?;
+            app.manage(workspace_lease::Ownership(workspace_lease::WorkspaceLease::acquire(&dir)));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             open_project_link,
             project_folder::open_project_folder,

@@ -9,6 +9,7 @@ const PASSWORD_MODE: &str = "workspace.password-mode";
 const MAX_BYTES: usize = 20 * 1024 * 1024;
 
 fn paths(app: &tauri::AppHandle) -> Result<(PathBuf, PathBuf), String> {
+    crate::workspace_lease::require(app)?;
     let dir = app.path().app_local_data_dir().map_err(|_| "Cannot locate workspace storage.")?;
     Ok((dir.join(PRIMARY), dir.join(BACKUP)))
 }
@@ -137,6 +138,7 @@ pub fn remove_protected_workspace(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 fn password_mode_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    crate::workspace_lease::require(app)?;
     let dir = app.path().app_local_data_dir().map_err(|_| "Cannot locate workspace storage.")?;
     Ok(dir.join(PASSWORD_MODE))
 }

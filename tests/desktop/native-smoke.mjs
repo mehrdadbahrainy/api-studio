@@ -430,6 +430,16 @@ async function main() {
   await page.getByRole('tab',{name:'History',exact:true}).click();
   await expect(page.locator('.history-item')).toHaveCount(1);
   console.log('PASS: installed Windows MSI, default passwordless DPAPI, legacy migration, optional persistent password, wrong password, explicit disable, restart and private history');
+  // Force termination without closing the browser or allowing graceful UI cleanup.
+  const committed=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('read_protected_workspace'));
+  if(!committed)throw new Error('Crash recovery fixture was not persisted');
+  execFileSync('taskkill.exe',['/PID',String(spawned.pid),'/T','/F'],{stdio:'ignore',timeout:15000});
+  spawned=null;browser=null;
+  page=await start(19321);
+  await expect(page.locator('.vault-backdrop')).toBeHidden({timeout:30000});
+  const recovered=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('read_protected_workspace'));
+  if(recovered!==committed)throw new Error('Committed workspace changed after forced process termination');
+  console.log('PASS: forced native process termination releases workspace ownership and preserves committed data');
 
 }
 

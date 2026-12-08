@@ -64,6 +64,8 @@ export class SecureWorkspace {
 export function describeVaultError(error: unknown): string {
   if(error instanceof UncertainCommitError)return RECOVERY_REQUIRED;
   const text = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  if(text.includes('workspace is already open') || text.includes('ownership unavailable') || text.includes('ownership lock'))
+    return 'Workspace is already open in another API Studio instance or storage ownership is unavailable. Close the other instance and restart. No workspace files were changed.';
   if (text.includes('stronghold vault exists'))
     return 'A v0.1.1 Stronghold vault exists and was preserved. Restore from a private JSON export before creating a new vault. Never delete the old AppData files.';
   if (text.includes('write failed') || text.includes('save failed') || text.includes('sync failed') || text.includes('protected workspace save verification failed'))
