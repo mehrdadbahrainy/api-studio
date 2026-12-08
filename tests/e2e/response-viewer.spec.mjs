@@ -105,3 +105,20 @@ test('formatted expansion stays bounded while raw and exported source remain exa
  await page.getByRole('button',{name:'Save response'}).click();await answerDialog(page);
  expect(await readFile(await (await download).path(),'utf8')).toBe(json);
 });
+
+test('response download allocation failure preserves full response and permits retry',async({page})=>{
+ const body='{"ok":true,"text":"fixture"}';
+ await page.route(fixture+'/preview-download-error',route=>route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body}));
+ await page.goto('/');
+ await page.getByRole('textbox',{name:'Request URL'}).fill(fixture+'/preview-download-error');
+ await page.getByRole('button',{name:'Send',exact:true}).click();
+ await expect(page.locator('.response-code')).toContainText('"ok": true');
+ await page.evaluate(()=>{window.qaCreateUrl=URL.createObjectURL;URL.createObjectURL=()=>{throw Error('synthetic allocation failure');};});
+ await page.getByRole('button',{name:'Save response'}).click();await answerDialog(page);
+ await expect(page.locator('.toast')).toContainText('Could not start response download');
+ await expect(page.locator('.response-code')).toContainText('"ok": true');
+ await page.evaluate(()=>{URL.createObjectURL=window.qaCreateUrl;});
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Save response'}).click();await answerDialog(page);
+ expect(await readFile(await (await download).path(),'utf8')).toBe(body);
+});

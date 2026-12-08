@@ -5,7 +5,7 @@ import {ScenarioAssertion,ScenarioDefinition,ScenarioExtraction,ScenarioStep,Sce
 import {parseScenarios} from '../../core/scenario-storage';
 import {SCENARIO_EDITOR_LIMITS as limits,newScenarioStep,defaultAssertion,changeExtraction,parseExpected,scenarioDirty,moveStep,removeStep,validatedScenario,upsertScenario,persistScenarioChange} from '../../core/scenario-editor';
 import {executeRequest} from '../../core/http-transport';
-import {downloadJson} from '../../core/download';
+import {exportFile,jsonPayload,ExportPreparationError} from '../../core/download';
 import {redactedScenarioReport} from '../../core/scenario-report';
 import {OperationScope} from '../../core/operation-scope';
 import {DialogService} from '../../shared/dialog/dialog.service';
@@ -136,8 +136,9 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
   cancelScenario():void {this.scenarioController?.abort();}
   exportScenarioReport():void {
     if(this.destroyed || this.scenarioBusy || !this.scenarioReport)return;
-    try{downloadJson(redactedScenarioReport(this.scenarioReport),'api-studio-scenario-report.json');}
-    catch{this.scenarioError='Could not start report download. Your scenario result remains available.';}
+    const report=this.scenarioReport;
+    try{exportFile(()=>jsonPayload(redactedScenarioReport(report),'api-studio-scenario-report.json'));}
+    catch(error){this.scenarioError=error instanceof ExportPreparationError?'Could not prepare scenario report. Your scenario result remains available.':'Could not start report download. Your scenario result remains available.';}
   }
 
 

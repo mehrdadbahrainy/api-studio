@@ -19,8 +19,29 @@ const browserPort:DownloadPort={
   defer:(release,delayMs)=>{setTimeout(release,delayMs);}
 };
 export const DOWNLOAD_RELEASE_DELAY_MS=500;
+export class ExportPreparationError extends Error {
+  constructor(cause:unknown){super('Export content could not be prepared.',{cause});this.name='ExportPreparationError';}
+}
+export class DownloadDispatchError extends Error {
+  constructor(cause:unknown){super('Download could not be dispatched.',{cause});this.name='DownloadDispatchError';}
+}
+export interface ExportPayload {text:string;filename:string;mime:string;}
+/** Preparation runs before any browser allocation. Callers may validate, redact
+ * and serialize within this boundary; error classes distinguish the two phases. */
+export function exportFile(prepare:()=>ExportPayload,port:DownloadPort=browserPort):void{
+  let payload:ExportPayload;
+  try{payload=prepare();}catch(error){throw new ExportPreparationError(error);}
+  downloadText(payload.text,payload.filename,payload.mime,port);
+}
+export function jsonPayload(data:unknown,filename:string):ExportPayload{
+  const text=JSON.stringify(data,null,2);
+  if(text===undefined)throw new Error('Invalid JSON download.');
+  return {text,filename,mime:'application/json'};
+}
 export function downloadText(text:string,filename:string,mime:string,port:DownloadPort=browserPort):void{
-  const url=port.createUrl(new Blob([text],{type:mime}));
+  let url:string;
+  try{url=port.createUrl(new Blob([text],{type:mime}));}
+  catch(error){throw new DownloadDispatchError(error);}
   let released=false;
   const release=():void=>{
     if(released)return;
@@ -30,11 +51,9 @@ export function downloadText(text:string,filename:string,mime:string,port:Downlo
     port.dispatch(url,filename);
     port.defer(release,DOWNLOAD_RELEASE_DELAY_MS);
   }catch(error){
-    release();throw error;
+    release();throw new DownloadDispatchError(error);
   }
 }
 export function downloadJson(data:unknown,filename:string,port:DownloadPort=browserPort):void{
-  const text=JSON.stringify(data,null,2);
-  if(text===undefined)throw new Error('Invalid JSON download.');
-  downloadText(text,filename,'application/json',port);
+  exportFile(()=>jsonPayload(data,filename),port);
 }

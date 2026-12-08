@@ -118,3 +118,31 @@ test('portable GUI run can be cancelled and does not persist runtime values',asy
   await expect(d.getByLabel('External value TEST_VALUE')).toHaveValue('');
   expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(before);
 });
+
+test('project download dispatch failure releases URL and preserves reviewed project for retry',async({page})=>{
+ const d=await open(page);
+ const before=await page.evaluate(key=>localStorage.getItem(key),key);
+ await d.getByRole('combobox',{name:'Project scenario'}).selectOption('s');
+ await d.getByRole('button',{name:'Create scenario template'}).click();
+ const editor=d.getByRole('textbox',{name:'Project JSON'});
+ await expect(d.getByRole('status')).toContainText('Template created');
+ const original=await editor.inputValue();
+ await d.getByRole('checkbox').check();
+ await page.evaluate(()=>{
+   const create=URL.createObjectURL, revoke=URL.revokeObjectURL, click=HTMLAnchorElement.prototype.click;
+   window.qaDownload={created:[],revoked:[],restore:()=>{URL.createObjectURL=create;URL.revokeObjectURL=revoke;HTMLAnchorElement.prototype.click=click;}};
+   URL.createObjectURL=function(blob){const url=create.call(URL,blob);window.qaDownload.created.push(url);return url;};
+   URL.revokeObjectURL=function(url){window.qaDownload.revoked.push(url);return revoke.call(URL,url);};
+   HTMLAnchorElement.prototype.click=function(){if(this.download==='api-studio.project.json')throw Error('synthetic dispatch failure');return click.call(this);};
+ });
+ let downloads=0;page.on('download',()=>downloads++);
+ await d.getByRole('button',{name:'Download project JSON'}).click();
+ await expect(d.getByRole('alert')).toContainText('Could not start project download');
+ await expect(editor).toHaveValue(original);await expect(d.getByRole('checkbox')).toBeChecked();
+ const counts=await page.evaluate(()=>({created:window.qaDownload.created,revoked:window.qaDownload.revoked}));
+ expect(counts.created).toHaveLength(1);expect(counts.revoked).toEqual(counts.created);expect(downloads).toBe(0);
+ await page.evaluate(()=>window.qaDownload.restore());
+ const [download]=await Promise.all([page.waitForEvent('download'),d.getByRole('button',{name:'Download project JSON'}).click()]);
+ expect(await readFile(await download.path(),'utf8')).toBe(original);
+ expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(before);
+});

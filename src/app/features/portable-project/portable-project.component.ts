@@ -9,7 +9,7 @@ import {ScenarioRunResult,runScenario} from '../../core/scenario-runner';
 import {executePortableRequest} from '../../core/http-transport';
 import {redactedScenarioReport} from '../../core/scenario-report';
 import {junitScenarioReport} from '../../core/junit-report';
-import {downloadJson,downloadText} from '../../core/download';
+import {exportFile,jsonPayload,ExportPreparationError} from '../../core/download';
 import {OperationScope} from '../../core/operation-scope';
 import {DialogService} from '../../shared/dialog/dialog.service';
 import {ScenarioReportComponent} from '../../shared/scenario-report/scenario-report.component';
@@ -167,19 +167,19 @@ export class PortableProjectComponent implements OnDestroy {
   cancelPortableRun():void {this.projectRunController?.abort();}
   exportPortableReport(format:'json'|'junit'):void {
     if(this.destroyed || this.projectRunBusy || !this.projectRunResult)return;
+    const report=this.projectRunResult;
     try{
-      if(format==='json')downloadJson(redactedScenarioReport(this.projectRunResult),'api-studio-project-report.json');
-      else downloadText(junitScenarioReport(this.projectRunResult),'api-studio-project-report.xml','application/xml');
-    }catch{this.projectError='Could not start report download. Your project result remains available.';}
+      exportFile(()=>format==='json'?jsonPayload(redactedScenarioReport(report),'api-studio-project-report.json'):
+        {text:junitScenarioReport(report),filename:'api-studio-project-report.xml',mime:'application/xml'});
+    }catch(error){this.projectError=error instanceof ExportPreparationError?'Could not prepare project report. Your project result remains available.':'Could not start report download. Your project result remains available.';}
   }
   savePortableProject():void {
     if(!this.projectReviewed || this.destroyed || this.projectReading || this.projectRunBusy)return;
     this.projectError='';this.projectMessage='';
     try {
-      const canonical=serializeProject(this.reviewedProject());
-      downloadText(canonical,'api-studio.project.json','application/json');
+      exportFile(()=>({text:serializeProject(this.reviewedProject()),filename:'api-studio.project.json',mime:'application/json'}));
       this.projectMessage='Project download requested. Keep only reviewed templates in Git.';
-    }catch{this.projectError='Could not start project download. Check the project and try again.';}
+    }catch(error){this.projectError=error instanceof ExportPreparationError?'Invalid portable project. Nothing was downloaded.':'Could not start project download. Your reviewed project remains available.';}
   }
 
 }
