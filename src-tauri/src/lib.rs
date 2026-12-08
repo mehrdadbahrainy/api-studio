@@ -1,6 +1,6 @@
 mod system_vault;
+mod workspace_file;
 mod project_folder;
-use std::fs;
 use std::path::PathBuf;
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
@@ -22,15 +22,13 @@ fn legacy_stronghold_exists(app: tauri::AppHandle) -> Result<bool, String> {
 
 #[tauri::command]
 fn read_encrypted_workspace(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let _guard = workspace_file::WORKSPACE_IO.lock().map_err(|_| "Workspace storage unavailable.")?;
     let (primary, backup) = workspace_paths(&app)?;
     // Recover from an interrupted write by reading the preserved backup.
     for file in [&primary, &backup] {
         if file.exists() {
-            let metadata = fs::metadata(file).map_err(|e| e.to_string())?;
-            if metadata.len() > MAX_VAULT_BYTES as u64 {
-                return Err("Encrypted workspace file is too large.".into());
-            }
-            return fs::read_to_string(file).map(Some).map_err(|e| e.to_string());
+            let bytes=workspace_file::read_bounded(file,MAX_VAULT_BYTES)?;
+            return String::from_utf8(bytes).map(Some).map_err(|_| "Invalid encrypted workspace encoding.".into());
         }
     }
     Ok(None)
@@ -42,22 +40,9 @@ fn write_encrypted_workspace(app: tauri::AppHandle, payload: String) -> Result<(
         !payload.contains("api-studio-encrypted-workspace") {
         return Err("Invalid or oversized encrypted workspace payload.".into());
     }
-    let (primary, backup) = workspace_paths(&app)?;
-    let dir = primary.parent().ok_or("Missing workspace directory")?;
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let temporary = dir.join("workspace.encrypted.tmp");
-    fs::write(&temporary, payload.as_bytes()).map_err(|e| e.to_string())?;
-    if primary.exists() {
-        if backup.exists() { fs::remove_file(&backup).map_err(|e| e.to_string())?; }
-        fs::rename(&primary, &backup).map_err(|e| e.to_string())?;
-    }
-    if let Err(error) = fs::rename(&temporary, &primary) {
-        if !primary.exists() && backup.exists() {
-            let _ = fs::rename(&backup, &primary);
-        }
-        return Err(format!("Encrypted workspace save failed: {}", error));
-    }
-    Ok(())
+    let _guard=workspace_file::WORKSPACE_IO.lock().map_err(|_| "Workspace storage unavailable.")?;
+    let (primary, backup)=workspace_paths(&app)?;
+    workspace_file::replace_with_backup(&primary,&backup,payload.as_bytes(),MAX_VAULT_BYTES)
 }
 
 /** Only approved GitHub project resources may open in the user's default browser. */

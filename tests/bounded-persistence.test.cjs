@@ -38,3 +38,16 @@ test('flush is an acceptance barrier and subsequent retry can succeed',async()=>
  await assert.rejects(q.enqueue(1),/failed/);await assert.rejects(q.flush(),/failed/);
  await q.enqueue(2);await q.flush();assert.equal(q.pendingSnapshots,0);
 });
+
+test('saturated exact queue rejects before allocating a snapshot',async()=>{
+ const first=gate();const q=new BoundedPersistenceQueue(async s=>{if(s===1)await first.promise;});
+ const a=q.enqueue(1),b=q.enqueue(2);let calls=0;
+ await assert.rejects(q.enqueueSnapshot(()=>{calls++;return 3;},'autosave'),/busy/);
+ assert.equal(calls,0);first.resolve();await Promise.all([a,b]);
+});
+test('failed snapshot preparation leaves accepted waiting work unchanged',async()=>{
+ const first=gate(),writes=[];const q=new BoundedPersistenceQueue(async s=>{writes.push(s);if(s===1)await first.promise;});
+ const a=q.enqueue(1),b=q.enqueue(2,'autosave');
+ await assert.rejects(q.enqueueSnapshot(()=>{throw Error('invalid');},'exact'),/invalid/);
+ first.resolve();await Promise.all([a,b]);assert.deepEqual(writes,[1,2]);
+});

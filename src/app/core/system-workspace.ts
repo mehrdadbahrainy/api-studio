@@ -58,8 +58,7 @@ export class SystemWorkspace {
   }
 
   save(workspace:Workspace,mode:PersistenceMode='exact'):Promise<void>{
-    parseWorkspace(workspace);
-    return this.queue.enqueue(JSON.stringify(workspace),mode);
+    return this.queue.enqueueSnapshot(()=>{parseWorkspace(workspace);return JSON.stringify(workspace);},mode);
   }
   flush():Promise<void>{return this.queue.flush();}
 }

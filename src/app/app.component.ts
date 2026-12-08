@@ -3,6 +3,7 @@ import { AfterViewChecked, Component, HostListener, OnDestroy, ViewChild, inject
 import { FormsModule } from '@angular/forms';
 import { isTauri, invoke } from '@tauri-apps/api/core';
 import {PersistenceMode} from './core/bounded-persistence';
+import {PersistenceCoordinator} from './core/persistence-coordinator';
 import { SecureWorkspace, describeVaultError } from './core/secure-workspace';
 import { SystemWorkspace } from './core/system-workspace';
 import { MAX_EDITOR_TABS, readTabPreferences, requestIsDirty, resolveSavedTabIds, writeTabPreferences } from './core/editor-tab-state';
@@ -139,6 +140,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   importBusy=false;
   showProjectDialog=false;
   private readonly scope=new OperationScope();
+  private readonly persistence=new PersistenceCoordinator(()=>this.writeWorkspace('autosave'));
   private async confirmOwned(message:string,title='Confirm action',accept='Confirm',cancel='Cancel'):Promise<boolean>{
     return await this.dialogs.confirm(message,title,accept,cancel,this.scope.signal) && !this.scope.closed;
   }
@@ -202,7 +204,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       void this.checkUpdates(true);
     }
   }
-  ngOnDestroy():void {this.scope.close();this.dialogs.dispose();this.controller?.abort();this.controller=null;this.tabStore.dispose();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.notificationTimer=null;this.isResizingSidebar=false;this.lastBackgroundFocus=null;this.focusBeforeDialog=null;this.focusedDialog=null;this.vaultPassphrase='';this.newVaultPassphrase='';this.secureWorkspace=null;}
+  ngOnDestroy():void {this.scope.close();this.persistence.close();this.dialogs.dispose();this.controller?.abort();this.controller=null;this.tabStore.dispose();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.notificationTimer=null;this.isResizingSidebar=false;this.lastBackgroundFocus=null;this.focusBeforeDialog=null;this.focusedDialog=null;this.vaultPassphrase='';this.newVaultPassphrase='';this.secureWorkspace=null;}
   private openWorkspace(workspace:Workspace, vault:SecureWorkspace|SystemWorkspace, mode:'system'|'password'):void {
     if(this.scope.closed)return;
     this.secureWorkspace=vault;
@@ -256,13 +258,14 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     if(this.scope.closed || !this.isDesktop || this.vaultLocked || this.securityWorking || this.newVaultPassphrase.length<12)return;
     this.securityError='';this.securityWorking=true;
     try {
+      if(!await this.persistence.flush())throw new Error('Workspace save failed before protection change.');
       await this.secureWorkspace?.flush();
       if(this.scope.closed)return;
       const vault=await SecureWorkspace.createWithPassphrase(this.newVaultPassphrase,this.workspace);
-      // Remove the passwordless copy ONLY after a verified encrypted save.
-      await invoke('remove_protected_workspace');
-      if(!this.scope.closed){this.secureWorkspace=vault;this.vaultMode='password';}
+      // Commit the preference after verifying encrypted data, before cleanup.
       await invoke('set_password_mode',{enabled:true});
+      if(!this.scope.closed){this.secureWorkspace=vault;this.vaultMode='password';}
+      await invoke('remove_protected_workspace');
       if(this.scope.closed)return;
       this.vaultMode='password';
       this.newVaultPassphrase='';
@@ -275,14 +278,14 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     if(this.scope.closed || !this.isDesktop || this.vaultLocked || this.securityWorking)return;
     this.securityError='';this.securityWorking=true;
     try {
+      if(!await this.persistence.flush())throw new Error('Workspace save failed before protection change.');
       await this.secureWorkspace?.flush();
       if(this.scope.closed)return;
       if(!await SystemWorkspace.supported())throw new Error('Windows protection unavailable.');
       if(this.scope.closed)return;
-      // Disarm the opt-in marker before writing the passwordless copy. If
-      // Windows storage fails, the encrypted vault remains safe for retry.
-      await invoke('set_password_mode',{enabled:false});
+      // Keep password mode canonical until the new DPAPI copy is verified.
       const vault=await SystemWorkspace.create(this.workspace);
+      await invoke('set_password_mode',{enabled:false});
       if(this.scope.closed)return;
       this.secureWorkspace=vault;
       this.vaultMode='system';
@@ -410,7 +413,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       // Persist IDs only inside the Windows-protected workspace instead.
       if(this.vaultLocked || !this.secureWorkspace)return;
       this.workspace.openTabState=preferences;
-      void this.persist('autosave');
+      this.requestAutosave();
     } else {
       writeTabPreferences(typeof localStorage==='undefined'?null:localStorage,preferences);
     }
@@ -503,7 +506,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   @HostListener('window:beforeunload',['$event'])
   protectUnsavedTabs(event:BeforeUnloadEvent):void {
-    if(this.requestTabs.some(t=>this.isTabDirty(t)) || (this.showScenarioDialog && this.scenarioBuilder?.scenarioHasUnsavedChanges())){
+    if(this.persistence.pending || this.securityWorking || this.requestTabs.some(t=>this.isTabDirty(t)) || (this.showScenarioDialog && this.scenarioBuilder?.scenarioHasUnsavedChanges())){
       event.preventDefault();
       event.returnValue='';
     }
@@ -563,7 +566,11 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   toggleWorkspaceMenu():void{if(!this.backgroundBlocked)this.showMenu=!this.showMenu;}
   closePopup():void{this.showMenu=false;}
   inform(text:string):void {if(this.scope.closed)return;this.notice=text;if(this.notificationTimer)clearTimeout(this.notificationTimer);this.notificationTimer=setTimeout(()=>{this.notificationTimer=null;if(!this.scope.closed)this.notice='';},2800);}
-  async persist(mode:PersistenceMode='exact'):Promise<boolean> {
+  private requestAutosave():void{
+    if(this.isDesktop)this.persistence.request();else void this.writeWorkspace('autosave');
+  }
+  persist():Promise<boolean>{return this.isDesktop?this.persistence.commit(()=>this.writeWorkspace('exact')):this.writeWorkspace('exact');}
+  private async writeWorkspace(mode:PersistenceMode):Promise<boolean> {
     if(this.scope.closed)return false;
     if(this.workspaceLoadBlocked){
       this.warning='Previous workspace could not be read and was preserved. Restore a valid API Studio backup explicitly before saving.';
@@ -589,7 +596,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       }
     }
     const err=saveWorkspace(this.workspace);
-    if(err)this.warning=err;
+    this.warning=err;
     return !err;
   }
 
@@ -746,15 +753,15 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.workspace.environments=previous.filter(e=>e.id!==id);if(selected===id)this.workspace.selectedEnvironmentId=null;
     if(!await this.persist()){this.workspace.environments=previous;this.workspace.selectedEnvironmentId=selected;}
   }
-  changeEnvironment(id:string):void {if(this.workspaceBusy||this.dialogs.request)return;this.workspace.selectedEnvironmentId=id||null;void this.persist('autosave');}
+  changeEnvironment(id:string):void {if(this.workspaceBusy||this.dialogs.request)return;this.workspace.selectedEnvironmentId=id||null;this.requestAutosave();}
   updateEnvironmentField<T extends object,K extends keyof T>(target:T,key:K,value:T[K]):void {
     if(this.workspaceBusy||this.dialogs.request)return;
-    target[key]=value;void this.persist('autosave');
+    target[key]=value;this.requestAutosave();
   }
   editEnvironmentRows(items:KeyValue[],id?:string):void {
     if(this.workspaceBusy||this.dialogs.request)return;
     if(id)this.removeRow(items,id);else this.createRow(items);
-    void this.persist('autosave');
+    this.requestAutosave();
   }
   async finishEnvironmentEditing():Promise<void>{
     if(this.workspaceBusy||this.dialogs.request)return;
@@ -772,7 +779,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       if(this.scope.closed)return;
       this.tabStore.setResponse(origin,result);
       this.workspace.history=addHistory(this.workspace.history,sentDraft,result.status,result.durationMs);
-      void this.persist('autosave');
+      this.requestAutosave();
     }catch(err:unknown){
       if(this.scope.closed)return;
       const message=err instanceof Error?err.message:String(err);
@@ -780,7 +787,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
         ? 'Request cancelled.'
         : (err instanceof RequestValidationError || err instanceof RequestTransportError)
           ? message : 'Request failed unexpectedly. Please check the request and try again.';
-      this.workspace.history=addHistory(this.workspace.history,sentDraft,null,null);void this.persist('autosave');
+      this.workspace.history=addHistory(this.workspace.history,sentDraft,null,null);this.requestAutosave();
     }finally{release();this.scope.publish(()=>{this.running=false;this.controller=null;});}
   }
   cancelRequest():void {this.controller?.abort();}

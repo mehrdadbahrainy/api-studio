@@ -56,7 +56,7 @@ export class SecureWorkspace {
     return vault;
   }
   save(workspace:Workspace,mode:PersistenceMode='exact'):Promise<void>{
-    return this.queue.enqueue(JSON.parse(JSON.stringify(workspace)) as Workspace,mode);
+    return this.queue.enqueueSnapshot(()=>JSON.parse(JSON.stringify(workspace)) as Workspace,mode);
   }
   flush():Promise<void>{return this.queue.flush();}
 }

@@ -21,8 +21,13 @@ export class BoundedPersistenceQueue<T>{
   constructor(private readonly write:(snapshot:T)=>Promise<void>){}
   get pendingSnapshots():number{return Number(this.active)+Number(this.waiting!==null);}
   enqueue(snapshot:T,mode:PersistenceMode='exact'):Promise<void>{
+    return this.enqueueSnapshot(()=>snapshot,mode);
+  }
+  enqueueSnapshot(prepare:()=>T,mode:PersistenceMode='exact'):Promise<void>{
+    if(this.waiting?.mode==='exact')return Promise.reject(new Error('Workspace save queue is busy. Retry after the current save.'));
+    let snapshot:T;
+    try{snapshot=prepare();}catch(error){return Promise.reject(error);}
     if(this.waiting){
-      if(this.waiting.mode==='exact')return Promise.reject(new Error('Workspace save queue is busy. Retry after the current save.'));
       this.waiting.snapshot=snapshot;this.waiting.mode=mode;
       return this.waiting.promise;
     }
