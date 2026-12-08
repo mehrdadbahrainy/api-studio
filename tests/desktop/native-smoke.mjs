@@ -428,7 +428,23 @@ async function main() {
   const vaultDir=join(process.env.LOCALAPPDATA,'io.github.mehrdadbahrainy.apistudio');
   const encryptedPath=join(vaultDir,'workspace.encrypted.json');
   if(existsSync(encryptedPath))throw new Error('Expected no encrypted destination before fault fixture');
-  const originalProtected=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('read_protected_workspace'));
+  // Selecting a saved request schedules an asynchronous tab-preference autosave.
+  // Capture the baseline only after that legitimate write is observable in the
+  // canonical DPAPI workspace. A visible editor is not a persistence barrier.
+  // Otherwise enablePassphrase's required flush can change the stale baseline
+  // even though the failed protection preparation preserved all accepted data.
+  let originalProtected;
+  await expect.poll(async()=>{
+    const raw=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('read_protected_workspace'));
+    if(!raw)return false;
+    const workspace=JSON.parse(raw);
+    const selected=workspace.collections.flatMap(c=>c.requests).find(r=>r.name==='Native saved request'&&r.url==='https://example.com/native-test');
+    const preferences=workspace.openTabState;
+    if(!selected||preferences?.activeRequestId!==selected.id||!preferences.requestIds.includes(selected.id))return false;
+    originalProtected=raw;
+    return true;
+  },{timeout:30000,message:'Selected request tab must be durably saved before protection fault injection'}).toBe(true);
+  if(await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('password_mode_enabled')))throw new Error('Expected DPAPI mode before protection fault injection');
   mkdirSync(encryptedPath);
   try{
     await page.getByRole('button',{name:'Workspace actions'}).click();
@@ -437,11 +453,15 @@ async function main() {
     await page.getByRole('button',{name:'Enable passphrase on next start'}).click();
     await expect(page.getByRole('dialog',{name:'Security settings'}).getByRole('alert')).toBeVisible({timeout:30000});
     const unchanged=await page.evaluate(async()=>({marker:await window.__TAURI_INTERNALS__.invoke('password_mode_enabled'),data:await window.__TAURI_INTERNALS__.invoke('read_protected_workspace')}));
-    if(unchanged.marker||unchanged.data!==originalProtected)throw new Error('Failed protection preparation changed canonical workspace');
+    // Separate diagnostics without printing protected workspace contents.
+    if(unchanged.marker)throw new Error('Failed protection preparation enabled password mode');
+    if(unchanged.data!==originalProtected)throw new Error('Failed protection preparation changed canonical workspace');
   }finally{rmSync(encryptedPath,{recursive:true,force:true});}
   await stop();page=await start(19321);
   await expect(page.locator('.vault-backdrop')).toBeHidden({timeout:30000});
-  if(await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('read_protected_workspace'))!==originalProtected)throw new Error('Failed enable did not preserve restart data');
+  const restarted=await page.evaluate(async()=>({marker:await window.__TAURI_INTERNALS__.invoke('password_mode_enabled'),data:await window.__TAURI_INTERNALS__.invoke('read_protected_workspace')}));
+  if(restarted.marker)throw new Error('Failed enable changed protection mode across restart');
+  if(restarted.data!==originalProtected)throw new Error('Failed enable did not preserve restart data');
   console.log('PASS: native encrypted destination obstruction preserves DPAPI mode and workspace across restart');
 
   // Real cleanup failure after mode commit: block deletion of the old DPAPI primary.
