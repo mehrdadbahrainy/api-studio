@@ -7,6 +7,7 @@ import {SCENARIO_EDITOR_LIMITS as limits,newScenarioStep,defaultAssertion,change
 import {executeRequest} from '../../core/http-transport';
 import {downloadJson} from '../../core/storage';
 import {redactedScenarioReport} from '../../core/scenario-report';
+import {OperationScope} from '../../core/operation-scope';
 import {DialogService} from '../../shared/dialog/dialog.service';
 import {ScenarioReportComponent} from '../../shared/scenario-report/scenario-report.component';
 
@@ -19,7 +20,8 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
   @Output() closed=new EventEmitter<void>();
   @Output() notice=new EventEmitter<string>();
   private readonly dialogs=inject(DialogService);
-  private destroyed=false;
+  private readonly scope=new OperationScope();
+  private get destroyed():boolean{return this.scope.closed;}
   readonly limits=limits;
   scenarioDraft:ScenarioDefinition|null=null;
   scenarioReport:ScenarioRunResult|null=null;
@@ -28,7 +30,7 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
   scenarioSaving=false;
   private scenarioController:AbortController|null=null;
   ngOnInit():void {this.scenarioDraft=parseScenarios([this.definition])[0];}
-  ngOnDestroy():void {this.destroyed=true;this.scenarioController?.abort();}
+  ngOnDestroy():void {this.scope.close();this.scenarioController?.abort();this.scenarioController=null;this.scenarioDraft=null;this.scenarioReport=null;}
   get activeEnvironment(){return this.workspace.environments.find(e=>e.id===this.workspace.selectedEnvironmentId);}
   get scenarioSavedRequests():RequestDraft[] {
     return this.workspace.collections.flatMap(collection => collection.requests);
@@ -40,7 +42,7 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
   }
   async closeScenario():Promise<void> {
     if(this.scenarioBusy || this.scenarioSaving || this.destroyed || this.dialogs.request)return;
-    if(this.scenarioHasUnsavedChanges() && !await this.dialogs.confirm('Discard unsaved scenario edits?'))return;
+    if(this.scenarioHasUnsavedChanges() && !await this.dialogs.confirm('Discard unsaved scenario edits?','Confirm action','Confirm','Cancel',this.scope.signal))return;
     if(!this.destroyed)this.closed.emit();
   }
   addScenarioStep():void {
@@ -99,7 +101,9 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
     try{next=upsertScenario(this.workspace,clean);}catch(error){this.scenarioError=error instanceof Error?error.message:'Invalid scenario.';return false;}
     this.scenarioSaving=true;
     try{
-      if(!await persistScenarioChange(this.workspace,next,this.persist)){
+      const persisted=await persistScenarioChange(this.workspace,next,this.persist);
+      if(this.destroyed)return false;
+      if(!persisted){
         this.scenarioError='Scenario save failed. Your edits remain open; previous workspace preserved.';
         return false;
       }
@@ -114,20 +118,21 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
     const definition=parseScenarios([this.scenarioDraft!])[0];
     const steps=definition.steps.length;
     const environment=this.activeEnvironment?.name??'No environment';
-    if(!await this.dialogs.confirm('Execute '+steps+' API requests in sequence using '+environment+'? Requests can change server data. Use a safe test environment.') || this.destroyed)return;
+    if(!await this.dialogs.confirm('Execute '+steps+' API requests in sequence using '+environment+'? Requests can change server data. Use a safe test environment.','Confirm action','Confirm','Cancel',this.scope.signal) || this.destroyed)return;
     this.scenarioError='';
     this.scenarioReport=null;
     this.scenarioBusy=true;
-    const controller=new AbortController();
+    const {controller,release}=this.scope.operation();
     this.scenarioController=controller;
     try{
-      this.scenarioReport=await runScenario(definition,this.workspace,executeRequest,
+      const report=await runScenario(definition,this.workspace,executeRequest,
         {signal:controller.signal,environment:this.activeEnvironment,timeoutMs:30_000});
+      if(!this.destroyed)this.scenarioReport=report;
     }catch{
-      this.scenarioError='Scenario execution could not start. Check its saved steps and try again.';
+      if(!this.destroyed)this.scenarioError='Scenario execution could not start. Check its saved steps and try again.';
     }finally{
-      this.scenarioBusy=false;
-      this.scenarioController=null;
+      release();
+      if(!this.destroyed){this.scenarioBusy=false;this.scenarioController=null;}
     }
   }
   cancelScenario():void {this.scenarioController?.abort();}

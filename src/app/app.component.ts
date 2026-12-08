@@ -7,6 +7,7 @@ import { SecureWorkspace, describeVaultError } from './core/secure-workspace';
 import { SystemWorkspace } from './core/system-workspace';
 import { MAX_EDITOR_TABS, readTabPreferences, requestIsDirty, resolveSavedTabIds, writeTabPreferences } from './core/editor-tab-state';
 import { COLLAPSED_SIDEBAR_WIDTH, DEFAULT_SIDEBAR_WIDTH, clampSidebarWidth, readSidebarPreferences, writeSidebarPreferences } from './core/sidebar-state';
+import {OperationScope} from './core/operation-scope';
 import { checkForUpdates, RELEASES_PAGE } from './core/update-check';
 import {RequestTabStore,OpenRequestTab,createRequestTab} from './core/request-tab-store';
 import { ResponseMode } from './core/response-viewer';
@@ -124,6 +125,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   @ViewChild(PortableProjectComponent) private projectManager?:PortableProjectComponent;
   importBusy=false;
   showProjectDialog=false;
+  private readonly scope=new OperationScope();
   private controller:AbortController|null=null;
   private notificationTimer:ReturnType<typeof setTimeout>|null=null;
   private focusedDialog:HTMLElement|null=null;
@@ -180,7 +182,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       void this.checkUpdates(true);
     }
   }
-  ngOnDestroy():void {this.dialogs.dispose();this.controller?.abort();this.tabStore.dispose();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.isResizingSidebar=false;this.lastBackgroundFocus=null;this.focusBeforeDialog=null;this.focusedDialog=null;}
+  ngOnDestroy():void {this.scope.close();this.dialogs.dispose();this.controller?.abort();this.controller=null;this.tabStore.dispose();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.notificationTimer=null;this.isResizingSidebar=false;this.lastBackgroundFocus=null;this.focusBeforeDialog=null;this.focusedDialog=null;}
   private openWorkspace(workspace:Workspace, vault:SecureWorkspace|SystemWorkspace, mode:'system'|'password'):void {
     this.secureWorkspace=vault;
     this.workspace=workspace;
@@ -197,6 +199,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   private async initializeDesktop():Promise<void> {
     try {
       const opened=await SystemWorkspace.openOrCreate();
+      if(this.scope.closed)return;
       if(opened) {
         this.openWorkspace(opened.workspace,opened.vault,'system');
         if(opened.migrated)this.inform('Previous workspace was safely migrated to Windows-protected storage.');
@@ -270,19 +273,22 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     catch{this.inform('Could not open your browser. Copy the GitHub URL from the Help page.');}
   }
   async checkUpdates(silent=false):Promise<void> {
-    if(this.checkingUpdates)return;
+    if(this.checkingUpdates||this.scope.closed)return;
     if(!silent)this.closePopup();this.checkingUpdates=true;this.updateCheckError='';
     try {
-      this.updateStatus=await checkForUpdates(this.version);
+      const status=await checkForUpdates(this.version,this.scope.signal);
+      if(this.scope.closed)return;
+      this.updateStatus=status;
       this.updateInfo=this.updateStatus.updateAvailable
         ? 'Update available: '+this.updateStatus.latestVersion
         : this.updateStatus.latestVersion
           ? 'No newer stable version found. Latest stable: '+this.updateStatus.latestVersion
           : 'No stable release has been published yet.';
     }catch{
+      if(this.scope.closed)return;
       this.updateCheckError='Could not reach GitHub Releases. Check your network and retry.';
       if(!silent)this.updateInfo=this.updateCheckError;
-    }finally{this.checkingUpdates=false;}
+    }finally{if(!this.scope.closed)this.checkingUpdates=false;}
   }
   get activeEnvironment():Environment|undefined {return this.workspace.environments.find(x=>x.id===this.workspace.selectedEnvironmentId);}
   get activeCollection():Collection|undefined {return this.workspace.collections.find(x=>x.id===this.activeCollectionId);}
@@ -451,7 +457,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     this.closingTab=true;
     try{
       this.showRequestTab(tab);
-      if(await this.saveTab(tab) && !this.isTabDirty(tab))this.removeRequestTab(key);
+      if(await this.saveTab(tab) && !this.scope.closed && !this.isTabDirty(tab))this.removeRequestTab(key);
     }finally{this.closingTab=false;}
   }
   onCollectionSelection(id:string|null):void {
@@ -527,8 +533,9 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   trackId(_index:number,item:{id:string}):string{return item.id;}
   toggleWorkspaceMenu():void{if(!this.backgroundBlocked)this.showMenu=!this.showMenu;}
   closePopup():void{this.showMenu=false;}
-  inform(text:string):void {this.notice=text;if(this.notificationTimer)clearTimeout(this.notificationTimer);this.notificationTimer=setTimeout(()=>this.notice='',2800);}
+  inform(text:string):void {if(this.scope.closed)return;this.notice=text;if(this.notificationTimer)clearTimeout(this.notificationTimer);this.notificationTimer=setTimeout(()=>{this.notificationTimer=null;if(!this.scope.closed)this.notice='';},2800);}
   async persist(mode:PersistenceMode='exact'):Promise<boolean> {
+    if(this.scope.closed)return false;
     if(this.workspaceLoadBlocked){
       this.warning='Previous workspace could not be read and was preserved. Restore a valid API Studio backup explicitly before saving.';
       return false;
@@ -716,24 +723,26 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   toggleEnvironmentDialog():void{this.showEnvironments=!this.showEnvironments;this.showMenu=false;}
   async send():Promise<void> {
-    if(this.backgroundBlocked || this.running)return;
+    if(this.scope.closed || this.backgroundBlocked || this.running)return;
     const sentDraft=copyRequest(this.draft);
     const origin=this.tabStore.current;
     this.error='';this.tabStore.clearResponse(origin);this.responseTab='body';this.responseMode='formatted';this.running=true;
-    this.controller=new AbortController();
+    const {controller,release}=this.scope.operation();this.controller=controller;
     try {
-      const result=await executeRequest(sentDraft,this.activeEnvironment,{signal:this.controller.signal});
+      const result=await executeRequest(sentDraft,this.activeEnvironment,{signal:controller.signal});
+      if(this.scope.closed)return;
       this.tabStore.setResponse(origin,result);
       this.workspace.history=addHistory(this.workspace.history,sentDraft,result.status,result.durationMs);
       void this.persist('autosave');
     }catch(err:unknown){
+      if(this.scope.closed)return;
       const message=err instanceof Error?err.message:String(err);
-      origin.error=this.controller?.signal.aborted
+      origin.error=controller.signal.aborted
         ? 'Request cancelled.'
         : (err instanceof RequestValidationError || err instanceof RequestTransportError)
           ? message : 'Request failed unexpectedly. Please check the request and try again.';
       this.workspace.history=addHistory(this.workspace.history,sentDraft,null,null);void this.persist('autosave');
-    }finally{this.running=false;this.controller=null;}
+    }finally{release();if(!this.scope.closed){this.running=false;this.controller=null;}}
   }
   cancelRequest():void {this.controller?.abort();}
   openProjectManager():void {
@@ -758,7 +767,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     let restore=false;
     try {
       let json:unknown;
-      try { json=JSON.parse(await file.text()); }
+      try { const text=await file.text();if(this.scope.closed)return;json=JSON.parse(text); }
       catch { throw new Error('Invalid JSON file. Export a valid JSON collection from Postman or API Studio.'); }
       const result=parseImportedJson(json,this.workspace);
       const native=result.kind==='native';
@@ -783,6 +792,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
         this.error='Import was not saved. Existing workspace remains open; check storage permissions and retry.';
         return;
       }
+      if(this.scope.closed)return;
       importedRequest=this.workspace.collections.flatMap(c=>c.requests).find(x=>x.id===result.firstRequestId);
       restore=native;
       this.error='';
@@ -792,6 +802,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     }catch(err:unknown){
       this.error='Import failed: '+(err instanceof Error?err.message:'Unknown file format.');
     }finally{this.importBusy=false;}
+    if(this.scope.closed)return;
     if(restore)this.restoreRequestTabs();
     if(importedRequest)this.selectRequest(importedRequest);
     else if(restore)this.newRequest();

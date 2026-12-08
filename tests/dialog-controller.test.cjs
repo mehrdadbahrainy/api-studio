@@ -15,3 +15,18 @@ test('overlapping requests fail closed and disposal cancels pending action',asyn
 test('confirm returns true only after explicit acceptance',async()=>{
  const d=new DialogController();const p=d.confirm('Run?','Run','Execute','Stop');assert.equal(d.request.acceptLabel,'Execute');d.accept();assert.equal(await p,true);
 });
+
+test('aborting owner settles only its dialog and removes ownership before next request',async()=>{
+ const d=new DialogController(),a=new AbortController(),b=new AbortController();
+ const first=d.confirm('First','Confirm','Yes','No',a.signal);
+ assert.equal(await d.confirm('Other','Confirm','Yes','No',b.signal),false);
+ b.abort();assert.equal(d.request.message,'First');a.abort();assert.equal(await first,false);
+ const next=new AbortController();const p=d.confirm('Next','Confirm','Yes','No',next.signal);
+ d.accept();assert.equal(await p,true);const later=d.confirm('Later');next.abort();
+ assert.equal(d.request.message,'Later');d.cancel();assert.equal(await later,false);
+});
+test('already aborted owner cannot open dialog or disturb another owner',async()=>{
+ const d=new DialogController(),c=new AbortController();c.abort();
+ const first=d.confirm('Existing');assert.equal(await d.ask({title:'T',message:'M',acceptLabel:'Y',cancelLabel:'N'},c.signal),null);
+ assert.equal(d.request.message,'Existing');d.cancel();assert.equal(await first,false);
+});

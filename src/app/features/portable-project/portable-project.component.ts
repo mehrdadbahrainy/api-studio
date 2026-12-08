@@ -10,6 +10,7 @@ import {executePortableRequest} from '../../core/http-transport';
 import {redactedScenarioReport} from '../../core/scenario-report';
 import {junitScenarioReport} from '../../core/junit-report';
 import {downloadJson} from '../../core/storage';
+import {OperationScope} from '../../core/operation-scope';
 import {DialogService} from '../../shared/dialog/dialog.service';
 import {ScenarioReportComponent} from '../../shared/scenario-report/scenario-report.component';
 @Component({selector:'app-portable-project',standalone:true,imports:[FormsModule,ScenarioReportComponent],
@@ -19,7 +20,8 @@ export class PortableProjectComponent implements OnDestroy {
   @Output() closed=new EventEmitter<void>();
   readonly isDesktop=isTauri();
   private readonly dialogs=inject(DialogService);
-  private destroyed=false;
+  private readonly scope=new OperationScope();
+  private get destroyed():boolean{return this.scope.closed;}
   projectText='';
   projectScenarioId='';
   private readonly review=new ProjectReview();
@@ -42,14 +44,14 @@ export class PortableProjectComponent implements OnDestroy {
   }
   private async allowReplacement():Promise<boolean>{
     const text=this.projectText;
-    const allowed=!text || await this.dialogs.confirm('Replace the current unsaved project text?');
+    const allowed=!text || await this.dialogs.confirm('Replace the current unsaved project text?','Confirm action','Confirm','Cancel',this.scope.signal);
     return allowed && !this.destroyed && !this.projectReading && !this.projectRunBusy && text===this.projectText;
   }
   closeProjectManager():void {
     if(!this.projectRunBusy && !this.projectReading && !this.dialogs.request)this.closed.emit();
   }
   ngOnDestroy():void {
-    this.destroyed=true;this.projectReadGeneration++;this.projectRunController?.abort();
+    this.scope.close();this.projectReadGeneration++;this.projectRunController?.abort();this.projectRunController=null;
     this.clearProjectRun();this.projectText='';this.review.revoke();
   }
   projectEdited():void {this.clearProjectRun();this.review.revoke();this.projectMessage='';this.projectError='';}
@@ -77,7 +79,9 @@ export class PortableProjectComponent implements OnDestroy {
     this.projectReading=true;const generation=++this.projectReadGeneration;
     try {
       if(file.size>MAX_PROJECT_BYTES)throw new Error('Size limit');
-      const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+      const bytes=await file.arrayBuffer();
+      if(this.destroyed || generation!==this.projectReadGeneration)return;
+      const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
       const canonical=serializeProject(parseProject(text));
       if(generation!==this.projectReadGeneration)return;
       this.projectEdited();this.projectText=canonical;this.projectMessage='Project opened. No workspace data changed and no requests sent.';
@@ -136,21 +140,29 @@ export class PortableProjectComponent implements OnDestroy {
     return [...new Set((env?.variables??[]).flatMap(v=>v.enabled && v.source==='env'?[v.env]:[]))];
   }
   async runPortableProject():Promise<void> {
-    if(this.projectRunBusy || this.projectReading || this.destroyed || !this.projectReviewed || !this.projectRunDefinition)return;
+    if(this.projectRunBusy || this.projectReading || this.destroyed || this.dialogs.request || !this.projectReviewed || !this.projectRunDefinition)return;
     this.projectError='';this.projectMessage='';this.projectRunResult=null;
     try {
       const project=this.reviewedProject();
       const scenario=project.scenarios.find(s=>s.id===this.projectRunScenario);
       if(!scenario)throw new Error('Invalid scenario');
       const reviewedText=this.projectText;
-      const workspace=projectRuntime(project,this.projectRunEnvironment,name=>this.projectSecretValues[name]);
-      if(!await this.dialogs.confirm('Execute the selected project scenario? Review every endpoint and request first. Requests may modify remote data.') || this.destroyed || !this.projectReviewed || this.projectText!==reviewedText)return;
-      this.projectRunBusy=true;this.projectRunController=new AbortController();
+      const environmentId=this.projectRunEnvironment;
+      const scenarioId=this.projectRunScenario;
+      // Validate required external values before asking for execution approval.
+      // Do not retain a second runtime workspace while the dialog is open.
+      projectRuntime(project,environmentId,name=>this.projectSecretValues[name]);
+      if(!await this.dialogs.confirm('Execute the selected project scenario? Review every endpoint and request first. Requests may modify remote data.','Confirm action','Confirm','Cancel',this.scope.signal) || this.destroyed || !this.projectReviewed || this.projectText!==reviewedText || this.projectRunEnvironment!==environmentId || this.projectRunScenario!==scenarioId)return;
+      const workspace=projectRuntime(project,environmentId,name=>this.projectSecretValues[name]);
+      this.projectRunBusy=true;
+      const {controller,release}=this.scope.operation();this.projectRunController=controller;
       this.projectSecretValues=Object.create(null);
-      const result=await runScenario(scenario,workspace,executePortableRequest,{signal:this.projectRunController.signal});
-      if(!this.destroyed)this.projectRunResult=result;
-    }catch{this.projectError='Project run could not start or complete. Check the scenario, environment and required values.';}
-    finally{this.projectRunBusy=false;this.projectRunController=null;this.projectSecretValues=Object.create(null);}
+      try{
+        const result=await runScenario(scenario,workspace,executePortableRequest,{signal:controller.signal});
+        if(!this.destroyed)this.projectRunResult=result;
+      }finally{release();}
+    }catch{if(!this.destroyed)this.projectError='Project run could not start or complete. Check the scenario, environment and required values.';}
+    finally{if(!this.destroyed){this.projectRunBusy=false;this.projectRunController=null;this.projectSecretValues=Object.create(null);}}
   }
   cancelPortableRun():void {this.projectRunController?.abort();}
   exportPortableReport(format:'json'|'junit'):void {
