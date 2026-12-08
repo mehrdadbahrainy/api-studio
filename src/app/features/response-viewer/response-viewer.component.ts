@@ -10,6 +10,7 @@ import {DialogService} from '../../shared/dialog/dialog.service';
 @Component({selector:'app-response-viewer',standalone:true,imports:[CommonModule],
  templateUrl:'./response-viewer.component.html'})
 export class ResponseViewerComponent implements OnChanges,OnDestroy {
+  @Input({required:true}) tabKey='';
   @Input() response:HttpResult|null=null;
   @Input() responseNotice='';
   @Input() retainedBytes=0;
@@ -25,26 +26,31 @@ export class ResponseViewerComponent implements OnChanges,OnDestroy {
   @Output() notice=new EventEmitter<string>();
   private readonly dialogs=inject(DialogService);
   private readonly scope=new OperationScope();
-  ngOnDestroy():void{this.scope.close();this.response=null;this.currentResponsePreview=null;}
+  private tabScope=new OperationScope();
+  ngOnDestroy():void{this.scope.close();this.tabScope.close();this.response=null;this.currentResponsePreview=null;}
   readonly bytes=readableBytes;
   currentResponsePreview:ResponsePreview|null=null;
   ngOnChanges(changes:SimpleChanges):void{
-    if(this.scope.closed || (!changes['response']&&!changes['responseTab']&&!changes['responseMode']))return;
+    if(this.scope.closed)return;
+    if(changes['tabKey']){this.tabScope.close();this.tabScope=new OperationScope();}
+    if(!changes['tabKey']&&!changes['response']&&!changes['responseTab']&&!changes['responseMode'])return;
     this.currentResponsePreview=this.response && this.responseTab==='body'?responsePreview(this.response,this.responseMode):null;
   }
   responseStatus():string{return responseStatusClass(this.response?.status);}
   async copyResponse():Promise<void>{
     const response=this.response;
     if(!response||this.scope.closed)return;
-    try{await navigator.clipboard.writeText(responseClipboardText(response,this.responseTab));this.scope.publish(()=>this.notice.emit('Full response copied to clipboard'));}
-    catch{this.scope.publish(()=>this.notice.emit('Could not copy; select the text manually'));}
+    const owner=this.tabScope;
+    try{await navigator.clipboard.writeText(responseClipboardText(response,this.responseTab));owner.publish(()=>{if(this.response===response)this.notice.emit('Full response copied to clipboard');});}
+    catch{owner.publish(()=>{if(this.response===response)this.notice.emit('Could not copy; select the text manually');});}
   }
   async saveResponse():Promise<void>{
     const response=this.response;
     if(!response||this.scope.closed)return;
     if(!canExportResponse(response)){this.notice.emit('Binary response export is not available in this version.');return;}
-    if(!await this.dialogs.confirm('Response files may contain API keys or private data. Save the full, unencrypted response to your device?','Confirm action','Confirm','Cancel',this.scope.signal))return;
-    if(this.scope.closed||this.response!==response)return;
+    const owner=this.tabScope;
+    if(!await this.dialogs.confirm('Response files may contain API keys or private data. Save the full, unencrypted response to your device?','Confirm action','Confirm','Cancel',owner.signal))return;
+    if(this.scope.closed||owner.closed||this.response!==response)return;
     try{
       exportFile(()=>({text:response.body,filename:responseFileName(response),mime:'text/plain;charset=utf-8'}));
       this.notice.emit('Response saved');

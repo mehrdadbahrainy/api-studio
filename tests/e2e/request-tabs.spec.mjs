@@ -118,3 +118,54 @@ test('derived navigation and dirty indicators follow edits save and rollback wit
  await page.getByRole('textbox',{name:'Filter requests'}).fill('');
  await expect(page.locator('.request-nav').filter({hasText:'Derived navigation QA'})).toBeVisible();
 });
+
+test('stable editor hosts preserve exact method body auth and rows across repeated tab switches',async({page})=>{
+ await page.goto('/');
+ const request=page.locator('app-request-editor'),response=page.locator('app-response-viewer');
+ // Store only references to the two live hosts during this functional identity test.
+ await page.evaluate(()=>{window.qaHosts=[document.querySelector('app-request-editor'),document.querySelector('app-response-viewer')];});
+ const method=page.getByRole('combobox',{name:'HTTP method'});
+ const settings=page.locator('.editor-tabs');
+ await method.selectOption('POST');
+ await settings.getByRole('button',{name:'Body',exact:true}).click();
+ await page.getByRole('radio',{name:'JSON',exact:true}).check();
+ await page.getByRole('textbox',{name:'Request body'}).fill('{"tab":"A"}');
+ await settings.getByRole('button',{name:'Authorization'}).click();
+ await page.locator('#auth-mode').selectOption('bearer');
+ await page.getByRole('textbox',{name:'Bearer token'}).fill('fixture-A');
+ await newTab(page).click();
+ await expect(method).toHaveValue('GET');
+ await page.getByRole('textbox',{name:'Request name'}).fill('Stable B');
+ await method.selectOption('PUT');
+ await settings.getByRole('button',{name:'Body',exact:true}).click();
+ await page.getByRole('radio',{name:'Text',exact:true}).check();
+ await page.getByRole('textbox',{name:'Request body'}).fill('fixture-B-body');
+ await settings.getByRole('button',{name:'Authorization'}).click();
+ await page.locator('#auth-mode').selectOption('basic');
+ await page.getByRole('textbox',{name:'Basic auth username'}).fill('fixture-B-user');
+ await page.getByRole('textbox',{name:'Basic auth password'}).fill('fixture-B-password');
+ for(let i=0;i<4;i++){
+   await page.getByRole('tab',{name:'Open Get a sample TODO'}).click();
+   await expect(method).toHaveValue('POST');
+   await expect(page.locator('#auth-mode')).toHaveValue('bearer');
+   await expect(page.getByRole('textbox',{name:'Bearer token'})).toHaveValue('fixture-A');
+   await settings.getByRole('button',{name:'Body',exact:true}).click();
+   await expect(page.getByRole('radio',{name:'JSON',exact:true})).toBeChecked();
+   await expect(page.getByRole('textbox',{name:'Request body'})).toHaveValue('{"tab":"A"}');
+   await settings.getByRole('button',{name:'Authorization'}).click();
+   await page.getByRole('tab',{name:'Open Stable B'}).click();
+   await expect(method).toHaveValue('PUT');
+   await expect(page.locator('#auth-mode')).toHaveValue('basic');
+   await expect(page.getByRole('textbox',{name:'Basic auth username'})).toHaveValue('fixture-B-user');
+   await expect(page.getByRole('textbox',{name:'Basic auth password'})).toHaveValue('fixture-B-password');
+   await settings.getByRole('button',{name:'Body',exact:true}).click();
+   await expect(page.getByRole('radio',{name:'Text',exact:true})).toBeChecked();
+   await expect(page.getByRole('textbox',{name:'Request body'})).toHaveValue('fixture-B-body');
+   await settings.getByRole('button',{name:'Authorization'}).click();
+ }
+ await page.getByRole('button',{name:'Close tab Stable B'}).click();
+ await page.getByRole('button',{name:'Discard changes'}).click();
+ await expect(request).toHaveCount(1);await expect(response).toHaveCount(1);
+ expect(await page.evaluate(()=>{const same=window.qaHosts[0]===document.querySelector('app-request-editor')&&window.qaHosts[1]===document.querySelector('app-response-viewer');delete window.qaHosts;return same;})).toBe(true);
+ await expect(page.getByRole('textbox',{name:'Bearer token'})).toHaveValue('fixture-A');
+});
