@@ -1,0 +1,16 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+test('renderer memory sampling requests explicit GC and validates all counters',async()=>{
+ const {collectRendererSample}=await import('./memory/renderer-metrics.mjs');
+ const calls=[];
+ const session={send:async name=>{calls.push(name);return name==='Runtime.getHeapUsage'?{usedSize:100,totalSize:200}:name==='Memory.getDOMCounters'?{documents:1,nodes:20,jsEventListeners:3}:{};}};
+ assert.deepEqual(await collectRendererSample(session,'warm'),{label:'warm',heapUsedBytes:100,heapTotalBytes:200,documents:1,nodes:20,listeners:3});
+ assert.deepEqual(calls,['HeapProfiler.collectGarbage','HeapProfiler.collectGarbage','Runtime.getHeapUsage','Memory.getDOMCounters']);
+ await assert.rejects(collectRendererSample({send:async()=>({})},'invalid'),/Invalid memory metric/);
+});
+test('memory summary preserves signed deltas and peaks',async()=>{
+ const {summarizeSamples}=await import('./memory/renderer-metrics.mjs');
+ const s=[{heapUsedBytes:100,documents:1,nodes:20,listeners:3},{heapUsedBytes:200,documents:2,nodes:30,listeners:5},{heapUsedBytes:90,documents:1,nodes:19,listeners:3}];
+ assert.deepEqual(summarizeSamples(s).heapUsedBytes,{baseline:100,final:90,delta:-10,peak:200});
+ assert.throws(()=>summarizeSamples([]),/two samples/);
+});

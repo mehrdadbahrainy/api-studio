@@ -63,6 +63,26 @@ jobs:
             test-results/
           if-no-files-found: ignore
           retention-days: 7
+  renderer-memory:
+    name: Production Chromium memory baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:memory
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: renderer-memory-baseline
+          path: test-results/memory/renderer.json
+          if-no-files-found: warn
+          retention-days: 14
   portable-storage:
     name: Portable Rust storage (${{ matrix.os }})
     strategy:

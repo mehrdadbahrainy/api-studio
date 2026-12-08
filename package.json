@@ -15,7 +15,8 @@
     "test:e2e:headed": "playwright test --headed",
     "build:cli": "tsc -p tsconfig.cli.json",
     "test:cli": "npm run build:cli && node --test tests/cli/*.test.cjs",
-    "cli": "node cli/api-studio.cjs"
+    "cli": "node cli/api-studio.cjs",
+    "test:memory": "playwright test --config playwright.memory.config.mjs"
   },
   "dependencies": {
     "@angular/common": "^21.2.0",
