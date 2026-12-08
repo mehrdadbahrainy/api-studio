@@ -1,6 +1,7 @@
 /** FileReader has cancellation support unlike Blob.text()/arrayBuffer().
  * Never decode or return bytes after the owning component is destroyed. */
-export function readOwnedFile(file:Blob,maxBytes:number,signal:AbortSignal,createReader:()=>FileReader=()=>new FileReader()):Promise<ArrayBuffer>{
+export type OwnedFileReader=Pick<FileReader,'readyState'|'result'|'error'|'onload'|'onerror'|'onabort'|'readAsArrayBuffer'|'abort'>;
+export function readOwnedFile(file:Blob,maxBytes:number,signal:AbortSignal,createReader:()=>OwnedFileReader=()=>new FileReader()):Promise<ArrayBuffer>{
   if(signal.aborted)return Promise.reject(new DOMException('Read cancelled','AbortError'));
   if(file.size>maxBytes)return Promise.reject(new Error('File size limit exceeded.'));
   return new Promise((resolve,reject)=>{
