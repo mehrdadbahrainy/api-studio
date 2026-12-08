@@ -80,7 +80,7 @@ jobs:
         if: always()
         with:
           name: renderer-memory-baseline
-          path: test-results/memory/renderer.json
+          path: test-results/memory/*.json
           if-no-files-found: warn
           retention-days: 14
   portable-storage:

@@ -14,3 +14,10 @@ test('memory summary preserves signed deltas and peaks',async()=>{
  assert.deepEqual(summarizeSamples(s).heapUsedBytes,{baseline:100,final:90,delta:-10,peak:200});
  assert.throws(()=>summarizeSamples([]),/two samples/);
 });
+
+test('diagnostic increments distinguish steady accumulation from a plateau',async()=>{
+ const {batchDelta}=await import('./memory/renderer-metrics.mjs');
+ assert.deepEqual(batchDelta([{nodes:10},{nodes:12},{nodes:14}],'nodes'),{initial:10,final:14,delta:4,increments:[2,2]});
+ assert.deepEqual(batchDelta([{nodes:10},{nodes:12},{nodes:12}],'nodes').increments,[2,0]);
+ assert.throws(()=>batchDelta([{nodes:10},{nodes:NaN}],'nodes'),/Invalid diagnostic metric/);
+});

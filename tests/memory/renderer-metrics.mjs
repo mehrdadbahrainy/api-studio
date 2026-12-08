@@ -15,3 +15,20 @@ export function summarizeSamples(samples){
   const first=samples[0],last=samples.at(-1),metrics=['heapUsedBytes','documents','nodes','listeners'];
   return Object.fromEntries(metrics.map(key=>[key,{baseline:first[key],final:last[key],delta:last[key]-first[key],peak:Math.max(...samples.map(s=>s[key]))}]));
 }
+
+/** Count connected DOM nodes without retaining any remote element handles.
+ * CDP counters include detached nodes and other documents in the renderer. */
+export async function collectConnectedNodes(page){
+  return page.evaluate(()=>{
+    let count=0;
+    const walker=document.createTreeWalker(document,NodeFilter.SHOW_ALL);
+    while(walker.nextNode())count++;
+    return count+1;
+  });
+}
+export function batchDelta(samples,key){
+  if(samples.length<2)throw Error('At least two samples required');
+  const values=samples.map(s=>s[key]);
+  if(values.some(v=>!Number.isFinite(v)))throw Error('Invalid diagnostic metric: '+key);
+  return {initial:values[0],final:values.at(-1),delta:values.at(-1)-values[0],increments:values.slice(1).map((v,i)=>v-values[i])};
+}
