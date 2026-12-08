@@ -32,3 +32,21 @@ export function batchDelta(samples,key){
   if(values.some(v=>!Number.isFinite(v)))throw Error('Invalid diagnostic metric: '+key);
   return {initial:values[0],final:values.at(-1),delta:values.at(-1)-values[0],increments:values.slice(1).map((v,i)=>v-values[i])};
 }
+
+export async function collectDetachedNodeSummary(session){
+  try{
+    const result=await session.send('DOM.getDetachedDomNodes');
+    if(!Array.isArray(result.detachedNodes))throw Error('Invalid detached node response');
+    const types=Object.create(null);
+    let retainedIds=0;
+    for(const entry of result.detachedNodes){
+      const name=entry.treeNode?.nodeName??'unknown';
+      types[name]=(types[name]??0)+1;
+      retainedIds+=entry.retainedNodeIds?.length??0;
+    }
+    return {available:true,roots:result.detachedNodes.length,retainedIds,types};
+  }catch(error){
+    if(/not found|wasn't found|not supported|Method not found/i.test(String(error)))return {available:false};
+    throw error;
+  }
+}

@@ -158,15 +158,15 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   private controller:AbortController|null=null;
   private notificationTimer:ReturnType<typeof setTimeout>|null=null;
-  private focusedDialog:HTMLElement|null=null;
-  private focusBeforeDialog:HTMLElement|null=null;
-  private lastBackgroundFocus:HTMLElement|null=null;
+  private focusedDialog:WeakRef<HTMLElement>|null=null;
+  private focusBeforeDialog:WeakRef<HTMLElement>|null=null;
+  private lastBackgroundFocus:WeakRef<HTMLElement>|null=null;
   @HostListener('document:focusin',['$event'])
   rememberBackgroundFocus(event:FocusEvent):void{
     const target=event.target;
-    if(target instanceof HTMLElement && target.closest('.app-shell'))this.lastBackgroundFocus=target;
+    if(target instanceof HTMLElement && target.closest('.app-shell'))this.lastBackgroundFocus=new WeakRef(target);
   }
-  private readonly modalFocus=new WeakMap<HTMLElement,HTMLElement>();
+  private readonly modalFocus=new WeakMap<HTMLElement,WeakRef<HTMLElement>>();
   private workspaceLoadBlocked=false;
 
   private dialogControls(dialog:HTMLElement):HTMLElement[] {
@@ -175,20 +175,28 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   ngAfterViewChecked():void {
     const dialog=(document.querySelector<HTMLElement>('.shared-dialog') ?? document.querySelector<HTMLElement>('section[aria-modal="true"]'));
-    if(dialog===this.focusedDialog)return;
-    const previousDialog=this.focusedDialog;
+    const previousDialog=this.focusedDialog?.deref()??null;
+    const background=this.lastBackgroundFocus?.deref();
+    if(!background?.isConnected)this.lastBackgroundFocus=null;
+    if(dialog===previousDialog && (dialog!==null || !this.focusedDialog))return;
     if(dialog){
-      const restore=this.modalFocus.get(dialog);
-      if(previousDialog && previousDialog.isConnected && document.activeElement instanceof HTMLElement && previousDialog.contains(document.activeElement))this.modalFocus.set(previousDialog,document.activeElement);
-
-      if(!this.focusedDialog)this.focusBeforeDialog=this.lastBackgroundFocus?.isConnected?this.lastBackgroundFocus:document.activeElement instanceof HTMLElement?document.activeElement:null;
-      this.focusedDialog=dialog;
+      const restore=this.modalFocus.get(dialog)?.deref();
+      if(previousDialog?.isConnected && document.activeElement instanceof HTMLElement && previousDialog.contains(document.activeElement))this.modalFocus.set(previousDialog,new WeakRef(document.activeElement));
+      if(!this.focusedDialog){
+        const previous=background?.isConnected?background:document.activeElement instanceof HTMLElement?document.activeElement:null;
+        this.focusBeforeDialog=previous?.isConnected?new WeakRef(previous):null;
+      }
+      this.focusedDialog=new WeakRef(dialog);
       dialog.tabIndex=-1;
       (restore?.isConnected && dialog.contains(restore)?restore:this.dialogControls(dialog)[0]??dialog).focus({preventScroll:true});
     }else{
-      const previous=this.focusBeforeDialog;
+      const previous=this.focusBeforeDialog?.deref();
       this.focusedDialog=null;this.focusBeforeDialog=null;
-      if(previous?.isConnected)previous.focus({preventScroll:true});
+      // The originating tab/menu button may have been destroyed by the action.
+      // Restore to a live, stable tab control rather than retaining the removed subtree.
+      const fallback=document.querySelector<HTMLElement>('.open-tab-select[aria-selected="true"]');
+      const target=previous?.isConnected?previous:fallback;
+      if(target?.isConnected)target.focus({preventScroll:true});
     }
   }
 

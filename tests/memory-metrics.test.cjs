@@ -21,3 +21,12 @@ test('diagnostic increments distinguish steady accumulation from a plateau',asyn
  assert.deepEqual(batchDelta([{nodes:10},{nodes:12},{nodes:12}],'nodes').increments,[2,0]);
  assert.throws(()=>batchDelta([{nodes:10},{nodes:NaN}],'nodes'),/Invalid diagnostic metric/);
 });
+
+test('detached node census exposes counts only and explicitly handles unsupported protocol',async()=>{
+ const {collectDetachedNodeSummary}=await import('./memory/renderer-metrics.mjs');
+ const result=await collectDetachedNodeSummary({send:async()=>({detachedNodes:[{treeNode:{nodeName:'BUTTON',nodeValue:'secret'},retainedNodeIds:[1,2]}]})});
+ assert.equal(result.roots,1);assert.equal(result.retainedIds,2);assert.equal(result.types.BUTTON,1);
+ assert.equal(JSON.stringify(result).includes('secret'),false);
+ assert.deepEqual(await collectDetachedNodeSummary({send:async()=>{throw Error('Method not found');}}),{available:false});
+ await assert.rejects(collectDetachedNodeSummary({send:async()=>({})}),/Invalid detached/);
+});

@@ -57,3 +57,13 @@ test('shared confirmation owns focus and Escape cancels only the top dialog',asy
   await expect(env.getByRole('textbox',{name:'Environment name'})).toHaveValue('New environment');
   await expect(page.locator('[role=tablist][aria-label="Open requests"] [role=tab]')).toHaveCount(1);
 });
+
+test('closing a tab restores focus to live selected tab when the trigger disappears',async({page})=>{
+ await page.goto('/');
+ await page.getByRole('button',{name:'Open new request tab'}).click();
+ await page.getByRole('textbox',{name:'Request name'}).fill('Focus disposal fixture');
+ await page.getByRole('button',{name:'Close tab Focus disposal fixture'}).click();
+ await page.getByRole('button',{name:'Discard changes'}).click();
+ await expect(page.getByRole('tab',{name:'Open Get a sample TODO'})).toBeFocused();
+ await expect(page.getByRole('button',{name:'Close tab Focus disposal fixture'})).toHaveCount(0);
+});
