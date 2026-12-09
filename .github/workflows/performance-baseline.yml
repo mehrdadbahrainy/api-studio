@@ -22,6 +22,10 @@ jobs:
         env:
           API_STUDIO_PERFORMANCE: '1'
         run: npm run test:memory -- performance-baseline.spec.mjs
+      - name: Profile renderer with expanded hidden and unmounted request rows
+        env:
+          API_STUDIO_PERFORMANCE: '1'
+        run: npm run test:memory -- renderer-performance.spec.mjs
       - name: Measure pure workspace operations
         run: |
           npx tsc -p tsconfig.core-tests.json
