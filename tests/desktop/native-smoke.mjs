@@ -1,5 +1,6 @@
 import {answerDialog} from '../helpers/dialog.mjs';
 import {nativeMemoryAcceptance} from './native-memory.mjs';
+import {nativeScenarioMemory} from './native-scenario-memory.mjs';
 /**
  * Native WebView2 acceptance test for the exact installed Windows CI build.
  * Runs on a disposable GitHub-hosted Windows runner. CDP is enabled exclusively via
@@ -337,6 +338,7 @@ async function main() {
   await nativeFieldIntegrityAcceptance(page);
   await nativeImportAcceptance(page);
   await nativeScenarioAcceptance(page);
+  await nativeScenarioMemory(page,spawned.pid);
 
   await page.evaluate(async ([storageKey, data]) => {
     localStorage.setItem(storageKey, JSON.stringify(data));
