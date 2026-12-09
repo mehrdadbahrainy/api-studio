@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {seedSidebarWorkspace} from '../helpers/sidebar-workspace.mjs';
 
 async function sidebarWidth(page) {
   return page.locator('.sidebar').evaluate(element=>element.getBoundingClientRect().width);
@@ -154,12 +155,10 @@ test('compact rail unmounts navigation and restores filter, collection state and
 });
 test('compact rail restores scroll and does not duplicate navigation after repeated remounts',async({page})=>{
  await page.setViewportSize({width:1280,height:850});await page.goto('/');
- await page.evaluate(()=>{
-  const key='api-studio.workspace.v1',w=JSON.parse(localStorage.getItem(key)),c=w.collections[0],r=c.requests[0];
-  c.requests=Array.from({length:150},(_,i)=>({...r,id:'rail-'+i,name:'Rail request '+i}));
-  localStorage.setItem(key,JSON.stringify(w));
- });
- await page.reload();await expect(page.locator('.request-nav')).toHaveCount(150);
+ await seedSidebarWorkspace(page,150,'Rail');
+ await expect(page.locator('.request-nav')).toHaveCount(150);
+ await expect(page.getByRole('textbox',{name:'Request name'})).toHaveValue('Rail request 0');
+ await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue('http://127.0.0.1:4311/echo?i=0');
  const scroll=page.locator('.sidebar-scroll'),toggle=page.locator('.sidebar-toggle');
  await scroll.evaluate(el=>{el.scrollTop=1800;});
  const offset=await scroll.evaluate(el=>el.scrollTop);expect(offset).toBeGreaterThan(1000);

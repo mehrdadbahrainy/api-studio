@@ -1,17 +1,16 @@
 import {test,expect} from '@playwright/test';
 import {writePerformance} from '../performance/report.mjs';
+import {seedSidebarWorkspace} from '../helpers/sidebar-workspace.mjs';
 test.skip(!['before','after'].includes(process.env.API_STUDIO_SIDEBAR_AB),'Dedicated same-run sidebar comparison');
 const arm=process.env.API_STUDIO_SIDEBAR_AB,key='api-studio.workspace.v1';
 const metrics=['TaskDuration','ScriptDuration','LayoutDuration','RecalcStyleDuration'];
 for(const size of [13,503,2000])test('sidebar A/B '+arm+' '+size,async({page,browser})=>{
  test.setTimeout(240000);
  await page.setViewportSize({width:1280,height:850});await page.goto('/');
- await page.evaluate(({key,size})=>{
-  const w=JSON.parse(localStorage.getItem(key)),c=w.collections[0],r=c.requests[0];
-  c.requests=Array.from({length:size},(_,i)=>({...r,id:'ab-'+i,name:'AB request '+i}));
-  localStorage.setItem(key,JSON.stringify(w));
- },{key,size});await page.reload();
+ await seedSidebarWorkspace(page,size,'AB');
  await expect(page.locator('.request-nav')).toHaveCount(size);
+ await expect(page.locator('.request-name-input')).toHaveValue('AB request 0');
+ await expect(page.locator('.open-request-tab')).toHaveCount(1);
  const cdp=await page.context().newCDPSession(page);await cdp.send('Performance.enable',{timeDomain:'timeTicks'});
  const values={},errors=[];const onError=e=>errors.push(e.name);page.on('pageerror',onError);
  const add=(k,v)=>{expect(Number.isFinite(v)&&v>=0).toBe(true);(values[k]??=[]).push(v);};
@@ -64,7 +63,7 @@ for(const size of [13,503,2000])test('sidebar A/B '+arm+' '+size,async({page,bro
    await measure('visibleDiscard','.close-discard','discard',record);
    await paint();
   }
-  expect(errors).toEqual([]);expect(Object.values(values).every(v=>v.length===20)).toBe(true);
+  expect(errors).toEqual([]);expect(Object.keys(values)).toHaveLength(48);expect(Object.values(values).every(v=>v.length===20)).toBe(true);
   expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).collections[0].requests.length,key)).toBe(size);
  }finally{
   await writePerformance('sidebar-ab-'+arm+'-'+size,values,{arm,sourceRef:arm==='before'?'375b8ec8307696aa291d9a0700f8f7a2ad49954e':process.env.GITHUB_SHA,browser:browser.version(),savedRequestCount:size,dom,pageErrors:errors.length,clock:'Same runner sequential old/new production builds; programmatic event to observed DOM predicate and two rAF, CDP metrics overlap, excludes role queries. Transition settling outside window; not actual presentation.'});
