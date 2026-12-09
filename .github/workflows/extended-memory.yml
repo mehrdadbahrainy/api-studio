@@ -12,7 +12,7 @@ permissions:
 jobs:
   extended-memory:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       API_STUDIO_MEMORY_CYCLES: '500'
     steps:
@@ -28,6 +28,10 @@ jobs:
         env:
           API_STUDIO_HEAP_INVESTIGATION: '1'
         run: npm run test:memory -- heap-investigation.spec.mjs lifecycle-investigation.spec.mjs svg-investigation.spec.mjs
+      - name: Measure long undo history and tab ownership
+        env:
+          API_STUDIO_HEAP_INVESTIGATION: '1'
+        run: npm run test:memory -- undo-investigation.spec.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
