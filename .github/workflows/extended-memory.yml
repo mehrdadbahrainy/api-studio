@@ -24,6 +24,10 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: npm run test:memory -- extended.spec.mjs
+      - name: Compare synthetic heap snapshots and retaining paths
+        env:
+          API_STUDIO_HEAP_INVESTIGATION: '1'
+        run: npm run test:memory -- heap-investigation.spec.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
