@@ -22,6 +22,10 @@ jobs:
         env:
           API_STUDIO_PERFORMANCE: '1'
         run: npm run test:memory -- performance-baseline.spec.mjs
+      - name: Measure pure workspace operations
+        run: |
+          npx tsc -p tsconfig.core-tests.json
+          node tests/performance/core-baseline.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

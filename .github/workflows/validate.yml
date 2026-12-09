@@ -228,6 +228,14 @@ jobs:
           path: test-results/native-memory/*.json
           if-no-files-found: warn
           retention-days: 14
+      - name: Upload native performance baseline
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-performance-baseline
+          path: test-results/performance/*.json
+          if-no-files-found: warn
+          retention-days: 30
       - name: Remove CI-only WebView2 debugging policy
         if: always()
         shell: pwsh

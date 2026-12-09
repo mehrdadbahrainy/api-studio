@@ -1,6 +1,9 @@
 import {answerDialog} from '../helpers/dialog.mjs';
 import {nativeMemoryAcceptance} from './native-memory.mjs';
 import {nativeScenarioMemory} from './native-scenario-memory.mjs';
+import {nativePerformance} from './native-performance.mjs';
+import {writePerformance} from '../performance/report.mjs';
+import {performance} from 'node:perf_hooks';
 /**
  * Native WebView2 acceptance test for the exact installed Windows CI build.
  * Runs on a disposable GitHub-hosted Windows runner. CDP is enabled exclusively via
@@ -266,6 +269,7 @@ async function start(port) {
 
 async function main() {
   console.log('Starting installed Windows application (first run)');
+  const firstStarted=performance.now();
   let page = await start(19321);
   const legacy = {
     version:1,
@@ -288,6 +292,7 @@ async function main() {
   };
 
   await expect(page.locator('.vault-backdrop')).toBeHidden({timeout:30_000});
+  const firstStartupMs=performance.now()-firstStarted;
   console.log('PASS: fresh installed Windows desktop opens without an app passphrase');
   await nativeMemoryAcceptance(page,spawned.pid);
   await stop();page=await start(19321);
@@ -570,6 +575,19 @@ async function main() {
   const recovered=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('read_protected_workspace'));
   if(recovered!==committed)throw new Error('Committed workspace changed after forced process termination');
   console.log('PASS: forced native process termination releases workspace ownership and preserves committed data');
+  const startup={firstLaunch:[firstStartupMs],restart:[]};
+  try{
+    for(let i=0;i<12;i++){
+      await stop();
+      const t=performance.now();page=await start(19321);
+      await expect(page.locator('.vault-backdrop')).toBeHidden({timeout:30000});
+      await expect(page.getByRole('button',{name:'Send',exact:true})).toBeEnabled();
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      if(i>=2)startup.restart.push(performance.now()-t);
+    }
+  }finally{await writePerformance('native-startup',startup,{clock:'Process spawn to CDP app-shell/vault readiness; first launch excludes two-frame wait, restart includes it; polling 1200 ms and reused profile/OS caches; not cold machine startup'});}
+  await page.getByRole('tab',{name:'Collections'}).click();
+  await nativePerformance(page);
 
 }
 

@@ -21,6 +21,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          name: cli-performance-baseline
+          path: test-results/performance/*.json
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
           name: cli-memory
           path: test-results/cli-memory/*.json
           if-no-files-found: warn

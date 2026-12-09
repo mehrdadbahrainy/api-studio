@@ -7,6 +7,8 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
+import {performance} from 'node:perf_hooks';
+import {writePerformance} from '../performance/report.mjs';
 const require=createRequire(import.meta.url);
 const {parseProject,projectRuntime}=require('../../.cli-dist/project-format.js');
 const {runScenario}=require('../../.cli-dist/scenario-runner.js');
@@ -41,6 +43,7 @@ const project={format:'api-studio-project',version:1,folders:[],collections:[{id
 const raw=JSON.stringify(project),file=join(dir,'project.json');
 await writeFile(file,raw);
 const results=[];
+const timings={engineSuccess:[],engineFailure:[],engineCancel:[],processSuccess:[],processValidate:[]};
 function verify(mode,r){const expected={success:[6,0,0,0],failure:[0,1,1,0],cancel:[0,0,1,1]}[mode];assert.deepEqual([r.passed,r.failed,r.skipped,r.cancelled],expected);}
 async function cycle(mode){
  const parsed=parseProject(raw),workspace=projectRuntime(parsed,'local',()=>undefined);
@@ -77,7 +80,7 @@ try{
   try{
    for(let i=0;i<5;i++)await cycle(mode);
    samples.push({cycle:0,...await settle()});
-   for(let i=1;i<=100;i++){await cycle(mode);completed=i;if(i%25===0)samples.push({cycle:i,...await settle()});}
+   for(let i=1;i<=100;i++){const start=performance.now();await cycle(mode);timings['engine'+mode[0].toUpperCase()+mode.slice(1)].push(performance.now()-start);completed=i;if(i%25===0)samples.push({cycle:i,...await settle()});}
    assert.equal(samples.length,5);
   }finally{
    const report={schemaVersion:1,kind:'shared-engine',mode,completed,samples,peakActive,node:process.version,platform:process.platform};
@@ -90,6 +93,7 @@ try{
  const runs=[];
  for(let i=0;i<20;i++){
   const json=join(dir,'run-'+i+'.json'),xml=join(dir,'run-'+i+'.xml');
+  const processStarted=performance.now();
   const child=spawn(process.execPath,[cli,'run',file,'--scenario','success','--env','local','--json',json,'--junit',xml],{stdio:['ignore','pipe','pipe']});
   let peakRssBytes=0,peakHwmBytes=0,observations=0,stdout='',stderr='',done=false;
   child.stdout.on('data',d=>stdout+=d);child.stderr.on('data',d=>stderr+=d);
@@ -105,12 +109,19 @@ try{
     }catch(error){if(error.code!=='ENOENT'&&error.code!=='ESRCH')throw error;}
     await new Promise(r=>setTimeout(r,5));
    }
-   const exit=await completion;assert.deepEqual(exit,{code:0,signal:null});assert.ok(observations>0);
+   const exit=await completion;timings.processSuccess.push(performance.now()-processStarted);assert.deepEqual(exit,{code:0,signal:null});assert.ok(observations>0);
    const report=await readFile(json,'utf8'),junit=await readFile(xml,'utf8');
    verify('success',JSON.parse(report));assert.ok(![stdout,stderr,report,junit].some(s=>s.includes(token)));
    runs.push({run:i+1,peakRssBytes,peakHwmBytes,observations,exitCode:exit.code});
   }finally{clearTimeout(guard);if(!done)child.kill('SIGKILL');}
  }
+ for(let i=0;i<23;i++){
+  const before=hits,t=performance.now();
+  const child=spawn(process.execPath,[cli,'validate',file],{stdio:'ignore'});
+  const guard=setTimeout(()=>child.kill('SIGKILL'),30000);
+  try{const code=await new Promise((ok,fail)=>{child.once('error',fail);child.once('close',ok);});assert.equal(code,0);assert.equal(hits,before);if(i>=3)timings.processValidate.push(performance.now()-t);}finally{clearTimeout(guard);}
+ }
+ await writePerformance('cli-latency',timings,{clock:'Node monotonic wall time, engine includes parsing, network, assertions and report serialization; process success includes spawn, polling and exit, validate includes spawn and exit'});
  await save('cli-process',{schemaVersion:1,kind:'actual-cli',completed:runs.length,runs,node:process.version,platform:process.platform});
 }finally{
  server.closeAllConnections();await new Promise(ok=>server.close(ok));await rm(dir,{recursive:true,force:true});
