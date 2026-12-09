@@ -6,7 +6,7 @@ import {captureSnapshot,snapshotIndex,compareSnapshots} from './heap-snapshot.mj
 
 test.skip(process.env.API_STUDIO_TRANSFER_MEMORY!=='1','Dedicated transfer memory investigation only');
 const key='api-studio.workspace.v1',count=100;
-const labels=['native:HTMLAnchorElement','native:blink::HTMLAnchorElement','object:HTMLAnchorElement','native:Blob','object:Blob','native:FileReader','object:FileReader','object:ArrayBuffer','native:blink::UndoStep','code'];
+const labels=['object:HTMLInputElement','native:HTMLAnchorElement','native:blink::HTMLAnchorElement','object:HTMLAnchorElement','native:Blob','object:Blob','native:FileReader','object:FileReader','object:ArrayBuffer','native:blink::UndoStep','code'];
 const request={id:'r',collectionId:'c',name:'Saved request',method:'POST',url:'http://127.0.0.1:4311/echo',params:[],headers:[],bodyMode:'json',body:JSON.stringify({fixture:'x'.repeat(600000)}),formData:[],authMode:'none',bearerToken:'',basicUsername:'',basicPassword:''};
 const workspace={version:1,collections:[{id:'c',name:'Memory fixture',requests:[request]}],environments:[],selectedEnvironmentId:null,history:[],scenarios:[{id:'s',name:'Memory flow',stopOnFailure:true,steps:[{id:'step',requestId:'r',assertions:[{kind:'status-equals',expected:200}],extractions:[]}]}]};
 const postman={info:{name:'Memory import',schema:'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'},item:[{name:'Imported request',request:{method:'POST',url:'http://127.0.0.1:4311/echo',body:{mode:'raw',raw:request.body}}}]};
@@ -34,16 +34,12 @@ async function openProject(page){
  return page.getByRole('dialog',{name:'Portable projects'});
 }
 async function download(page,action,filename,verify){
- const [file]=await Promise.all([page.waitForEvent('download'),action()]);
+ const [file]=await Promise.all([page.waitForEvent('download',{timeout:15000}),action()]);
  try{expect(file.suggestedFilename()).toBe(filename);await verify(await readFile(await file.path(),'utf8'));}finally{await file.delete();}
 }
-async function cycle(page,mode,i){
+async function cycle(page,mode,i,inputMethod){
  if(mode==='bare-download'){
-  await download(page,()=>page.evaluate(()=>{
-   const url=URL.createObjectURL(new Blob(['x'.repeat(600000)],{type:'text/plain'}));
-   const a=document.createElement('a');a.href=url;a.download='qa.txt';
-   try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),500);}
-  }),'qa.txt',raw=>expect(raw.length).toBe(600000));
+  await download(page,()=>page.getByRole('button',{name:'Download fixture'}).click(),'qa.txt',raw=>expect(raw.length).toBe(600000));
  }else if(mode==='workspace-export'){
   await page.getByRole('button',{name:'Workspace actions'}).click();
   await page.getByRole('button',{name:'Export workspace as JSON'}).click();
@@ -60,7 +56,7 @@ async function cycle(page,mode,i){
   });
   await d.getByRole('button',{name:'Close project'}).click();
   const next=await openProject(page);
-  await next.getByLabel('Open project JSON',{exact:true}).setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(exported)});
+  await selectFile(next.getByLabel('Open project JSON',{exact:true}),exported,inputMethod);
   await expect(next.getByRole('status')).toContainText('Project opened');
   await expect(next.getByRole('checkbox')).not.toBeChecked();
   await expect(next.getByRole('button',{name:'Download project JSON'})).toBeDisabled();
@@ -69,7 +65,7 @@ async function cycle(page,mode,i){
  }else{
   await page.getByRole('button',{name:'Workspace actions'}).click();
   const fixture=mode==='invalid-import'?'{invalid':JSON.stringify(mode==='postman-cancel'?postman:workspace);
-  await page.locator('.import-choice input[type=file]').setInputFiles({name:'qa.json',mimeType:'application/json',buffer:Buffer.from(fixture)});
+  await selectFile(page.locator('.import-choice input[type=file]'),fixture,inputMethod);
   if(mode==='invalid-import')await expect(page.getByRole('alert')).toContainText('Invalid JSON file');
   else{
    const dialog=page.getByRole('dialog',{name:'Confirm workspace import'});
@@ -89,10 +85,39 @@ async function cycle(page,mode,i){
   expect(actual.environments).toEqual([]);expect(actual.history).toEqual([]);expect(actual.scenarios).toHaveLength(1);
  }
 }
-for(const mode of ['bare-download','workspace-export','project-roundtrip','postman-cancel','invalid-import','restore']){
- test('transfer memory '+mode,async({page,browser})=>{
+async function selectFile(locator,text,method){
+ if(method==='playwright'){
+  await locator.setInputFiles({name:'qa.json',mimeType:'application/json',buffer:Buffer.from(text)});
+ }else{
+  // Exercise the identical real change handler and FileReader with no
+  // Playwright file-upload command and no persistent remote element handle.
+  await locator.evaluate((input,raw)=>{
+   const transfer=new DataTransfer();
+   transfer.items.add(new File([raw],'qa.json',{type:'application/json'}));
+   input.files=transfer.files;
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+   input.dispatchEvent(new Event('change',{bubbles:true}));
+  },text);
+ }
+}
+for(const [mode,inputMethod] of [
+ ['bare-download','none'],['workspace-export','none'],
+ ...['project-roundtrip','postman-cancel','invalid-import','restore'].flatMap(mode=>[['playwright'],['in-page']].map(([method])=>[mode,method]))
+]){
+ const name=mode+'-'+inputMethod;
+ test('transfer memory '+name,async({page,browser})=>{
   test.setTimeout(360000);
-  if(mode==='bare-download')await page.goto('about:blank');else await seed(page);
+  if(mode==='bare-download'){
+   await page.goto('about:blank');
+   await page.setContent('<button id="download">Download fixture</button>');
+   await page.evaluate(()=>{
+    document.querySelector('#download').addEventListener('click',()=>{
+     const url=URL.createObjectURL(new Blob(['x'.repeat(600000)],{type:'text/plain'}));
+     const a=document.createElement('a');a.href=url;a.download='qa.txt';
+     try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),500);}
+    });
+   });
+  }else await seed(page);
   await installCounters(page);
   const session=await page.context().newCDPSession(page);
   const errors=[];const onError=e=>errors.push(e.name);page.on('pageerror',onError);
@@ -103,9 +128,9 @@ for(const mode of ['bare-download','workspace-export','project-roundtrip','postm
    return {cycle,...await collectRendererSample(session,'cycle-'+cycle),connectedNodes:await collectConnectedNodes(page),downloads:await counters(page)};
   }
   try{
-   for(let i=0;i<5;i++)await cycle(page,mode,i);
+   for(let i=0;i<5;i++)await cycle(page,mode,i,inputMethod);
    samples.push(await sample(0));const before=snapshotIndex(await captureSnapshot(session));
-   for(let i=1;i<=count;i++){await cycle(page,mode,i);completed=i;if(i%25===0)samples.push(await sample(i));}
+   for(let i=1;i<=count;i++){await cycle(page,mode,i,inputMethod);completed=i;if(i%25===0)samples.push(await sample(i));}
    expect(samples).toHaveLength(5);expect(errors).toEqual([]);
    const a=samples[0].downloads,b=samples.at(-1).downloads;
    const expected=['bare-download','workspace-export','project-roundtrip'].includes(mode)?count:0;
@@ -120,9 +145,9 @@ for(const mode of ['bare-download','workspace-export','project-roundtrip','postm
   }finally{
    try{
     const metrics=['heapUsedBytes','nodes','connectedNodes','documents','listeners'];
-    const report={schemaVersion:1,mode,count,completed,browserVersion:browser.version(),samples,comparison,detached,afterIdle,pageErrors:errors.length,growth:samples.length>=3?Object.fromEntries(metrics.map(k=>[k,growthWindows(samples,k)])):null};
+    const report={schemaVersion:2,mode,inputMethod,count,completed,browserVersion:browser.version(),samples,comparison,detached,afterIdle,pageErrors:errors.length,growth:samples.length>=3?Object.fromEntries(metrics.map(k=>[k,growthWindows(samples,k)])):null};
     await mkdir('test-results/memory',{recursive:true});
-    await writeFile('test-results/memory/transfer-'+mode+'.json',JSON.stringify(report,null,2)+'\n');
+    await writeFile('test-results/memory/transfer-'+name+'.json',JSON.stringify(report,null,2)+'\n');
     console.log('TRANSFER_MEMORY '+JSON.stringify(report));
    }finally{page.off('pageerror',onError);await session.detach().catch(()=>{});}
   }
