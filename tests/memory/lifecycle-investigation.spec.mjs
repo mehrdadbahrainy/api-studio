@@ -42,19 +42,6 @@ async function persistentCycle(page,mode,i){
  await page.getByRole('button',{name:'Discard changes'}).click();
  await expect(f).toHaveValue('Existing request');
 }
-async function appCycle(page){
- await page.getByRole('button',{name:'Open new request tab'}).click();
- await page.getByRole('button',{name:'Close tab Untitled request'}).click();
- await page.getByRole('button',{name:'Discard changes'}).click();
- await expect(page.getByRole('tablist',{name:'Open requests'}).getByRole('tab')).toHaveCount(1);
-}
-async function resourceCounts(page){
- return page.evaluate(()=>{
-  const entries=performance.getEntriesByType('resource');
-  const svg=entries.filter(e=>{try{return new URL(e.name).pathname.endsWith('/assets/lucide.svg');}catch{return false;}});
-  return {total:entries.length,svg:svg.length,svgTransferBytes:svg.reduce((n,e)=>n+e.transferSize,0),svgEncodedBytes:svg.reduce((n,e)=>n+e.encodedBodySize,0)};
- });
-}
 for(const mode of ['keyboard','fill','input']){
  test('persistent input control '+mode,async({page,browser})=>{
   const session=await page.context().newCDPSession(page);
@@ -68,39 +55,4 @@ for(const mode of ['keyboard','fill','input']){
   }finally{await session.detach().catch(()=>{});}
  });
 }
-for(const mode of ['default','local-symbols']){
- test('resource timing and SVG control '+mode,async({page,browser})=>{
-  await page.goto('/');await expect(page.getByRole('button',{name:'Send',exact:true})).toBeVisible();
-  // Test-only rewrite of SVG references to same-document symbols. No production
-  // mutation or network interception; only the known local sprite is read.
-  if(mode==='local-symbols')await page.evaluate(async()=>{
-   const response=await fetch('assets/lucide.svg');
-   if(!response.ok)throw Error('Missing local sprite');
-   const xml=new DOMParser().parseFromString(await response.text(),'image/svg+xml');
-   if(xml.querySelector('parsererror')||!xml.querySelector('symbol'))throw Error('Invalid local sprite');
-   const sprite=document.createElementNS('http://www.w3.org/2000/svg','svg');
-   sprite.setAttribute('aria-hidden','true');sprite.style.cssText='position:absolute;width:0;height:0;overflow:hidden';
-   for(const symbol of xml.querySelectorAll('symbol'))sprite.append(document.importNode(symbol,true));
-   document.body.prepend(sprite);
-   const rewrite=root=>{
-    if(root.nodeType!==1)return;
-    const uses=[...(root.matches('use')?[root]:[]),...root.querySelectorAll('use')];
-    for(const use of uses){const href=use.getAttribute('href');if(href?.startsWith('assets/lucide.svg#'))use.setAttribute('href',href.slice('assets/lucide.svg'.length));}
-   };
-   rewrite(document.body);
-   const observer=new MutationObserver(records=>{for(const r of records){if(r.type==='attributes')rewrite(r.target);else for(const node of r.addedNodes)rewrite(node);}});
-   observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['href']});
-  });
-  for(let i=0;i<10;i++)await appCycle(page);
-  await page.evaluate(()=>{performance.setResourceTimingBufferSize(2000);performance.clearResourceTimings();});
-  const session=await page.context().newCDPSession(page);
-  try{
-   const baseline=await sample(page,session,'baseline'),before=snapshotIndex(await captureSnapshot(session));
-   const initialResources=await resourceCounts(page);
-   for(let i=0;i<100;i++)await appCycle(page);
-   const finalResources=await resourceCounts(page),final=await sample(page,session,'final');
-   const comparison=compareSnapshots(before,await captureSnapshot(session),labels);
-   await report('svg-'+mode,{schemaVersion:1,mode,completed:100,browserVersion:browser.version(),baseline,final,initialResources,finalResources,comparison,detached:await collectDetachedNodeSummary(session)});
-  }finally{await session.detach().catch(()=>{});}
- });
-}
+// Post-DOM SVG mutation experiment superseded by svg-investigation.spec.mjs.

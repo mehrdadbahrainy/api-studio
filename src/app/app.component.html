@@ -5,50 +5,50 @@
       <div class="brand-names"><strong>api<span>studio</span></strong><small>REST CLIENT</small></div>
       <div class="brand-ver">v{{version}}</div>
       <button type="button" class="sidebar-toggle icon-button" (click)="toggleSidebar()" [title]="sidebarCollapsed?'Expand sidebar':'Collapse sidebar'" [attr.aria-label]="sidebarCollapsed?'Expand sidebar':'Collapse sidebar'" [attr.aria-expanded]="!sidebarCollapsed">
-        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use [attr.href]="sidebarCollapsed?'assets/lucide.svg#panel-left-open':'assets/lucide.svg#panel-left-close'"></use></svg>
+        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use [attr.href]="sidebarCollapsed?'#api-studio-icon-panel-left-open':'#api-studio-icon-panel-left-close'"></use></svg>
       </button>
     </div>
 
     <div class="workspace-title"><span class="eyebrow">WORKSPACE</span><strong>Personal workspace</strong><span class="offline-label"><i></i> {{isDesktop?(vaultMode==='system'?'Windows protected storage':'Encrypted local vault'):'Browser local storage'}}</span></div>
     <div class="sidebar-tabs" role="tablist" aria-label="Sidebar views">
-      <button type="button" [class.selected]="sidebarTab==='collections'" (click)="setSidebarTab('collections')" title="Collections" [attr.aria-selected]="sidebarTab==='collections'" role="tab" aria-label="Collections"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#folder"></use></svg><span>Collections</span></button>
-      <button type="button" [class.selected]="sidebarTab==='history'" (click)="setSidebarTab('history')" title="History" [attr.aria-selected]="sidebarTab==='history'" role="tab" aria-label="History"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#history"></use></svg><span>History</span></button>
-      <button type="button" [class.selected]="sidebarTab==='scenarios'" (click)="setSidebarTab('scenarios')" title="Scenarios" [attr.aria-selected]="sidebarTab==='scenarios'" role="tab" aria-label="Scenarios"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#list-checks"></use></svg><span>Scenarios</span></button>
+      <button type="button" [class.selected]="sidebarTab==='collections'" (click)="setSidebarTab('collections')" title="Collections" [attr.aria-selected]="sidebarTab==='collections'" role="tab" aria-label="Collections"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-folder"></use></svg><span>Collections</span></button>
+      <button type="button" [class.selected]="sidebarTab==='history'" (click)="setSidebarTab('history')" title="History" [attr.aria-selected]="sidebarTab==='history'" role="tab" aria-label="History"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-history"></use></svg><span>History</span></button>
+      <button type="button" [class.selected]="sidebarTab==='scenarios'" (click)="setSidebarTab('scenarios')" title="Scenarios" [attr.aria-selected]="sidebarTab==='scenarios'" role="tab" aria-label="Scenarios"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-list-checks"></use></svg><span>Scenarios</span></button>
     </div>
     <div class="sidebar-scroll">
       @if (sidebarTab==='collections') {
         <div class="sidebar-heading"><span>YOUR COLLECTIONS <b>{{workspace.collections.length}}</b></span><div class="sidebar-heading-actions">
-          <button type="button" class="subtle-icon" (click)="setAllCollectionsExpanded(false)" title="Collapse all collections" aria-label="Collapse all collections"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#chevrons-up"></use></svg></button>
-          <button type="button" class="subtle-icon" (click)="setAllCollectionsExpanded(true)" title="Expand all collections" aria-label="Expand all collections"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#chevrons-down"></use></svg></button>
-          <button type="button" class="subtle-icon" (click)="createFolder()" title="New folder" aria-label="New folder"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#folder"></use></svg></button>
-          <button type="button" class="subtle-icon new-collection-action" (click)="showCreateCollection=true" title="New collection" aria-label="New collection"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#plus"></use></svg></button>
+          <button type="button" class="subtle-icon" (click)="setAllCollectionsExpanded(false)" title="Collapse all collections" aria-label="Collapse all collections"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-chevrons-up"></use></svg></button>
+          <button type="button" class="subtle-icon" (click)="setAllCollectionsExpanded(true)" title="Expand all collections" aria-label="Expand all collections"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-chevrons-down"></use></svg></button>
+          <button type="button" class="subtle-icon" (click)="createFolder()" title="New folder" aria-label="New folder"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-folder"></use></svg></button>
+          <button type="button" class="subtle-icon new-collection-action" (click)="showCreateCollection=true" title="New collection" aria-label="New collection"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-plus"></use></svg></button>
         </div></div>
-        <label class="search-box"><svg class="ui-icon search-symbol" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#search"></use></svg><input [(ngModel)]="filter" placeholder="Filter requests..." aria-label="Filter requests"></label>
+        <label class="search-box"><svg class="ui-icon search-symbol" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-search"></use></svg><input [(ngModel)]="filter" placeholder="Filter requests..." aria-label="Filter requests"></label>
         @if (showCreateCollection) {
-          <form class="inline-new" (submit)="$event.preventDefault();createCollection()"><input [(ngModel)]="newCollectionName" name="newCollectionName" placeholder="Collection name" maxlength="120" autofocus><button type="submit">Add</button><button type="button" (click)="showCreateCollection=false" class="icon-button" aria-label="Cancel collection"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#x"></use></svg></button></form>
+          <form class="inline-new" (submit)="$event.preventDefault();createCollection()"><input [(ngModel)]="newCollectionName" name="newCollectionName" placeholder="Collection name" maxlength="120" autofocus><button type="submit">Add</button><button type="button" (click)="showCreateCollection=false" class="icon-button" aria-label="Cancel collection"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-x"></use></svg></button></form>
         }
         @for (entry of navigationItems; track entry.key) {
           @if(entry.folder;as folder){
             <div class="folder-tree-row" [style.padding-left.px]="entry.depth*13">
               <button type="button" class="folder-tree-toggle" (click)="toggleFolder(folder.id)"
                 [attr.aria-expanded]="isFolderExpanded(folder.id)" [attr.aria-label]="(isFolderExpanded(folder.id)?'Collapse folder ':'Expand folder ')+folder.name">
-                <svg class="ui-icon folder-chevron" viewBox="0 0 24 24" aria-hidden="true"><use [attr.href]="isFolderExpanded(folder.id)?'assets/lucide.svg#chevron-down':'assets/lucide.svg#chevron-right'"></use></svg>
-                <svg class="ui-icon folder-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#folder"></use></svg>
+                <svg class="ui-icon folder-chevron" viewBox="0 0 24 24" aria-hidden="true"><use [attr.href]="isFolderExpanded(folder.id)?'#api-studio-icon-chevron-down':'#api-studio-icon-chevron-right'"></use></svg>
+                <svg class="ui-icon folder-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-folder"></use></svg>
                 <span class="truncate">{{folder.name}}</span>
               </button>
-              <button type="button" class="folder-delete icon-button" (click)="deleteFolder(folder)" [attr.aria-label]="'Remove folder '+folder.name" title="Remove folder but keep its Collections"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#x"></use></svg></button>
+              <button type="button" class="folder-delete icon-button" (click)="deleteFolder(folder)" [attr.aria-label]="'Remove folder '+folder.name" title="Remove folder but keep its Collections"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-x"></use></svg></button>
             </div>
           }@else if(entry.collection;as collection){
             <div class="collection-group" [style.margin-left.px]="entry.depth*13" [class.collection-is-collapsed]="!isCollectionExpanded(collection.id)">
               <div class="collection-title" [title]="collection.name">
                 <button type="button" class="collection-toggle" (click)="toggleCollection(collection.id)" [attr.aria-expanded]="isCollectionExpanded(collection.id)" [attr.aria-controls]="'collection-requests-'+collection.id" [attr.aria-label]="(isCollectionExpanded(collection.id)?'Collapse ':'Expand ')+collection.name">
-                  <svg class="ui-icon collection-chevron" viewBox="0 0 24 24" aria-hidden="true"><use [attr.href]="isCollectionExpanded(collection.id)?'assets/lucide.svg#chevron-down':'assets/lucide.svg#chevron-right'"></use></svg>
-                  <svg class="ui-icon folder-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#folder"></use></svg>
+                  <svg class="ui-icon collection-chevron" viewBox="0 0 24 24" aria-hidden="true"><use [attr.href]="isCollectionExpanded(collection.id)?'#api-studio-icon-chevron-down':'#api-studio-icon-chevron-right'"></use></svg>
+                  <svg class="ui-icon folder-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-folder"></use></svg>
                   <span class="truncate">{{entry.label}}</span>
                   <small>{{collection.requests.length}}</small>
                 </button>
-                <button type="button" class="collection-move icon-button" (click)="moveCollectionToFolder(collection)" [attr.aria-label]="'Move collection '+collection.name+' to folder'" title="Move to folder"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#arrow-right"></use></svg></button>
-                <button class="collection-delete icon-button" type="button" (click)="deleteCollection(collection)" [attr.aria-label]="'Delete ' + collection.name" title="Delete collection"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#trash-2"></use></svg></button>
+                <button type="button" class="collection-move icon-button" (click)="moveCollectionToFolder(collection)" [attr.aria-label]="'Move collection '+collection.name+' to folder'" title="Move to folder"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-arrow-right"></use></svg></button>
+                <button class="collection-delete icon-button" type="button" (click)="deleteCollection(collection)" [attr.aria-label]="'Delete ' + collection.name" title="Delete collection"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-trash-2"></use></svg></button>
               </div>
               @if (isCollectionExpanded(collection.id)) {
                 <div class="collection-requests" [id]="'collection-requests-'+collection.id">
@@ -68,21 +68,21 @@
         }
       } @else if(sidebarTab==='scenarios') {
         <div class="sidebar-heading"><span>SCENARIOS <b>{{workspace.scenarios?.length??0}}</b></span>
-          <button type="button" class="subtle-icon" (click)="createScenario()" title="New scenario" aria-label="New scenario" [disabled]="vaultLocked"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#plus"></use></svg></button></div>
+          <button type="button" class="subtle-icon" (click)="createScenario()" title="New scenario" aria-label="New scenario" [disabled]="vaultLocked"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-plus"></use></svg></button></div>
         @for(scenario of workspace.scenarios??[];track scenario.id){
           <div class="scenario-nav-entry">
             <button type="button" class="scenario-nav-link" (click)="openScenario(scenario)" [title]="scenario.name" [attr.aria-label]="'Open scenario '+scenario.name">
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#list-checks"></use></svg>
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-list-checks"></use></svg>
               <span class="truncate">{{scenario.name}}</span><small>{{scenario.steps.length}}</small>
             </button>
-            <button type="button" class="scenario-nav-delete" (click)="deleteScenario(scenario)" [attr.aria-label]="'Delete scenario '+scenario.name" title="Delete scenario"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#trash-2"></use></svg></button>
+            <button type="button" class="scenario-nav-delete" (click)="deleteScenario(scenario)" [attr.aria-label]="'Delete scenario '+scenario.name" title="Delete scenario"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-trash-2"></use></svg></button>
           </div>
         } @empty {
           <p class="scenario-empty">No saved scenarios yet. Build a test flow from your saved API requests.</p>
           <button type="button" class="scenario-new-button" (click)="createScenario()">+ Create scenario</button>
         }
       } @else {
-        <div class="sidebar-heading"><span>RECENT REQUESTS <b>{{workspace.history.length}}</b></span><button type="button" class="subtle-icon" (click)="clearHistory()" title="Clear history" aria-label="Clear history"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#trash-2"></use></svg></button></div>
+        <div class="sidebar-heading"><span>RECENT REQUESTS <b>{{workspace.history.length}}</b></span><button type="button" class="subtle-icon" (click)="clearHistory()" title="Clear history" aria-label="Clear history"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-trash-2"></use></svg></button></div>
         @for (historyItem of workspace.history; track historyItem.id) {
           <button type="button" class="history-item" (click)="selectHistory(historyItem)" [title]="historyItem.request.url">
             <span class="method-mini" [ngClass]="methodStyle(historyItem.request.method)">{{historyItem.request.method}}</span>
@@ -104,11 +104,11 @@
     <header class="topbar">
       <div class="crumbs"><span>Workspace</span><span class="crumb-sep">/</span><strong>{{requestTitle}}</strong></div>
       <div class="top-actions">
-        <button type="button" class="environment-button" (click)="toggleEnvironmentDialog()" aria-label="Edit environments"><svg class="ui-icon env-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#settings"></use></svg><span>{{activeEnvironment?.name??'No environment'}}</span><svg class="ui-icon downchevron" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#chevron-down"></use></svg></button>
-        <button type="button" class="header-icon-button help-top-button" (click)="openHelp()" title="Help and About" aria-label="Help and About"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#circle-help"></use></svg></button>
-        <button type="button" class="header-icon-button" title="New request (Ctrl+N)" aria-label="New request" (click)="newRequest()"><svg class="ui-icon" viewBox="0 0 24 24"><use href="assets/lucide.svg#plus"></use></svg></button>
+        <button type="button" class="environment-button" (click)="toggleEnvironmentDialog()" aria-label="Edit environments"><svg class="ui-icon env-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-settings"></use></svg><span>{{activeEnvironment?.name??'No environment'}}</span><svg class="ui-icon downchevron" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-chevron-down"></use></svg></button>
+        <button type="button" class="header-icon-button help-top-button" (click)="openHelp()" title="Help and About" aria-label="Help and About"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-circle-help"></use></svg></button>
+        <button type="button" class="header-icon-button" title="New request (Ctrl+N)" aria-label="New request" (click)="newRequest()"><svg class="ui-icon" viewBox="0 0 24 24"><use href="#api-studio-icon-plus"></use></svg></button>
         <div class="menu-container">
-          <button type="button" class="header-icon-button ellipsis" (click)="toggleWorkspaceMenu()" [attr.aria-expanded]="showMenu" title="Workspace actions" aria-label="Workspace actions"><svg class="ui-icon" viewBox="0 0 24 24"><use href="assets/lucide.svg#ellipsis"></use></svg></button>
+          <button type="button" class="header-icon-button ellipsis" (click)="toggleWorkspaceMenu()" [attr.aria-expanded]="showMenu" title="Workspace actions" aria-label="Workspace actions"><svg class="ui-icon" viewBox="0 0 24 24"><use href="#api-studio-icon-ellipsis"></use></svg></button>
           @if (showMenu) {<div class="menu-popover"><button (click)="openProjectManager()">Portable projects (CLI / Git)</button><button (click)="exportWorkspace()">Export workspace as JSON</button><label class="import-choice">Import JSON (API Studio / Postman)<input type="file" accept=".json,application/json" (change)="importWorkspace($event)" hidden></label><button (click)="duplicateRequest();closePopup()">Duplicate request</button>@if(isDesktop){<button (click)="showSecurityDialog=true;securityError='';closePopup()">Security settings</button>}<button (click)="openHelp()">Help &amp; About</button><button (click)="openHelp();checkUpdates()">Check for updates</button>@if(isSaved){<button class="danger" (click)="deleteRequest();closePopup()">Delete saved request</button>}</div>}
         </div>
       </div>
@@ -127,26 +127,26 @@
           </button>
           <button type="button" class="close-request-tab" [attr.aria-label]="'Close tab '+tab.draft.name"
             title="Close tab (Ctrl+W)" (click)="requestCloseTab(tab.key)">
-            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#x"></use></svg>
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-x"></use></svg>
           </button>
         </div>
       }
       <button type="button" class="new-request-tab" (click)="newRequest()" title="Open new request tab" aria-label="Open new request tab">
-        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#plus"></use></svg>
+        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-plus"></use></svg>
       </button>
     </nav>
     <div class="page-content">
       <div class="headline">
         <div><p class="kicker">REQUEST BUILDER</p><h1><input class="request-name-input" [value]="draft.name" (input)="draft.name=$any($event.target).value" maxlength="160" aria-label="Request name" placeholder="Untitled request"><span class="draft-indicator" [class.is-dirty]="activeRequestTab && isTabDirty(activeRequestTab)">{{activeRequestTab && isTabDirty(activeRequestTab)?'Unsaved changes':'Saved'}}</span></h1><p class="subline">Create, send, and inspect HTTP requests. Everything stays on your device.</p></div>
-        <div class="headline-actions"><label class="collection-selector" title="Selecting another Collection and saving moves this request"><span>Save to / Move</span><select [ngModel]="activeCollectionId" (ngModelChange)="onCollectionSelection($event)" aria-label="Destination collection">@for(collection of workspace.collections;track collection.id){<option [ngValue]="collection.id">{{collection.name}}</option>}</select></label><button type="button" class="button outline" (click)="renameCurrentRequest()">Rename</button><button type="button" class="button outline" (click)="duplicateRequest()">Duplicate</button><button type="button" class="button outline" (click)="saveRequest()" title="Save request (Ctrl+S)"><svg class="ui-icon" viewBox="0 0 24 24"><use href="assets/lucide.svg#save"></use></svg> Save request</button></div>
+        <div class="headline-actions"><label class="collection-selector" title="Selecting another Collection and saving moves this request"><span>Save to / Move</span><select [ngModel]="activeCollectionId" (ngModelChange)="onCollectionSelection($event)" aria-label="Destination collection">@for(collection of workspace.collections;track collection.id){<option [ngValue]="collection.id">{{collection.name}}</option>}</select></label><button type="button" class="button outline" (click)="renameCurrentRequest()">Rename</button><button type="button" class="button outline" (click)="duplicateRequest()">Duplicate</button><button type="button" class="button outline" (click)="saveRequest()" title="Save request (Ctrl+S)"><svg class="ui-icon" viewBox="0 0 24 24"><use href="#api-studio-icon-save"></use></svg> Save request</button></div>
       </div>
 
       @if (storageRecoveryRequired) {<div class="alert warning" role="alert">{{recoveryWarning}}</div>}
-      @if (warning && !storageRecoveryRequired) {<div class="alert warning"><span>!</span>{{warning}}<button type="button" (click)="warning=''" aria-label="Dismiss warning"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#x"></use></svg></button></div>}
+      @if (warning && !storageRecoveryRequired) {<div class="alert warning"><span>!</span>{{warning}}<button type="button" (click)="warning=''" aria-label="Dismiss warning"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-x"></use></svg></button></div>}
       @if (!isDesktop) {<div class="alert info"><span>i</span><span>Browser preview: cross-origin requests are subject to CORS. The desktop app sends requests through Tauri's native HTTP client.</span></div>}
-      @if (updateStatus?.updateAvailable) {<div class="alert update-available" role="status"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#arrow-up-circle"></use></svg><span>New version {{updateStatus?.latestVersion}} is available.</span><button type="button" class="button outline" (click)="openHelp()">View update</button></div>}
-      @if (updateInfo && !updateStatus?.updateAvailable) {<div class="alert info"><span>i</span><span>{{updateInfo}} <a [href]="releasesPage" (click)="openProjectLink($event,releasesPage)" target="_blank" rel="noopener noreferrer">GitHub Releases</a></span><button type="button" (click)="updateInfo=''" aria-label="Dismiss update status"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#x"></use></svg></button></div>}
-      @if (error) {<div class="alert error" role="alert"><span>!</span><span>{{error}}</span><button type="button" (click)="error=''" aria-label="Dismiss error"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#x"></use></svg></button></div>}
+      @if (updateStatus?.updateAvailable) {<div class="alert update-available" role="status"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-arrow-up-circle"></use></svg><span>New version {{updateStatus?.latestVersion}} is available.</span><button type="button" class="button outline" (click)="openHelp()">View update</button></div>}
+      @if (updateInfo && !updateStatus?.updateAvailable) {<div class="alert info"><span>i</span><span>{{updateInfo}} <a [href]="releasesPage" (click)="openProjectLink($event,releasesPage)" target="_blank" rel="noopener noreferrer">GitHub Releases</a></span><button type="button" (click)="updateInfo=''" aria-label="Dismiss update status"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-x"></use></svg></button></div>}
+      @if (error) {<div class="alert error" role="alert"><span>!</span><span>{{error}}</span><button type="button" (click)="error=''" aria-label="Dismiss error"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-x"></use></svg></button></div>}
 
         <app-request-editor [draft]="draft" [editorTab]="editorTab" [running]="running" [isDesktop]="isDesktop" (tabChange)="editorTab=$event" (sendRequested)="send()" (cancel)="cancelRequest()" (notice)="inform($event)"/>
         <app-response-viewer [tabKey]="activeTabKey" [response]="response" [responseNotice]="responseNotice" [retainedBytes]="retainedResponseBytes" [budgetBytes]="maxResponseBytes" (clearResponse)="clearCurrentResponse()" (clearAll)="clearAllResponses()" [responseTab]="responseTab" [responseMode]="responseMode" [running]="running" [error]="error" (tabChange)="responseTab=$event" (modeChange)="responseMode=$event" (notice)="inform($event)"/>
@@ -160,7 +160,7 @@
     <section class="modal help-about-dialog" role="dialog" aria-modal="true" aria-labelledby="about-heading" (click)="$event.stopPropagation()">
       <header class="modal-heading">
         <div><p class="kicker">HELP &amp; ABOUT</p><h2 id="about-heading">API Studio</h2><p>Local-first REST API client for developers, built with Angular and Tauri.</p></div>
-        <button class="modal-close" type="button" (click)="showHelp=false" aria-label="Close Help and About"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#x"></use></svg></button>
+        <button class="modal-close" type="button" (click)="showHelp=false" aria-label="Close Help and About"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-x"></use></svg></button>
       </header>
       <div class="modal-body help-about-content">
         <div class="help-version-row">
@@ -215,9 +215,9 @@
 @if(showEnvironments){
   <div class="modal-backdrop" (click)="!workspaceBusy && (showEnvironments=false)">
     <section class="modal" role="dialog" aria-modal="true" aria-labelledby="env-heading" (click)="$event.stopPropagation()">
-      <header class="modal-heading"><div><p class="kicker">WORKSPACE SETTINGS</p><h2 id="env-heading">Manage environments</h2><p>Variables are substituted locally before sending a request.</p></div><button type="button" class="modal-close" (click)="!workspaceBusy && (showEnvironments=false)" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#x"></use></svg></button></header>
+      <header class="modal-heading"><div><p class="kicker">WORKSPACE SETTINGS</p><h2 id="env-heading">Manage environments</h2><p>Variables are substituted locally before sending a request.</p></div><button type="button" class="modal-close" (click)="!workspaceBusy && (showEnvironments=false)" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-x"></use></svg></button></header>
       <div class="modal-body"><div class="modal-options"><label>Active environment<select [ngModel]="workspace.selectedEnvironmentId??''" (ngModelChange)="changeEnvironment($event)"><option value="">No environment</option>@for(env of workspace.environments;track env.id){<option [value]="env.id">{{env.name}}</option>}</select></label><button class="button outline" (click)="createEnvironment()">+ Add environment</button></div>
-        @if(activeEnvironment;as env){<div class="env-card"><div class="env-card-head"><label>Environment name<input [value]="env.name" (input)="updateEnvironmentField(env,'name',$any($event.target).value)" aria-label="Environment name"></label><button type="button" class="danger-link" (click)="removeEnvironment(env.id)">Delete</button></div><div class="kv-table"><div class="kv-head"><span></span><span>VARIABLE</span><span>VALUE</span><span></span></div>@for(variable of env.variables;track variable.id){<div class="kv-row"><label class="check-wrap"><input type="checkbox" [checked]="variable.enabled" (change)="updateEnvironmentField(variable,'enabled',$any($event.target).checked)" aria-label="Enable variable"></label><input [value]="variable.key" (input)="updateEnvironmentField(variable,'key',$any($event.target).value)" placeholder="name" aria-label="Variable name"><input [value]="variable.value" (input)="updateEnvironmentField(variable,'value',$any($event.target).value)" placeholder="value" aria-label="Variable value"><button class="remove-row" (click)="editEnvironmentRows(env.variables,variable.id)" aria-label="Remove variable"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#x"></use></svg></button></div>}</div><button class="add-row-button" (click)="editEnvironmentRows(env.variables)">+ Add variable</button></div>}
+        @if(activeEnvironment;as env){<div class="env-card"><div class="env-card-head"><label>Environment name<input [value]="env.name" (input)="updateEnvironmentField(env,'name',$any($event.target).value)" aria-label="Environment name"></label><button type="button" class="danger-link" (click)="removeEnvironment(env.id)">Delete</button></div><div class="kv-table"><div class="kv-head"><span></span><span>VARIABLE</span><span>VALUE</span><span></span></div>@for(variable of env.variables;track variable.id){<div class="kv-row"><label class="check-wrap"><input type="checkbox" [checked]="variable.enabled" (change)="updateEnvironmentField(variable,'enabled',$any($event.target).checked)" aria-label="Enable variable"></label><input [value]="variable.key" (input)="updateEnvironmentField(variable,'key',$any($event.target).value)" placeholder="name" aria-label="Variable name"><input [value]="variable.value" (input)="updateEnvironmentField(variable,'value',$any($event.target).value)" placeholder="value" aria-label="Variable value"><button class="remove-row" (click)="editEnvironmentRows(env.variables,variable.id)" aria-label="Remove variable"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-x"></use></svg></button></div>}</div><button class="add-row-button" (click)="editEnvironmentRows(env.variables)">+ Add variable</button></div>}
         @else {<div class="no-body">Choose an environment or add one to start editing variables.</div>}
         <div class="modal-warning">{{isDesktop?(vaultMode==='system'?'Windows protects desktop variables for your user account.':'Desktop variables are stored in your password-protected encrypted vault.'):'Browser variables are stored without encryption.'}} Workspace JSON exports are unencrypted and may contain credentials.</div>
       </div><footer class="modal-footer"><button class="button primary" (click)="finishEnvironmentEditing()">Done</button></footer>
@@ -231,7 +231,7 @@
     <section class="modal" role="dialog" aria-modal="true" aria-labelledby="security-heading" (click)="$event.stopPropagation()">
       <header class="modal-heading">
         <div><p class="kicker">WORKSPACE SECURITY</p><h2 id="security-heading">Security settings</h2><p>Windows protects your workspace automatically. You can add an app passphrase if you prefer.</p></div>
-        <button class="modal-close" type="button" (click)="!securityWorking && (showSecurityDialog=false)" [disabled]="securityWorking" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/lucide.svg#x"></use></svg></button>
+        <button class="modal-close" type="button" (click)="!securityWorking && (showSecurityDialog=false)" [disabled]="securityWorking" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-x"></use></svg></button>
       </header>
       <div class="modal-body">
         @if(vaultMode==='system'){

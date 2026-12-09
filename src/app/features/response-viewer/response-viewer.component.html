@@ -17,7 +17,7 @@
               <button type="button" [class.active]="responseMode==='raw'" (click)="modeChange.emit('raw')">Raw</button>
             </div>
           }
-          <button type="button" class="copy-button" (click)="copyResponse()" [disabled]="!response"><svg class="ui-icon" viewBox="0 0 24 24"><use href="assets/lucide.svg#copy"></use></svg> Copy</button>
+          <button type="button" class="copy-button" (click)="copyResponse()" [disabled]="!response"><svg class="ui-icon" viewBox="0 0 24 24"><use href="#api-studio-icon-copy"></use></svg> Copy</button>
           <button type="button" class="copy-button" (click)="saveResponse()" [disabled]="!response || response.binary">Save response</button>
         </div>
         <div class="large-response-note" aria-label="Response memory budget">Retained responses: {{bytes(retainedBytes)}} / {{bytes(budgetBytes)}} (estimated string storage)

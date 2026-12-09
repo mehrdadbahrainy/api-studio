@@ -55,7 +55,9 @@ async function tabCycle(page,mode,i,baselineTabs){
    await field.focus();await field.press('ControlOrMeta+a');await field.pressSequentially(name);
  }else if(mode==='input')await field.evaluate((el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));},name);
  await expect(field).toHaveValue(name);
- await page.getByRole('button',{name:'Close tab '+name,exact:true}).click();
+ const close=page.getByRole('button',{name:'Close tab '+name,exact:true});
+ await expect(close.locator('use')).toHaveAttribute('href','#api-studio-icon-x');
+ await close.click();
  await page.getByRole('button',{name:'Discard changes'}).click();
  await expect(page.getByRole('tablist',{name:'Open requests'}).getByRole('tab')).toHaveCount(baselineTabs);
 }
@@ -69,6 +71,8 @@ export async function nativeMemoryAcceptance(page,rootPid){
  if(process.env.GITHUB_ACTIONS!=='true'||process.env.API_STUDIO_DISPOSABLE_RUNNER!=='1')throw Error('Disposable native CI only');
  const session=await page.context().newCDPSession(page);
  const count=100,reports=[];
+ await expect(page.locator('#api-studio-icon-sprite')).toHaveCount(1);
+ await expect(page.getByRole('button',{name:'Open new request tab'}).locator('use')).toHaveAttribute('href','#api-studio-icon-plus');
  const tabs=page.getByRole('tablist',{name:'Open requests'}).getByRole('tab');
  const baselineTabs=await tabs.count();
  if(baselineTabs!==1)throw Error('Native memory requires fresh one-tab workspace');
@@ -106,8 +110,14 @@ export async function nativeMemoryAcceptance(page,rootPid){
    await mkdir('test-results/native-memory',{recursive:true});
    await writeFile('test-results/native-memory/'+mode+'.json',JSON.stringify(report,null,2)+'\\n');
    console.log('NATIVE_MEMORY '+JSON.stringify(report));
+   expect(samples.at(-1).svg.networkEvents-samples[0].svg.networkEvents).toBe(0);
+   expect(samples.at(-1).svg.entries).toBe(0);
   }
   expect(reports).toHaveLength(3);
+  expect(networkEvents).toBe(0);
+  expect(await page.locator('use[href*="assets/lucide.svg#"]').count()).toBe(0);
+  const invalid=await page.locator('svg.ui-icon use').evaluateAll(uses=>uses.filter(u=>{const h=u.getAttribute('href');return !h?.startsWith('#api-studio-icon-')||document.getElementById(h.slice(1))?.localName!=='symbol';}).length);
+  expect(invalid).toBe(0);
   console.log('PASS: native desktop memory diagnostics completed 300 measured tab cycles');
  }finally{
   await session.send('Network.disable').catch(()=>{});

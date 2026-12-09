@@ -21,19 +21,19 @@ async function sample(page,session,label){
 async function cycle(page,inline){
  await page.getByRole('button',{name:'Open new request tab'}).click();
  const close=page.getByRole('button',{name:'Close tab Untitled request'});
- if(inline)await expect(close.locator('use')).toHaveAttribute('href','#x');
+ if(inline)await expect(close.locator('use')).toHaveAttribute('href','#api-studio-icon-x');
  await close.click();
  await page.getByRole('button',{name:'Discard changes'}).click();
  await expect(page.getByRole('tablist',{name:'Open requests'}).getByRole('tab')).toHaveCount(1);
 }
-for(const variant of [{name:'external-no-store',port:4200},{name:'external-cache',port:4201},{name:'inline-before-dom',port:4202}]){
+for(const variant of [{name:'external-no-store',port:4202},{name:'external-cache',port:4201},{name:'production-inline',port:4200}]){
  test('pre-DOM SVG comparison '+variant.name,async({page,browser,request})=>{
-  const origin='http://127.0.0.1:'+variant.port,inline=variant.port===4202;
+  const origin='http://127.0.0.1:'+variant.port,inline=variant.port===4200;
   const startServer=await stats(request,origin);
   await page.goto(origin);await expect(page.getByRole('button',{name:'Send',exact:true})).toBeVisible();
   if(inline){
-   await expect(page.locator('symbol[id="x"]')).toHaveCount(1);
-   await expect(page.getByRole('button',{name:'Open new request tab'}).locator('use')).toHaveAttribute('href','#plus');
+   await expect(page.locator('symbol[id="api-studio-icon-x"]')).toHaveCount(1);
+   await expect(page.getByRole('button',{name:'Open new request tab'}).locator('use')).toHaveAttribute('href','#api-studio-icon-plus');
   }
   for(let i=0;i<10;i++)await cycle(page,inline);
   await page.evaluate(()=>{performance.setResourceTimingBufferSize(2000);performance.clearResourceTimings();});
@@ -48,6 +48,8 @@ for(const variant of [{name:'external-no-store',port:4200},{name:'external-cache
    await mkdir('test-results/memory',{recursive:true});
    await writeFile('test-results/memory/svg-pre-dom-'+variant.name+'.json',JSON.stringify(result,null,2)+'\n');
    console.log('SVG_PRE_DOM '+JSON.stringify(result));
+   if(!inline)expect(finalServer.requests-startServer.requests).toBeGreaterThan(0);
+   if(variant.name==='external-no-store')expect(finalServer.requests-initialServer.requests).toBeGreaterThan(0);
    if(inline){
     expect(finalServer.requests-startServer.requests).toBe(0);
     expect(finalTiming.entries).toBe(0);
