@@ -154,7 +154,7 @@ jobs:
     name: Download MSI artifact and test install/uninstall
     needs: desktop-windows
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -220,6 +220,14 @@ jobs:
         env:
           API_STUDIO_DISPOSABLE_RUNNER: '1'
         run: node tests/desktop/native-smoke.mjs
+      - name: Upload native memory diagnostics
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-memory-diagnostics
+          path: test-results/native-memory/*.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Remove CI-only WebView2 debugging policy
         if: always()
         shell: pwsh

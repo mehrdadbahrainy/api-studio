@@ -1,4 +1,5 @@
 import {answerDialog} from '../helpers/dialog.mjs';
+import {nativeMemoryAcceptance} from './native-memory.mjs';
 /**
  * Native WebView2 acceptance test for the exact installed Windows CI build.
  * Runs on a disposable GitHub-hosted Windows runner. CDP is enabled exclusively via
@@ -287,6 +288,9 @@ async function main() {
 
   await expect(page.locator('.vault-backdrop')).toBeHidden({timeout:30_000});
   console.log('PASS: fresh installed Windows desktop opens without an app passphrase');
+  await nativeMemoryAcceptance(page,spawned.pid);
+  await stop();page=await start(19321);
+  await expect(page.locator('.vault-backdrop')).toBeHidden({timeout:30000});
   // About is available offline. Links are restricted to the official repository
   // and open via the OS browser, never via embedded untrusted HTML.
   await page.getByRole('button',{name:'Help and About'}).click();

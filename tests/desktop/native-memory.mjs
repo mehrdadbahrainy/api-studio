@@ -1,0 +1,117 @@
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {expect} from '@playwright/test';
+import {collectRendererSample,collectConnectedNodes,collectDetachedNodeSummary,growthWindows} from '../memory/renderer-metrics.mjs';
+
+const exec=promisify(execFile);
+// Enumerate only the installed application's process tree. Never log command
+// lines, profile paths or unrelated system processes. Private bytes and working
+// set are different measurements; summing working sets can double-count pages.
+export async function collectNativeProcesses(rootPid){
+ if(process.platform!=='win32'||!Number.isInteger(rootPid)||rootPid<=0)throw Error('Native Windows PID required');
+ const script=`
+ $ErrorActionPreference='Stop'
+ $all=@(Get-CimInstance Win32_Process)
+ $root=[int]$env:QA_ROOT_PID
+ $ids=[System.Collections.Generic.HashSet[int]]::new()
+ [void]$ids.Add($root)
+ do {
+   $changed=$false
+   foreach($p in $all){
+     if($ids.Contains([int]$p.ParentProcessId) -and $ids.Add([int]$p.ProcessId)){$changed=$true}
+   }
+ } while($changed)
+ $result=@(foreach($p in $all){
+   if(!$ids.Contains([int]$p.ProcessId)){continue}
+   $live=Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue
+   if($null -eq $live){continue}
+   $kind='other'
+   if($p.ProcessId -eq $root){$kind='host'}
+   elseif($p.Name -ieq 'msedgewebview2.exe'){
+     $kind='webview-browser'
+     if($p.CommandLine -match '(?:^|\\s)--type=([^\\s"]+)'){
+       $t=$Matches[1]
+       if($t -in @('renderer','gpu-process','utility','crashpad-handler')){$kind='webview-'+$t}
+       else{$kind='webview-other'}
+     }
+   }
+   [pscustomobject]@{pid=[int]$p.ProcessId;parentPid=[int]$p.ParentProcessId;kind=$kind;privateBytes=[long]$live.PrivateMemorySize64;workingSetBytes=[long]$live.WorkingSet64;handles=[int]$live.HandleCount;threads=[int]$live.Threads.Count}
+ })
+ ConvertTo-Json -InputObject $result -Depth 3 -Compress
+ `;
+ const {stdout}=await exec('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{env:{...process.env,QA_ROOT_PID:String(rootPid)},windowsHide:true,timeout:30000,maxBuffer:1024*1024});
+ const processes=JSON.parse(stdout);
+ if(!Array.isArray(processes)||!processes.some(p=>p.pid===rootPid&&p.kind==='host')||!processes.some(p=>p.kind==='webview-renderer'))throw Error('Missing host or WebView2 renderer in owned process tree');
+ for(const p of processes)for(const k of ['privateBytes','workingSetBytes','handles','threads'])if(!Number.isFinite(p[k])||p[k]<0)throw Error('Invalid native process metric '+k);
+ const aggregate=items=>({count:items.length,privateBytes:items.reduce((n,p)=>n+p.privateBytes,0),workingSetBytes:items.reduce((n,p)=>n+p.workingSetBytes,0),handles:items.reduce((n,p)=>n+p.handles,0),threads:items.reduce((n,p)=>n+p.threads,0)});
+ return {processes,host:aggregate(processes.filter(p=>p.kind==='host')),webview:aggregate(processes.filter(p=>p.kind.startsWith('webview-'))),renderer:aggregate(processes.filter(p=>p.kind==='webview-renderer')),total:aggregate(processes)};
+}
+async function tabCycle(page,mode,i,baselineTabs){
+ await page.getByRole('button',{name:'Open new request tab'}).click();
+ const field=page.getByRole('textbox',{name:'Request name'});
+ const name=mode==='none'?'Untitled request':'Native memory '+i;
+ if(mode==='keyboard'){
+   await field.focus();await field.press('ControlOrMeta+a');await field.pressSequentially(name);
+ }else if(mode==='input')await field.evaluate((el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));},name);
+ await expect(field).toHaveValue(name);
+ await page.getByRole('button',{name:'Close tab '+name,exact:true}).click();
+ await page.getByRole('button',{name:'Discard changes'}).click();
+ await expect(page.getByRole('tablist',{name:'Open requests'}).getByRole('tab')).toHaveCount(baselineTabs);
+}
+async function timing(page){
+ return page.evaluate(()=>{
+  const entries=performance.getEntriesByType('resource').filter(e=>{try{return new URL(e.name).pathname.endsWith('/assets/lucide.svg');}catch{return false;}});
+  return {entries:entries.length,transferBytes:entries.reduce((n,e)=>n+e.transferSize,0),encodedBytes:entries.reduce((n,e)=>n+e.encodedBodySize,0)};
+ });
+}
+export async function nativeMemoryAcceptance(page,rootPid){
+ if(process.env.GITHUB_ACTIONS!=='true'||process.env.API_STUDIO_DISPOSABLE_RUNNER!=='1')throw Error('Disposable native CI only');
+ const session=await page.context().newCDPSession(page);
+ const count=100,reports=[];
+ const tabs=page.getByRole('tablist',{name:'Open requests'}).getByRole('tab');
+ const baselineTabs=await tabs.count();
+ if(baselineTabs!==1)throw Error('Native memory requires fresh one-tab workspace');
+ let networkEvents=0,cacheEvents=0,finished=0,failed=0,encodedBytes=0;
+ const tracked=new Set(),cache=new Set();
+ const onRequest=e=>{try{if(new URL(e.request.url).pathname.endsWith('/assets/lucide.svg')){networkEvents++;tracked.add(e.requestId);}}catch{}};
+ const markCache=id=>{if(tracked.has(id)&&!cache.has(id)){cache.add(id);cacheEvents++;}};
+ const onCache=e=>markCache(e.requestId);
+ const onResponse=e=>{if(e.response.fromDiskCache||e.response.fromPrefetchCache||e.response.fromServiceWorker)markCache(e.requestId);};
+ const onFinished=e=>{if(tracked.delete(e.requestId)){finished++;encodedBytes+=e.encodedDataLength;cache.delete(e.requestId);}};
+ const onFailed=e=>{if(tracked.delete(e.requestId)){failed++;cache.delete(e.requestId);}};
+ const handlers=[['Network.requestWillBeSent',onRequest],['Network.requestServedFromCache',onCache],['Network.responseReceived',onResponse],['Network.loadingFinished',onFinished],['Network.loadingFailed',onFailed]];
+ for(const [name,handler] of handlers)session.on(name,handler);
+ try{
+  await session.send('Network.enable');
+  const version=await session.send('Browser.getVersion');
+  // One application process, sequential workloads; not independent fresh profiles.
+  // This measures real accumulated desktop behaviour, not a Linux browser proxy.
+  for(const mode of ['none','keyboard','input']){
+   for(let i=0;i<10;i++)await tabCycle(page,mode,'warm-'+i,baselineTabs);
+   await page.evaluate(()=>{performance.setResourceTimingBufferSize(2000);performance.clearResourceTimings();});
+   const samples=[];
+   async function sample(cycle){
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const renderer=await collectRendererSample(session,'cycle-'+cycle);
+    const connectedNodes=await collectConnectedNodes(page);
+    const native=await collectNativeProcesses(rootPid);
+    return {cycle,renderer:{...renderer,connectedNodes},native,svg:{networkEvents,cacheEvents,finished,failed,encodedBytes,...await timing(page)}};
+   }
+   samples.push(await sample(0));
+   for(let i=1;i<=count;i++){await tabCycle(page,mode,i,baselineTabs);if(i%25===0)samples.push(await sample(i));}
+   expect(samples).toHaveLength(5);
+   const report={schemaVersion:1,mode,count,completed:count,platform:process.platform,runtime:version.product,samples,detached:await collectDetachedNodeSummary(session),growth:{heap:growthWindows(samples.map(s=>({cycle:s.cycle,value:s.renderer.heapUsedBytes})),'value'),hostPrivate:growthWindows(samples.map(s=>({cycle:s.cycle,value:s.native.host.privateBytes})),'value'),webviewPrivate:growthWindows(samples.map(s=>({cycle:s.cycle,value:s.native.webview.privateBytes})),'value')}};
+   reports.push(report);
+   await mkdir('test-results/native-memory',{recursive:true});
+   await writeFile('test-results/native-memory/'+mode+'.json',JSON.stringify(report,null,2)+'\\n');
+   console.log('NATIVE_MEMORY '+JSON.stringify(report));
+  }
+  expect(reports).toHaveLength(3);
+  console.log('PASS: native desktop memory diagnostics completed 300 measured tab cycles');
+ }finally{
+  await session.send('Network.disable').catch(()=>{});
+  for(const [name,handler] of handlers)session.off(name,handler);
+  await session.detach().catch(()=>{});
+ }
+}
