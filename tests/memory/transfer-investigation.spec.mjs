@@ -40,6 +40,19 @@ async function download(page,action,filename,verify){
 async function cycle(page,mode,i,inputMethod){
  if(mode==='bare-download'){
   await download(page,()=>page.getByRole('button',{name:'Download fixture'}).click(),'qa.txt',raw=>expect(raw.length).toBe(600000));
+  // Match a completed user download, not a burst of outstanding Blob URLs.
+  await drain(page);
+ }else if(mode==='scenario-export'){
+  await page.getByRole('tab',{name:'Scenarios'}).click();
+  await page.getByRole('button',{name:'Open scenario Memory flow'}).click();
+  const d=page.getByRole('dialog',{name:'Scenario Builder'});
+  await d.getByRole('button',{name:'Run scenario'}).click();await answerDialog(page,true);
+  await expect(d.getByRole('status',{name:'Scenario test results'})).toContainText('1 Passed');
+  await download(page,()=>d.getByRole('button',{name:'Export redacted report'}).click(),'api-studio-scenario-report.json',raw=>{
+   expect(JSON.parse(raw)).toMatchObject({passed:1,failed:0,skipped:0,cancelled:0});
+   expect(raw).not.toContain('scenarioId');expect(raw).not.toContain(request.body);
+  });
+  await d.getByRole('button',{name:'Close',exact:true}).click();await expect(d).toHaveCount(0);
  }else if(mode==='workspace-export'){
   await page.getByRole('button',{name:'Workspace actions'}).click();
   await page.getByRole('button',{name:'Export workspace as JSON'}).click();
@@ -101,15 +114,14 @@ async function selectFile(locator,text,method){
  }
 }
 for(const [mode,inputMethod] of [
- ['bare-download','none'],['workspace-export','none'],
+ ['bare-download','none'],['workspace-export','none'],['scenario-export','none'],
  ...['project-roundtrip','postman-cancel','invalid-import','restore'].flatMap(mode=>[['playwright'],['in-page']].map(([method])=>[mode,method]))
 ]){
  const name=mode+'-'+inputMethod;
  test('transfer memory '+name,async({page,browser})=>{
   test.setTimeout(360000);
   if(mode==='bare-download'){
-   await page.goto('about:blank');
-   await page.setContent('<button id="download">Download fixture</button>');
+   await page.goto('/__memory_download_control');
    await page.evaluate(()=>{
     document.querySelector('#download').addEventListener('click',()=>{
      const url=URL.createObjectURL(new Blob(['x'.repeat(600000)],{type:'text/plain'}));
@@ -133,19 +145,20 @@ for(const [mode,inputMethod] of [
    for(let i=1;i<=count;i++){await cycle(page,mode,i,inputMethod);completed=i;if(i%25===0)samples.push(await sample(i));}
    expect(samples).toHaveLength(5);expect(errors).toEqual([]);
    const a=samples[0].downloads,b=samples.at(-1).downloads;
-   const expected=['bare-download','workspace-export','project-roundtrip'].includes(mode)?count:0;
+   const expected=['bare-download','workspace-export','project-roundtrip','scenario-export'].includes(mode)?count:0;
    expect(b.created-a.created).toBe(expected);expect(b.revoked-a.revoked).toBe(expected);
    expect(b.live).toBe(0);expect(b.unknownRevokes).toBe(0);
    comparison=compareSnapshots(before,await captureSnapshot(session),labels);
-   detached=await collectDetachedNodeSummary(session);
-   // Test-only idle window after all URL revocations; not a production delay.
+   // Only enumerate detached nodes once, after URL drain and idle; the inspector
+   // can itself retain nodes. Keep the final comparable sample before census.
    await page.waitForTimeout(2000);
    await collectRendererSample(session,'after-idle');
-   afterIdle=await collectDetachedNodeSummary(session);
+   detached=await collectDetachedNodeSummary(session);
+   afterIdle=detached;
   }finally{
    try{
     const metrics=['heapUsedBytes','nodes','connectedNodes','documents','listeners'];
-    const report={schemaVersion:2,mode,inputMethod,count,completed,browserVersion:browser.version(),samples,comparison,detached,afterIdle,pageErrors:errors.length,growth:samples.length>=3?Object.fromEntries(metrics.map(k=>[k,growthWindows(samples,k)])):null};
+    const report={schemaVersion:3,mode,inputMethod,count,completed,browserVersion:browser.version(),samples,comparison,detached,afterIdle,pageErrors:errors.length,growth:samples.length>=3?Object.fromEntries(metrics.map(k=>[k,growthWindows(samples,k)])):null};
     await mkdir('test-results/memory',{recursive:true});
     await writeFile('test-results/memory/transfer-'+name+'.json',JSON.stringify(report,null,2)+'\n');
     console.log('TRANSFER_MEMORY '+JSON.stringify(report));

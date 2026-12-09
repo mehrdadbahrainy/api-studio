@@ -13,6 +13,10 @@ for(const variant of variants){
 http.createServer(async(req,res)=>{
   try{
     const pathname=decodeURIComponent(new URL(req.url,'http://127.0.0.1').pathname);
+    if(pathname==='/__memory_download_control'){
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+      res.end('<!doctype html><html lang="en"><title>Download control</title><body><button id="download">Download fixture</button></body></html>');return;
+    }
     if(pathname==='/__memory_sprite_stats'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(counters(variant.port)));return;}
     const file=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
     if(!file.startsWith(root+sep)||(await stat(file)).isFile()===false){res.writeHead(404);res.end();return;}
