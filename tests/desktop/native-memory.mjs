@@ -2,6 +2,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {expect} from '@playwright/test';
+import {collectWithRetry,validateNativeProcesses,COLLECTOR_TIMEOUT_MS} from './native-process-collector.mjs';
 import {collectRendererSample,collectConnectedNodes,collectDetachedNodeSummary,growthWindows} from '../memory/renderer-metrics.mjs';
 
 const exec=promisify(execFile);
@@ -12,7 +13,7 @@ export async function collectNativeProcesses(rootPid){
  if(process.platform!=='win32'||!Number.isInteger(rootPid)||rootPid<=0)throw Error('Native Windows PID required');
  const script=`
  $ErrorActionPreference='Stop'
- $all=@(Get-CimInstance Win32_Process)
+ $all=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CommandLine,CreationDate -OperationTimeoutSec 35)
  $root=[int]$env:QA_ROOT_PID
  $ids=[System.Collections.Generic.HashSet[int]]::new()
  [void]$ids.Add($root)
@@ -25,7 +26,10 @@ export async function collectNativeProcesses(rootPid){
  $result=@(foreach($p in $all){
    if(!$ids.Contains([int]$p.ProcessId)){continue}
    $live=Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue
-   if($null -eq $live){continue}
+   if($null -eq $live){throw 'Owned process exited during collection'}
+   $started=$live.StartTime.ToUniversalTime()
+   $created=$p.CreationDate.ToUniversalTime()
+   if([Math]::Abs(($started-$created).TotalMilliseconds) -gt 1000){throw 'Process identity changed during collection'}
    $kind='other'
    if($p.ProcessId -eq $root){$kind='host'}
    elseif($p.Name -ieq 'msedgewebview2.exe'){
@@ -36,16 +40,16 @@ export async function collectNativeProcesses(rootPid){
        else{$kind='webview-other'}
      }
    }
-   [pscustomobject]@{pid=[int]$p.ProcessId;parentPid=[int]$p.ParentProcessId;kind=$kind;privateBytes=[long]$live.PrivateMemorySize64;workingSetBytes=[long]$live.WorkingSet64;handles=[int]$live.HandleCount;threads=[int]$live.Threads.Count}
+   [pscustomobject]@{pid=[int]$p.ProcessId;parentPid=[int]$p.ParentProcessId;kind=$kind;startedAtUnixMs=([DateTimeOffset]$started).ToUnixTimeMilliseconds();privateBytes=[long]$live.PrivateMemorySize64;workingSetBytes=[long]$live.WorkingSet64;handles=[int]$live.HandleCount;threads=[int]$live.Threads.Count}
  })
  ConvertTo-Json -InputObject $result -Depth 3 -Compress
  `;
- const {stdout}=await exec('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{env:{...process.env,QA_ROOT_PID:String(rootPid)},windowsHide:true,timeout:30000,maxBuffer:1024*1024});
- const processes=JSON.parse(stdout);
- if(!Array.isArray(processes)||!processes.some(p=>p.pid===rootPid&&p.kind==='host')||!processes.some(p=>p.kind==='webview-renderer'))throw Error('Missing host or WebView2 renderer in owned process tree');
- for(const p of processes)for(const k of ['privateBytes','workingSetBytes','handles','threads'])if(!Number.isFinite(p[k])||p[k]<0)throw Error('Invalid native process metric '+k);
+ const {value:processes,attempts}=await collectWithRetry(async()=>{
+  const {stdout}=await exec('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{env:{...process.env,QA_ROOT_PID:String(rootPid)},windowsHide:true,timeout:COLLECTOR_TIMEOUT_MS,maxBuffer:1024*1024});
+  return validateNativeProcesses(JSON.parse(stdout),rootPid);
+ },{onAttempt:record=>console.log('NATIVE_COLLECTOR '+JSON.stringify(record))});
  const aggregate=items=>({count:items.length,privateBytes:items.reduce((n,p)=>n+p.privateBytes,0),workingSetBytes:items.reduce((n,p)=>n+p.workingSetBytes,0),handles:items.reduce((n,p)=>n+p.handles,0),threads:items.reduce((n,p)=>n+p.threads,0)});
- return {processes,host:aggregate(processes.filter(p=>p.kind==='host')),webview:aggregate(processes.filter(p=>p.kind.startsWith('webview-'))),renderer:aggregate(processes.filter(p=>p.kind==='webview-renderer')),total:aggregate(processes)};
+ return {processes,collector:{attempts},host:aggregate(processes.filter(p=>p.kind==='host')),webview:aggregate(processes.filter(p=>p.kind.startsWith('webview-'))),renderer:aggregate(processes.filter(p=>p.kind==='webview-renderer')),total:aggregate(processes)};
 }
 async function tabCycle(page,mode,i,baselineTabs){
  await page.getByRole('button',{name:'Open new request tab'}).click();
@@ -64,7 +68,7 @@ async function tabCycle(page,mode,i,baselineTabs){
 async function timing(page){
  return page.evaluate(()=>{
   const entries=performance.getEntriesByType('resource').filter(e=>{try{return new URL(e.name).pathname.endsWith('/assets/lucide.svg');}catch{return false;}});
-  return {entries:entries.length,transferBytes:entries.reduce((n,e)=>n+e.transferSize,0),encodedBytes:entries.reduce((n,e)=>n+e.encodedBodySize,0)};
+  return {entries:entries.length,transferBytes:entries.reduce((n,e)=>n+e.transferSize,0),timingEncodedBytes:entries.reduce((n,e)=>n+e.encodedBodySize,0)};
  });
 }
 export async function nativeMemoryAcceptance(page,rootPid){
@@ -100,7 +104,7 @@ export async function nativeMemoryAcceptance(page,rootPid){
     const renderer=await collectRendererSample(session,'cycle-'+cycle);
     const connectedNodes=await collectConnectedNodes(page);
     const native=await collectNativeProcesses(rootPid);
-    return {cycle,renderer:{...renderer,connectedNodes},native,svg:{networkEvents,cacheEvents,finished,failed,encodedBytes,...await timing(page)}};
+    return {cycle,renderer:{...renderer,connectedNodes},native,svg:{networkEvents,cacheEvents,finished,failed,cdpEncodedBytes:encodedBytes,...await timing(page)}};
    }
    samples.push(await sample(0));
    for(let i=1;i<=count;i++){await tabCycle(page,mode,i,baselineTabs);if(i%25===0)samples.push(await sample(i));}
