@@ -1,0 +1,31 @@
+name: Import export memory investigation
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/v0.4.0-cli-automation]
+    paths: ['.github/workflows/transfer-memory.yml']
+permissions:
+  contents: read
+jobs:
+  transfer-memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Measure import export and object URL release
+        env:
+          API_STUDIO_TRANSFER_MEMORY: '1'
+        run: npm run test:memory -- transfer-investigation.spec.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: transfer-memory
+          path: test-results/memory/transfer-*.json
+          if-no-files-found: warn
+          retention-days: 14
