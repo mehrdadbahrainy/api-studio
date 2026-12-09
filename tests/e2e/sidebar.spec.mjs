@@ -125,3 +125,55 @@ test('mobile sidebar can collapse without horizontal page overflow',async({page}
   await page.getByRole('button',{name:'Expand sidebar'}).click();
   await expect(page.getByRole('textbox',{name:'Filter requests'})).toBeVisible();
 });
+
+test('compact rail unmounts navigation and restores filter, collection state and editor draft',async({page})=>{
+ await page.setViewportSize({width:1280,height:850});await page.goto('/');
+ const filter=page.getByRole('textbox',{name:'Filter requests'});
+ await page.getByRole('button',{name:'Collapse Getting started'}).click();
+ await filter.fill('sample TODO');
+ await expect(page.locator('.request-nav')).toHaveCount(1);
+ await page.getByRole('button',{name:'New collection'}).click();
+ await page.getByPlaceholder('Collection name').fill('Unsubmitted name');
+ await page.getByRole('textbox',{name:'Request URL'}).fill('https://example.com/unsaved');
+ const toggle=page.locator('.sidebar-toggle');
+ await toggle.focus();await page.keyboard.press('Enter');
+ await expect(toggle).toHaveAttribute('aria-expanded','false');
+ await expect(toggle).toBeFocused();
+ await expect(page.locator('.sidebar-scroll').locator('*')).toHaveCount(0);
+ await expect(page.locator('.request-nav')).toHaveCount(0);
+ await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue('https://example.com/unsaved');
+ await page.keyboard.press('Enter');
+ await expect(toggle).toHaveAttribute('aria-expanded','true');
+ await expect(toggle).toBeFocused();
+ await expect(filter).toHaveValue('sample TODO');
+ await expect(page.getByPlaceholder('Collection name')).toHaveValue('Unsubmitted name');
+ await expect(page.locator('.request-nav')).toHaveCount(1);
+ await filter.fill('');
+ await expect(page.getByRole('button',{name:'Expand Getting started'})).toBeVisible();
+ await expect(page.locator('.request-nav')).toHaveCount(0);
+});
+test('compact rail restores scroll and does not duplicate navigation after repeated remounts',async({page})=>{
+ await page.setViewportSize({width:1280,height:850});await page.goto('/');
+ await page.evaluate(()=>{
+  const key='api-studio.workspace.v1',w=JSON.parse(localStorage.getItem(key)),c=w.collections[0],r=c.requests[0];
+  c.requests=Array.from({length:150},(_,i)=>({...r,id:'rail-'+i,name:'Rail request '+i}));
+  localStorage.setItem(key,JSON.stringify(w));
+ });
+ await page.reload();await expect(page.locator('.request-nav')).toHaveCount(150);
+ const scroll=page.locator('.sidebar-scroll'),toggle=page.locator('.sidebar-toggle');
+ await scroll.evaluate(el=>{el.scrollTop=1800;});
+ const offset=await scroll.evaluate(el=>el.scrollTop);expect(offset).toBeGreaterThan(1000);
+ for(let i=0;i<10;i++){
+  await toggle.click();await expect(scroll.locator('*')).toHaveCount(0);
+  await toggle.click();await expect(page.locator('.request-nav')).toHaveCount(150);
+  await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBe(offset);
+ }
+ await toggle.click();
+ await page.getByRole('tab',{name:'History'}).click();
+ await expect(scroll).toBeVisible();await expect(scroll).toContainText('Your recent requests will appear here.');
+ await expect(page.locator('.request-nav')).toHaveCount(0);
+ await page.getByRole('tab',{name:'Collections'}).click();await expect(page.locator('.request-nav')).toHaveCount(150);
+ await toggle.click();await page.reload();
+ await expect(toggle).toHaveAttribute('aria-expanded','false');await expect(scroll.locator('*')).toHaveCount(0);
+ await toggle.click();await expect(page.locator('.request-nav')).toHaveCount(150);
+});

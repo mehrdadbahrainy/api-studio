@@ -172,7 +172,7 @@ for(const size of [13,503,2000])for(const state of ['expanded','hidden','unmount
     }
    }
    expect(errors).toEqual([]);
-   await expect(page.locator('.request-nav')).toHaveCount(state.includes('unmounted')?0:size);
+   await expect(page.locator('.request-nav')).toHaveCount(state.includes('unmounted')||state==='hidden'?0:size);
    if(state.startsWith('hidden'))await expect(page.locator('.sidebar-scroll')).toBeHidden();
    else await expect(page.locator('.sidebar-scroll')).toBeVisible();
    expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).collections[0].requests.length,key)).toBe(size);

@@ -22,7 +22,7 @@ async function seed(page,size,state){
  if(state==='hidden'){
   await page.getByRole('button',{name:'Collapse sidebar',exact:true}).click();
   await expect(page.locator('.sidebar-scroll')).toBeHidden();
-  await expect(page.locator('.request-nav')).toHaveCount(size);
+  await expect(page.locator('.request-nav')).toHaveCount(0);
  }else if(state==='unmounted'){
   await page.getByRole('button',{name:'Collapse all collections'}).click();
   await expect(page.locator('.request-nav')).toHaveCount(0);
@@ -37,7 +37,7 @@ async function click(page,selector,mode){
  else await el.evaluate(node=>node.click());
 }
 async function verifyState(page,size,state){
- await expect(page.locator('.request-nav')).toHaveCount(state==='unmounted'?0:size);
+ await expect(page.locator('.request-nav')).toHaveCount(state==='unmounted'||state==='hidden'?0:size);
  if(state==='hidden')await expect(page.locator('.sidebar-scroll')).toBeHidden();
  else await expect(page.locator('.sidebar-scroll')).toBeVisible();
 }

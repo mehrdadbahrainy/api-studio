@@ -4,7 +4,7 @@
       <div class="brand-logo" title="API Studio"><span class="brand-code">&lt;/&gt;</span></div>
       <div class="brand-names"><strong>api<span>studio</span></strong><small>REST CLIENT</small></div>
       <div class="brand-ver">v{{version}}</div>
-      <button type="button" class="sidebar-toggle icon-button" (click)="toggleSidebar()" [title]="sidebarCollapsed?'Expand sidebar':'Collapse sidebar'" [attr.aria-label]="sidebarCollapsed?'Expand sidebar':'Collapse sidebar'" [attr.aria-expanded]="!sidebarCollapsed">
+      <button type="button" class="sidebar-toggle icon-button" (click)="toggleSidebar()" [title]="sidebarCollapsed?'Expand sidebar':'Collapse sidebar'" [attr.aria-label]="sidebarCollapsed?'Expand sidebar':'Collapse sidebar'" [attr.aria-expanded]="!sidebarCollapsed" aria-controls="workspace-navigation-content">
         <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use [attr.href]="sidebarCollapsed?'#api-studio-icon-panel-left-open':'#api-studio-icon-panel-left-close'"></use></svg>
       </button>
     </div>
@@ -15,7 +15,8 @@
       <button type="button" [class.selected]="sidebarTab==='history'" (click)="setSidebarTab('history')" title="History" [attr.aria-selected]="sidebarTab==='history'" role="tab" aria-label="History"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-history"></use></svg><span>History</span></button>
       <button type="button" [class.selected]="sidebarTab==='scenarios'" (click)="setSidebarTab('scenarios')" title="Scenarios" [attr.aria-selected]="sidebarTab==='scenarios'" role="tab" aria-label="Scenarios"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-list-checks"></use></svg><span>Scenarios</span></button>
     </div>
-    <div class="sidebar-scroll">
+    <div class="sidebar-scroll" id="workspace-navigation-content">
+      @if (!sidebarCollapsed) {
       @if (sidebarTab==='collections') {
         <div class="sidebar-heading"><span>YOUR COLLECTIONS <b>{{workspace.collections.length}}</b></span><div class="sidebar-heading-actions">
           <button type="button" class="subtle-icon" (click)="setAllCollectionsExpanded(false)" title="Collapse all collections" aria-label="Collapse all collections"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-chevrons-up"></use></svg></button>
@@ -90,6 +91,7 @@
             <span class="history-status" [class.ok]="historyItem.status!==null && historyItem.status<400">{{historyItem.status??'—'}}</span>
           </button>
         } @empty {<div class="sidebar-empty">Your recent requests will appear here.</div>}
+      }
       }
     </div>
     <div class="sidebar-bottom">

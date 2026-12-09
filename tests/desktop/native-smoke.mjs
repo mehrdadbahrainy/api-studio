@@ -326,8 +326,10 @@ async function main() {
   await expect(resize).toHaveAttribute('aria-valuenow','302');
   await page.getByRole('button',{name:'Collapse sidebar'}).click();
   await expect(page.locator('.sidebar')).toHaveClass(/is-collapsed/);
+  await expect(page.locator('.sidebar-scroll').locator('*')).toHaveCount(0);
   await page.getByRole('button',{name:'Expand sidebar'}).click();
   await expect(page.locator('.sidebar')).not.toHaveClass(/is-collapsed/);
+  await expect(page.locator('.request-nav')).toHaveCount(1);
   console.log('PASS: installed WebView2 collection disclosure and sidebar layout controls');
   await page.getByRole('textbox',{name:'Request URL'}).fill('http://127.0.0.1:4311/echo?modal=background');
   await page.getByRole('button',{name:'Help and About'}).click();

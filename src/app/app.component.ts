@@ -99,6 +99,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   pendingCloseTabKey:string|null=null;
   sidebarWidth=DEFAULT_SIDEBAR_WIDTH;
   sidebarCollapsed=false;
+  private sidebarScrollBeforeCollapse=0;
+  private restoreSidebarScroll=false;
   isResizingSidebar=false;
   collapsedCollectionIds=new Set<string>();
   collapsedFolderIds=new Set<string>();
@@ -174,6 +176,11 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       .filter(element=>element.tabIndex>=0 && element.getClientRects().length>0);
   }
   ngAfterViewChecked():void {
+    if(this.restoreSidebarScroll&&!this.sidebarCollapsed){
+      this.restoreSidebarScroll=false;
+      const scroll=document.querySelector<HTMLElement>('.sidebar-scroll');
+      if(scroll)scroll.scrollTop=this.sidebarScrollBeforeCollapse;
+    }
     const dialog=(document.querySelector<HTMLElement>('.shared-dialog') ?? document.querySelector<HTMLElement>('section[aria-modal="true"]'));
     const previousDialog=this.focusedDialog?.deref()??null;
     const background=this.lastBackgroundFocus?.deref();
@@ -547,10 +554,24 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       collapsedCollectionIds:[...this.collapsedCollectionIds]
     });
   }
-  toggleSidebar():void { this.sidebarCollapsed=!this.sidebarCollapsed;this.rememberLayout(); }
+  private setSidebarCollapsed(collapsed:boolean):void {
+    if(this.sidebarCollapsed===collapsed)return;
+    if(collapsed){
+      const scroll=document.querySelector<HTMLElement>('.sidebar-scroll');
+      this.sidebarScrollBeforeCollapse=scroll?.scrollTop??0;
+      this.restoreSidebarScroll=false;
+      // A focused descendant is about to be destroyed. Keep keyboard focus on
+      // the persistent rail control, not on a detached navigation element.
+      if(scroll?.contains(document.activeElement))
+        document.querySelector<HTMLElement>('.sidebar-toggle')?.focus({preventScroll:true});
+    }else this.restoreSidebarScroll=true;
+    this.sidebarCollapsed=collapsed;
+  }
+  toggleSidebar():void { this.setSidebarCollapsed(!this.sidebarCollapsed);this.rememberLayout(); }
   setSidebarTab(tab:'collections'|'history'|'scenarios'):void {
+    if(this.sidebarCollapsed&&this.sidebarTab!==tab)this.sidebarScrollBeforeCollapse=0;
     this.sidebarTab=tab;
-    if(this.sidebarCollapsed)this.sidebarCollapsed=false;
+    this.setSidebarCollapsed(false);
     this.rememberLayout();
   }
   isCollectionExpanded(id:string):boolean { return !!this.filter.trim() || !this.collapsedCollectionIds.has(id); }
@@ -581,7 +602,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     const keys=['ArrowLeft','ArrowRight','Home','End'];
     if(!keys.includes(event.key))return;
     event.preventDefault();
-    if(this.sidebarCollapsed)this.sidebarCollapsed=false;
+    this.setSidebarCollapsed(false);
     if(event.key==='Home')this.sidebarWidth=228;
     else if(event.key==='End')this.sidebarWidth=480;
     else this.sidebarWidth+=event.key==='ArrowRight'?20:-20;

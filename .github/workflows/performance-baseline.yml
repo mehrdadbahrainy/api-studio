@@ -9,7 +9,7 @@ permissions:
 jobs:
   performance-baseline:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,6 +18,22 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: npm run build
+      - name: Same-run baseline with previous production sidebar
+        env:
+          API_STUDIO_SIDEBAR_AB: before
+        run: |
+          git fetch --no-tags --depth=1 origin 375b8ec8307696aa291d9a0700f8f7a2ad49954e
+          trap 'git restore --source=HEAD --staged --worktree src/app/app.component.ts src/app/app.component.html' EXIT
+          git restore --source=375b8ec8307696aa291d9a0700f8f7a2ad49954e --worktree src/app/app.component.ts src/app/app.component.html
+          npm run build
+          npm run test:memory -- sidebar-ab.spec.mjs
+      - name: Rebuild current production and compare sidebar
+        env:
+          API_STUDIO_SIDEBAR_AB: after
+        run: |
+          git diff --exit-code -- src/app/app.component.ts src/app/app.component.html
+          npm run build
+          npm run test:memory -- sidebar-ab.spec.mjs
       - name: Measure production browser performance
         env:
           API_STUDIO_PERFORMANCE: '1'
