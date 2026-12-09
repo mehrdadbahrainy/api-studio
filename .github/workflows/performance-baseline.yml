@@ -46,6 +46,10 @@ jobs:
         env:
           API_STUDIO_PERFORMANCE: '1'
         run: npm run test:memory -- interaction-attribution.spec.mjs
+      - name: Measure repeated sidebar lifecycle and memory
+        env:
+          API_STUDIO_SIDEBAR_LIFECYCLE: '1'
+        run: npm run test:memory -- sidebar-lifecycle.spec.mjs
       - name: Measure pure workspace operations
         run: |
           npx tsc -p tsconfig.core-tests.json

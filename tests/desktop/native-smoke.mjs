@@ -2,6 +2,7 @@ import {answerDialog} from '../helpers/dialog.mjs';
 import {nativeMemoryAcceptance} from './native-memory.mjs';
 import {nativeScenarioMemory} from './native-scenario-memory.mjs';
 import {nativePerformance} from './native-performance.mjs';
+import {nativeSidebarLifecycle} from './native-sidebar-lifecycle.mjs';
 import {writePerformance} from '../performance/report.mjs';
 import {performance} from 'node:perf_hooks';
 /**
@@ -590,6 +591,7 @@ async function main() {
   }finally{await writePerformance('native-startup',startup,{clock:'Process spawn to CDP app-shell/vault readiness; first launch excludes two-frame wait, restart includes it; polling 1200 ms and reused profile/OS caches; not cold machine startup'});}
   await page.getByRole('tab',{name:'Collections'}).click();
   await nativePerformance(page);
+  await nativeSidebarLifecycle(page,spawned.pid);
 
 }
 
