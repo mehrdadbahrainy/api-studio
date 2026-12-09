@@ -89,8 +89,9 @@ test('snapshot positive control identifies a strong path to retained objects',as
   expect(entry?.countDelta).toBeGreaterThanOrEqual(100);
   expect(entry?.exampleStrongPath?.nodes.length).toBeGreaterThan(1);
   await page.evaluate(()=>{delete window.__qaSnapshotControl;});
-  const released=compareSnapshots(before,await captureSnapshot(session));
-  expect(released.topByCount.find(x=>x.label==='object:QaRetainedFixture')?.countDelta??0).toBeLessThan(100);
+  const released=compareSnapshots(before,await captureSnapshot(session),['object:QaRetainedFixture']);
+  expect(released.tracked['object:QaRetainedFixture'].countDelta).toBe(0);
+  expect(released.tracked['object:QaRetainedFixture'].newCount).toBe(0);
   await report('positive-control',{schemaVersion:1,retained:entry,released});
  }finally{await session.detach().catch(()=>{});}
 });

@@ -41,7 +41,7 @@ export function snapshotIndex(snapshot){
  }
  return {ids,groups};
 }
-export function compareSnapshots(before,after){
+export function compareSnapshots(before,after,trackedLabels=[]){
  const g=graph(after),groups=new Map(),newGroups=new Map();
  // One breadth-first traversal from the synthetic root, excluding weak edges.
  // These are shortest observed strong-reference paths, not dominators or retained sizes.
@@ -77,5 +77,5 @@ export function compareSnapshots(before,after){
   const a=before.groups.get(label)??{count:0,bytes:0},b=groups.get(label)??{count:0,bytes:0},added=newGroups.get(label);
   return {label,countDelta:b.count-a.count,selfBytesDelta:b.bytes-a.bytes,newCount:added?.count??0,newSelfBytes:added?.bytes??0,exampleStrongPath:added?path(added.example):null};
  });
- return {beforeNodes:before.ids.size,afterNodes:g.count,strongReachableNodes:tail,topByBytes:changes.filter(x=>x.selfBytesDelta>0).sort((a,b)=>b.selfBytesDelta-a.selfBytesDelta).slice(0,20),topByCount:changes.filter(x=>x.countDelta>0).sort((a,b)=>b.countDelta-a.countDelta).slice(0,20)};
+ return {tracked:Object.fromEntries(trackedLabels.map(label=>[label,changes.find(x=>x.label===label)??{label,countDelta:0,selfBytesDelta:0,newCount:0,newSelfBytes:0,exampleStrongPath:null}])),beforeNodes:before.ids.size,afterNodes:g.count,strongReachableNodes:tail,topByBytes:changes.filter(x=>x.selfBytesDelta>0).sort((a,b)=>b.selfBytesDelta-a.selfBytesDelta).slice(0,20),topByCount:changes.filter(x=>x.countDelta>0).sort((a,b)=>b.countDelta-a.countDelta).slice(0,20)};
 }
