@@ -53,6 +53,23 @@ async function cycle(page,mode,i,inputMethod){
    expect(raw).not.toContain('scenarioId');expect(raw).not.toContain(request.body);
   });
   await d.getByRole('button',{name:'Close',exact:true}).click();await expect(d).toHaveCount(0);
+ }else if(mode==='postman-add-delete'){
+  await page.getByRole('button',{name:'Workspace actions'}).click();
+  await selectFile(page.locator('.import-choice input[type=file]'),JSON.stringify(postman),inputMethod);
+  const dialog=page.getByRole('dialog',{name:'Confirm workspace import'});
+  await dialog.getByRole('button',{name:'Confirm import',exact:true}).click();
+  await expect(page.locator('.toast')).toContainText('Postman collection imported (1 requests)');
+  await expect(page.getByRole('textbox',{name:'Request name'})).toHaveValue('Imported request');
+  await expect.poll(()=>page.evaluate(key=>{
+   const w=JSON.parse(localStorage.getItem(key));
+   return {collections:w.collections.length,imported:w.collections.filter(c=>c.name==='Memory import').flatMap(c=>c.requests).length,original:w.collections.some(c=>c.id==='c'&&c.requests.some(r=>r.id==='r'))};
+  },key)).toEqual({collections:2,imported:1,original:true});
+  await page.getByRole('button',{name:'Delete Memory import',exact:true}).click();
+  await answerDialog(page,true);
+  await expect(page.locator('.toast')).toContainText('Collection removed');
+  await expect(page.getByRole('button',{name:'Delete Memory import',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('tablist',{name:'Open requests'}).getByRole('tab',{name:'Imported request',exact:true})).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).collections.length,key)).toBe(1);
  }else if(mode==='workspace-export'){
   await page.getByRole('button',{name:'Workspace actions'}).click();
   await page.getByRole('button',{name:'Export workspace as JSON'}).click();
@@ -115,7 +132,7 @@ async function selectFile(locator,text,method){
 }
 for(const [mode,inputMethod] of [
  ['bare-download','none'],['workspace-export','none'],['scenario-export','none'],
- ...['project-roundtrip','postman-cancel','invalid-import','restore'].flatMap(mode=>[['playwright'],['in-page']].map(([method])=>[mode,method]))
+ ...['project-roundtrip','postman-cancel','invalid-import','restore','postman-add-delete'].flatMap(mode=>[['playwright'],['in-page']].map(([method])=>[mode,method]))
 ]){
  const name=mode+'-'+inputMethod;
  test('transfer memory '+name,async({page,browser})=>{

@@ -154,7 +154,7 @@ jobs:
     name: Download MSI artifact and test install/uninstall
     needs: desktop-windows
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

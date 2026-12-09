@@ -18,7 +18,7 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: npm run build
-      - name: Measure import export and drained download lifetimes
+      - name: Measure import export, additive cleanup and drained download lifetimes
         env:
           API_STUDIO_TRANSFER_MEMORY: '1'
         run: npm run test:memory -- transfer-investigation.spec.mjs
