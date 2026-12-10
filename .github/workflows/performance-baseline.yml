@@ -50,6 +50,10 @@ jobs:
         env:
           API_STUDIO_SIDEBAR_LIFECYCLE: '1'
         run: npm run test:memory -- sidebar-lifecycle.spec.mjs
+      - name: Isolate sidebar layout and offscreen rendering costs
+        env:
+          API_STUDIO_RENDER_EXPERIMENT: '1'
+        run: npm run test:memory -- sidebar-render-controls.spec.mjs
       - name: Measure pure workspace operations
         run: |
           npx tsc -p tsconfig.core-tests.json
