@@ -58,6 +58,22 @@ jobs:
         env:
           API_STUDIO_OFFSCREEN_GEOMETRY: '1'
         run: npm run test:memory -- sidebar-offscreen-geometry.spec.mjs
+      - name: Counterbalanced actual production builds before and after intrinsic sizing
+        run: |
+          git fetch --no-tags --depth=1 origin 9766dffc29b0cb781ec8885877cd3932939c071f
+          trap 'git restore --source=HEAD --staged --worktree src/app/app.component.scss' EXIT
+          for period in 1 2 3 4; do
+            case "$period" in
+              1|4) arm=before; git restore --source=9766dffc29b0cb781ec8885877cd3932939c071f --worktree src/app/app.component.scss ;;
+              2|3) arm=after; git restore --source=HEAD --worktree src/app/app.component.scss ;;
+            esac
+            npm run build
+            QA_INTRINSIC_ARM="$arm" QA_INTRINSIC_PERIOD="$period" npm run test:memory -- intrinsic-build-ab.spec.mjs
+          done
+          git restore --source=HEAD --worktree src/app/app.component.scss
+          git diff --exit-code -- src/app/app.component.scss
+          npm run build
+          node tests/performance/intrinsic-build-summary.mjs
       - name: Measure pure workspace operations
         run: |
           npx tsc -p tsconfig.core-tests.json
