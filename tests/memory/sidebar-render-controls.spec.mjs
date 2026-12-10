@@ -3,9 +3,9 @@ import {seedSidebarWorkspace} from '../helpers/sidebar-workspace.mjs';
 import {writePerformance} from '../performance/report.mjs';
 test.skip(process.env.API_STUDIO_RENDER_EXPERIMENT!=='1','Dedicated layout isolation experiment');
 const variants={
- baseline:'',
- noTransition:'.app-shell{transition:none!important}',
- rowContain:'.collection-requests .request-nav{contain:layout style}',
+ baseline:'.collection-requests .request-nav{content-visibility:visible;contain-intrinsic-size:none}',
+ noTransition:'.collection-requests .request-nav{content-visibility:visible;contain-intrinsic-size:none}.app-shell{transition:none!important}',
+ rowContain:'.collection-requests .request-nav{content-visibility:visible;contain-intrinsic-size:none}.collection-requests .request-nav{contain:layout style}',
  offscreen:'.collection-requests .request-nav{content-visibility:auto;contain-intrinsic-size:auto 38px}',
  offscreenNoTransition:'.app-shell{transition:none!important}.collection-requests .request-nav{content-visibility:auto;contain-intrinsic-size:auto 38px}'
 };

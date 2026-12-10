@@ -1,5 +1,6 @@
 import {expect,test} from '@playwright/test';
 import {seedSidebarWorkspace} from '../helpers/sidebar-workspace.mjs';
+import {assertOffscreenNavigation} from '../helpers/sidebar-offscreen-acceptance.mjs';
 
 async function sidebarWidth(page) {
   return page.locator('.sidebar').evaluate(element=>element.getBoundingClientRect().width);
@@ -204,4 +205,11 @@ test('sidebar scroll restoration survives width transition and reduced motion',a
    await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBe(900);
   }
  }
+});
+
+for(const desktop of [true,false])test('production offscreen navigation preserves geometry and keyboard semantics '+(desktop?'desktop':'mobile'),async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize(desktop?{width:1280,height:850}:{width:390,height:844});await page.goto('/');
+ await seedSidebarWorkspace(page,503,'Offscreen');
+ await assertOffscreenNavigation(page,{size:503,prefix:'Offscreen',desktop});
 });

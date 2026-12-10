@@ -2,6 +2,7 @@ import {expect} from '@playwright/test';
 import {sidebarWorkspace} from '../helpers/sidebar-workspace.mjs';
 import {sidebarLifecycle} from '../memory/sidebar-lifecycle.mjs';
 import {collectNativeProcesses} from './native-memory.mjs';
+import {assertOffscreenNavigation} from '../helpers/sidebar-offscreen-acceptance.mjs';
 
 export async function nativeSidebarLifecycle(page,rootPid){
  if(process.env.GITHUB_ACTIONS!=='true'||process.env.API_STUDIO_DISPOSABLE_RUNNER!=='1')throw Error('Disposable native CI only');
@@ -32,4 +33,8 @@ export async function nativeSidebarLifecycle(page,rootPid){
  await expect(page.locator('.request-nav')).toHaveCount(size);
  expect(await read()).toBe(before);
  console.log('PASS: native sidebar lifecycle completed 200 cycles with 2000 protected saved requests');
+ await assertOffscreenNavigation(page,{size,prefix:'Lifecycle'});
+ const original=JSON.parse(before);
+ await expect.poll(async()=>{const current=JSON.parse(await read());return JSON.stringify(current.collections)===JSON.stringify(original.collections)&&JSON.stringify(current.history)===JSON.stringify(original.history)&&JSON.stringify(current.environments)===JSON.stringify(original.environments)&&JSON.stringify(current.scenarios)===JSON.stringify(original.scenarios);},{timeout:30000}).toBe(true);
+ console.log('PASS: installed offscreen production geometry, offscreen role and keyboard activation, search and protected collection integrity');
 }

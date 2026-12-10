@@ -3,9 +3,9 @@ import {sidebarWorkspace} from '../helpers/sidebar-workspace.mjs';
 import {writePerformance} from '../performance/report.mjs';
 test.skip(process.env.API_STUDIO_OFFSCREEN_GEOMETRY!=='1','Dedicated corrected intrinsic size experiment');
 const variants={
- baseline:'',
- noTransition:'.app-shell{transition:none!important}',
- intrinsic22:'.collection-requests .request-nav{content-visibility:auto;contain-intrinsic-block-size:22px}',
+ baseline:'.collection-requests .request-nav{content-visibility:visible;contain-intrinsic-size:none}',
+ noTransition:'.collection-requests .request-nav{content-visibility:visible;contain-intrinsic-size:none}.app-shell{transition:none!important}',
+ intrinsic22:'',
  intrinsic22NoTransition:'.app-shell{transition:none!important}.collection-requests .request-nav{content-visibility:auto;contain-intrinsic-block-size:22px}',
  fixed38:'.collection-requests .request-nav{box-sizing:border-box;block-size:38px;content-visibility:auto;contain-intrinsic-block-size:22px}'
 };
@@ -105,7 +105,7 @@ for(const size of [503,2000])test('corrected offscreen geometry '+size,async({pa
      await toggle(true,v,i>=5);await toggle(false,v,i>=5);
      if(await scroll.evaluate(s=>s.scrollTop)!==offset)offsetMismatches++;
     }
-    if(name==='baseline')expect(offsetMismatches).toBe(0);
+    if(name==='baseline'||name==='intrinsic22')expect(offsetMismatches).toBe(0);
     const last=page.locator('.request-nav').last();
     await last.focus();await expect(last).toBeFocused();
     await page.keyboard.press('Enter');await expect(page.locator('.request-name-input')).toHaveValue(fixture.collections[0].requests.at(-1).name);
@@ -117,12 +117,13 @@ for(const size of [503,2000])test('corrected offscreen geometry '+size,async({pa
     await expect(page.locator('.request-nav')).toHaveCount(1);
     await filter.fill('');await expect(page.locator('.request-nav')).toHaveCount(size);
     checks[name]={geometryPass,offsetMismatches,eligible:geometryPass&&offsetMismatches===0,differences,keyboard:true,filter:true};
+    if(name==='intrinsic22'){expect(geometryPass).toBe(true);expect(matrix[0].before.contentVisibility).toBe('auto');}
     expect(Object.keys(v)).toHaveLength(12);expect(Object.values(v).every(a=>a.length===20)).toBe(true);
    }finally{await style.evaluate(el=>el.remove());await style.dispose();}
   }
   expect(errors).toEqual([]);
  }finally{
-  for(const [name,v] of Object.entries(results))await writePerformance('sidebar-geometry-'+size+'-'+name,v,{variant:name,size,browser:browser.version(),checks:checks[name]??null,pageErrors:errors.length,order:Object.keys(results),clock:'Test-only CSS, exact outer-row and scroll geometry matrix outside measured intervals. Baseline first, candidates reversed between sizes; sequential, not randomized. Programmatic click, two rAF, CDP cumulative task time, not visual presentation. Candidate geometry failure reported as ineligible, not workflow failure. No virtual DOM or screen-reader audit.'});
+  for(const [name,v] of Object.entries(results))await writePerformance('sidebar-geometry-'+size+'-'+name,v,{variant:name,size,browser:browser.version(),checks:checks[name]??null,pageErrors:errors.length,order:Object.keys(results),clock:'Production intrinsic22 (no injected rule); baseline explicitly disables content-visibility and intrinsic size; other arms test-only CSS, exact outer-row and scroll geometry matrix outside measured intervals. Baseline first, candidates reversed between sizes; sequential, not randomized. Programmatic click, two rAF, CDP cumulative task time, not visual presentation. Candidate geometry failure reported as ineligible, not workflow failure. No virtual DOM or screen-reader audit.'});
   page.off('pageerror',onError);await cdp.send('Performance.disable').catch(()=>{});await cdp.detach().catch(()=>{});
  }
 });

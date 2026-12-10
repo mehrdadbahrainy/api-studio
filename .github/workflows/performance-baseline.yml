@@ -54,7 +54,7 @@ jobs:
         env:
           API_STUDIO_RENDER_EXPERIMENT: '1'
         run: npm run test:memory -- sidebar-render-controls.spec.mjs
-      - name: Verify corrected offscreen row and scroll geometry
+      - name: Compare production intrinsic rendering with explicit pre-candidate CSS control
         env:
           API_STUDIO_OFFSCREEN_GEOMETRY: '1'
         run: npm run test:memory -- sidebar-offscreen-geometry.spec.mjs

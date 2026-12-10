@@ -67,6 +67,10 @@ app-root {
 .collection-delete .ui-icon{width:14px;height:14px;flex:0 0 14px}
 .collection-requests{margin:0 0 5px 20px;padding:1px 0 3px 10px;border-left:1px solid #33445f}
 .collection-requests .request-nav{min-height:38px;margin:2px 0 3px;padding:8px 9px;gap:8px;border-radius:7px}
+// Keep the full semantic navigation in the DOM. Skip offscreen row contents
+// when supported; 22px content + 16px vertical padding preserves 38px rows.
+// Do not force a fixed row height or change the grid transition.
+.collection-requests .request-nav{content-visibility:auto;contain-intrinsic-block-size:22px}
 .request-nav{transition:background 120ms,color 120ms}
 .request-nav.active{background:linear-gradient(90deg,#433e75 0%,#2c3854 100%);box-shadow:inset 3px 0 #a397ff}
 .request-nav:focus-visible,.collection-toggle:focus-visible{outline:2px solid #afa4ff;outline-offset:1px}
