@@ -15,12 +15,21 @@ export async function collectWithRetry(run,{now=()=>performance.now(),onAttempt=
    return {value,attempts};
   }catch(error){
    const timeout=isCollectorTimeout(error);
-   const record={attempt,elapsedMs:now()-start,status:timeout?'timeout':'error'};
+   const transient=error instanceof ProcessAncestryError&&error.details.reason==='parent-newer-than-child';
+   const record={attempt,elapsedMs:now()-start,status:timeout?'timeout':transient?'unstable-ancestry':'error',...(error instanceof ProcessAncestryError?{ancestry:error.details}:{})};
    attempts.push(record);onAttempt(record);
-   if(!timeout||attempt===COLLECTOR_MAX_ATTEMPTS)throw new Error('Native process collection failed: '+record.status+' at attempt '+attempt,{cause:error});
+   if((!timeout&&!transient)||attempt===COLLECTOR_MAX_ATTEMPTS)throw new Error('Native process collection failed: '+record.status+' at attempt '+attempt,{cause:error});
   }
  }
  throw Error('Unreachable collector retry state');
+}
+export class ProcessAncestryError extends Error{
+ constructor(reason,child,parent){
+  super('Invalid native process ancestry: '+reason);
+  this.name='ProcessAncestryError';
+  const identity=p=>p?{pid:p.pid,parentPid:p.parentPid,kind:p.kind,startedAtUnixMs:p.startedAtUnixMs}:null;
+  this.details={reason,child:identity(child),parent:identity(parent)};
+ }
 }
 export function validateNativeProcesses(processes,rootPid){
  if(!Array.isArray(processes)||!processes.some(p=>p.pid===rootPid&&p.kind==='host')||!processes.some(p=>p.kind==='webview-renderer'))throw Error('Missing host or WebView2 renderer in owned process tree');
@@ -36,7 +45,9 @@ export function validateNativeProcesses(processes,rootPid){
   const seen=new Set([p.pid]);let current=p;
   while(current.pid!==rootPid){
    const parent=processes.find(x=>x.pid===current.parentPid);
-   if(!parent||seen.has(parent.pid)||parent.startedAtUnixMs>current.startedAtUnixMs)throw Error('Invalid native process ancestry');
+   if(!parent)throw new ProcessAncestryError('missing-parent',current,parent);
+   if(seen.has(parent.pid))throw new ProcessAncestryError('cycle',current,parent);
+   if(parent.startedAtUnixMs>current.startedAtUnixMs)throw new ProcessAncestryError('parent-newer-than-child',current,parent);
    seen.add(parent.pid);current=parent;
   }
  }

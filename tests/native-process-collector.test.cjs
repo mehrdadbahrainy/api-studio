@@ -22,3 +22,26 @@ test('native process validation rejects missing renderer, duplicate PID, reused 
  assert.deepEqual(validateNativeProcesses([host,browser,renderer],1),[host,browser,renderer]);
  for(const rows of [[host,browser],[host,browser,renderer,renderer],[host,{...browser,startedAtUnixMs:4000},renderer],[host,browser,{...renderer,parentPid:99}],[host,browser,{...renderer,privateBytes:NaN}],[host,browser,{...renderer,parentPid:3}],[host,browser,{...renderer,startedAtUnixMs:0}]])assert.throws(()=>validateNativeProcesses(rows,1));
 });
+
+test('native collector diagnoses and retries a newer-parent census only with fresh validated data',async()=>{
+ const {collectWithRetry,validateNativeProcesses}=await load();
+ const host=row(1,99,'host',1000),browser=row(2,1,'webview-browser',2000),renderer=row(3,2,'webview-renderer',3000);
+ const invalid=[host,{...browser,startedAtUnixMs:4000},renderer];
+ let calls=0;const observed=[];
+ const result=await collectWithRetry(async()=>validateNativeProcesses(++calls===1?invalid:[host,browser,renderer],1),{onAttempt:x=>observed.push(x)});
+ assert.equal(calls,2);assert.equal(result.value.length,3);
+ assert.equal(observed[0].status,'unstable-ancestry');assert.equal(observed[0].ancestry.reason,'parent-newer-than-child');
+ assert.equal(observed[0].ancestry.child.pid,3);assert.equal(observed[0].ancestry.parent.pid,2);
+ assert.equal(observed[1].status,'success');
+ calls=0;await assert.rejects(collectWithRetry(async()=>{calls++;return validateNativeProcesses(invalid,1);}),/unstable-ancestry at attempt 2/);assert.equal(calls,2);
+});
+test('native collector rejects missing or cyclic ancestry without retry and reports safe identities',async()=>{
+ const {collectWithRetry,validateNativeProcesses}=await load();
+ const host=row(1,99,'host',1000),browser=row(2,1,'webview-browser',2000),renderer=row(3,2,'webview-renderer',3000);
+ for(const [reason,rows] of [['missing-parent',[host,browser,{...renderer,parentPid:99}]],['cycle',[host,browser,{...renderer,parentPid:3}]]]){
+  let calls=0;const observed=[];
+  await assert.rejects(collectWithRetry(async()=>{calls++;return validateNativeProcesses(rows,1);},{onAttempt:x=>observed.push(x)}),/error at attempt 1/);
+  assert.equal(calls,1);assert.equal(observed[0].ancestry.reason,reason);
+  assert.deepEqual(Object.keys(observed[0].ancestry.child).sort(),['kind','parentPid','pid','startedAtUnixMs']);
+ }
+});
