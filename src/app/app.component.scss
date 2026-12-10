@@ -49,7 +49,11 @@ app-root {
 .sidebar-heading-actions{display:flex;align-items:center;gap:3px}
 .sidebar-heading-actions .subtle-icon{width:26px;height:27px;flex:0 0 26px}
 .sidebar-heading-actions .new-collection-action{color:#a99fff}
-.sidebar-scroll{scrollbar-gutter:stable}
+// Sidebar remount restores an explicit scroll offset. During the grid-width
+// transition the browser may otherwise anchor a row against transient wrapping
+// above it (notably in WebView2), moving the viewport after restoration.
+// Scope the opt-out to navigation; response/editor scrolling stays unchanged.
+.sidebar-scroll{scrollbar-gutter:stable;overflow-anchor:none}
 .collection-group{margin:0 0 10px}
 .collection-title{height:41px;gap:3px;padding:0 5px;min-width:0;border-radius:9px;transition:background 130ms ease}
 .collection-title:hover{background:#1e2c46}

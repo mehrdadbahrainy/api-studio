@@ -176,3 +176,32 @@ test('compact rail restores scroll and does not duplicate navigation after repea
  await expect(toggle).toHaveAttribute('aria-expanded','false');await expect(scroll.locator('*')).toHaveCount(0);
  await toggle.click();await expect(page.locator('.request-nav')).toHaveCount(150);
 });
+
+test('sidebar scroll restoration survives width transition and reduced motion',async({page})=>{
+ await page.setViewportSize({width:1280,height:850});await page.goto('/');
+ await seedSidebarWorkspace(page,503,'Rail');
+ await expect(page.locator('.request-nav')).toHaveCount(503);
+ const scroll=page.locator('.sidebar-scroll'),toggle=page.locator('.sidebar-toggle'),splitter=page.getByRole('separator',{name:'Resize sidebar'});
+ for(const motion of ['no-preference','reduce']){
+  await page.emulateMedia({reducedMotion:motion});
+  for(const key of ['Home','End']){
+   await splitter.focus();await page.keyboard.press(key);
+   await page.evaluate(async()=>{await Promise.all(document.querySelector('.app-shell').getAnimations().map(a=>a.finished.catch(()=>{})));});
+   await expect(scroll).toHaveCSS('overflow-anchor','none');
+   const offset=await scroll.evaluate(el=>{el.scrollTop=1800;return el.scrollTop;});
+   expect(offset).toBe(1800);
+   for(let i=0;i<3;i++){
+    await toggle.focus();await page.keyboard.press('Enter');
+    await expect(scroll.locator('*')).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.request-nav')).toHaveCount(503);
+    await page.evaluate(async()=>{await Promise.all(document.querySelector('.app-shell').getAnimations().map(a=>a.finished.catch(()=>{})));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
+    expect(await scroll.evaluate(el=>el.scrollTop)).toBe(offset);
+    await expect(toggle).toBeFocused();
+   }
+   // Explicit user scrolling after reopening must remain possible.
+   await scroll.evaluate(el=>{el.scrollTop=900;});
+   await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBe(900);
+  }
+ }
+});

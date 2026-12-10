@@ -7,7 +7,7 @@ import {writePerformance} from '../performance/report.mjs';
 export async function sidebarLifecycle(page,{size,count,name,runtime,nativeSample}){
  const cdp=await page.context().newCDPSession(page);
  const checkpoints=[0,Math.floor(count/4),Math.floor(count/2),Math.floor(count*3/4),count];
- const samples=[],values={},errors=[];let completed=0,expandedBaseline=null,collapsedBaseline=null;
+ const samples=[],values={},errors=[],scrollTrace=[];let completed=0,expandedBaseline=null,collapsedBaseline=null;
  const onError=e=>errors.push(e.name);page.on('pageerror',onError);
  const add=(k,v)=>{if(!Number.isFinite(v)||v<0)throw Error('Invalid sidebar timing '+k);(values[k]??=[]).push(v);};
  const paint=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
@@ -15,10 +15,13 @@ export async function sidebarLifecycle(page,{size,count,name,runtime,nativeSampl
  const snapshot=async()=>Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m=>[m.name,m.value]));
  const metrics=['TaskDuration','ScriptDuration','LayoutDuration','RecalcStyleDuration'];
  async function toggle(collapsed,record){
+  const trace=!record&&scrollTrace.length<16;
   const before=await snapshot();
-  const result=await page.evaluate(async({collapsed,size})=>{
+  const result=await page.evaluate(async({collapsed,size,trace})=>{
    const button=document.querySelector('.sidebar-toggle'),scroll=document.querySelector('.sidebar-scroll');
    if(!button||!scroll)throw Error('Missing sidebar');
+   const geometry=()=>({top:scroll.scrollTop,height:scroll.clientHeight,scrollHeight:scroll.scrollHeight,width:scroll.clientWidth,anchor:getComputedStyle(scroll).overflowAnchor,headingHeight:scroll.querySelector('.sidebar-heading')?.getBoundingClientRect().height??null});
+   const stages=trace?{before:geometry()}:null;
    const start=performance.now();button.click();await Promise.resolve();
    const ready=()=>button.getAttribute('aria-expanded')===String(!collapsed)&&scroll.querySelectorAll('.request-nav').length===(collapsed?0:size);
    while(!ready()){
@@ -26,13 +29,20 @@ export async function sidebarLifecycle(page,{size,count,name,runtime,nativeSampl
     await new Promise(r=>requestAnimationFrame(r));
    }
    const dom=performance.now()-start;
+   if(stages)stages.domReady=geometry();
    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-   return {dom,frames:performance.now()-start,descendants:scroll.getElementsByTagName('*').length};
-  },{collapsed,size});
+   const frames=performance.now()-start;
+   if(stages)stages.twoRaf=geometry();
+   return {dom,frames,descendants:scroll.getElementsByTagName('*').length,stages};
+  },{collapsed,size,trace});
   const after=await snapshot(),prefix=collapsed?'collapse':'expand';
   if(collapsed&&result.descendants!==0)throw Error('Collapsed view still mounted');
   if(record){add(prefix+'.domMs',result.dom);add(prefix+'.twoRafMs',result.frames);for(const k of metrics)add(prefix+'.'+k,(after[k]-before[k])*1000);}
   await settle();
+  if(trace){
+   const settled=await page.evaluate(()=>{const s=document.querySelector('.sidebar-scroll');return {top:s.scrollTop,height:s.clientHeight,scrollHeight:s.scrollHeight,width:s.clientWidth,anchor:getComputedStyle(s).overflowAnchor,headingHeight:s.querySelector('.sidebar-heading')?.getBoundingClientRect().height??null};});
+   scrollTrace.push({collapsed,...result.stages,settled});
+  }
  }
  async function sample(cycle,state){
   await paint();
@@ -46,6 +56,7 @@ export async function sidebarLifecycle(page,{size,count,name,runtime,nativeSampl
  }
  const verify=async offset=>{
   const actual=await page.evaluate(()=>({scrollTop:document.querySelector('.sidebar-scroll').scrollTop,rows:document.querySelectorAll('.request-nav').length,filter:document.querySelector('[aria-label="Filter requests"]').value,selected:document.querySelector('.request-name-input').value}));
+  if(actual.scrollTop!==offset)console.log('SIDEBAR_SCROLL_MISMATCH '+JSON.stringify({expected:offset,actual,completed,scrollTrace:scrollTrace.slice(-4)}));
   expect(actual).toEqual({scrollTop:offset,rows:size,filter:'',selected:'Lifecycle request 0'});
  };
  let offset=0;
@@ -93,7 +104,7 @@ export async function sidebarLifecycle(page,{size,count,name,runtime,nativeSampl
    const v=values[op+'.TaskDuration']??[];
    taskBudget[op]={windows:v.length,over50ms:v.filter(x=>x>50).length,over100ms:v.filter(x=>x>100).length};
   }
-  await writePerformance(name,values,{runtime,savedRequestCount:size,count,completed,offset,samples,growth,taskBudget,pageErrors:errors.length,clock:'Programmatic event to DOM predicate and two rAF; CDP cumulative task duration windows are not individual long tasks; 50/100ms counts diagnostic, not release thresholds. Transition settlement and GC sampling outside timings. Same-state comparisons after forced GC; native private bytes are not JS heap. No raw workspace data.'});
+  await writePerformance(name,values,{runtime,savedRequestCount:size,count,completed,offset,samples,growth,taskBudget,scrollTrace,pageErrors:errors.length,clock:'Programmatic event to DOM predicate and two rAF; CDP cumulative task duration windows are not individual long tasks; 50/100ms counts diagnostic, not release thresholds. Transition settlement and GC sampling outside timings. Same-state comparisons after forced GC; native private bytes are not JS heap. No raw workspace data.'});
   page.off('pageerror',onError);await cdp.send('Performance.disable').catch(()=>{});await cdp.detach().catch(()=>{});
  }
 }

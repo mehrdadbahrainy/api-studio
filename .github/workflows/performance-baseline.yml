@@ -23,15 +23,15 @@ jobs:
           API_STUDIO_SIDEBAR_AB: before
         run: |
           git fetch --no-tags --depth=1 origin 375b8ec8307696aa291d9a0700f8f7a2ad49954e
-          trap 'git restore --source=HEAD --staged --worktree src/app/app.component.ts src/app/app.component.html' EXIT
-          git restore --source=375b8ec8307696aa291d9a0700f8f7a2ad49954e --worktree src/app/app.component.ts src/app/app.component.html
+          trap 'git restore --source=HEAD --staged --worktree src/app/app.component.ts src/app/app.component.html src/app/app.component.scss' EXIT
+          git restore --source=375b8ec8307696aa291d9a0700f8f7a2ad49954e --worktree src/app/app.component.ts src/app/app.component.html src/app/app.component.scss
           npm run build
           npm run test:memory -- sidebar-ab.spec.mjs
       - name: Rebuild current production and compare sidebar
         env:
           API_STUDIO_SIDEBAR_AB: after
         run: |
-          git diff --exit-code -- src/app/app.component.ts src/app/app.component.html
+          git diff --exit-code -- src/app/app.component.ts src/app/app.component.html src/app/app.component.scss
           npm run build
           npm run test:memory -- sidebar-ab.spec.mjs
       - name: Measure production browser performance
