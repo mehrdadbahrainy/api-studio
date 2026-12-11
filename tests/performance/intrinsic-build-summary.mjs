@@ -8,6 +8,11 @@ for(const size of [13,503,2000]){
  for(const [arm,period] of periods){
   const x=JSON.parse(await readFile('test-results/performance/intrinsic-build-'+period+'-'+arm+'-'+size+'.json','utf8'));
   if(x.arm!==arm||x.period!==period||x.size!==size||x.pageErrors!==0||x.geometry?.length!==2)throw Error('Invalid matched report '+size+'/'+period);
+  for(const g of x.geometry){
+   if(g.visibility!==(arm==='before'?'visible':'auto')||!(arm==='before'?g.intrinsic==='none':/^(?:auto )?22px$/.test(g.intrinsic))||g.rows?.length!==size||g.rows.some(r=>r[1]!==38))throw Error('Incorrect build CSS or row geometry '+size+'/'+period);
+  }
+  const declarations=x.geometry[0].declarations;
+  if(!Array.isArray(declarations)||(arm==='after'?!declarations.some(d=>d.intrinsic==='22px'&&d.visibility==='auto'):declarations.some(d=>d.intrinsic||d.visibility==='auto')))throw Error('Missing matching production declaration evidence '+size+'/'+period);
   for(const key of metrics){
    const samples=x.measurements?.[key]?.samplesMs;
    if(!Array.isArray(samples)||samples.length!==30||samples.some(v=>!Number.isFinite(v)||v<0))throw Error('Invalid measured series '+key);

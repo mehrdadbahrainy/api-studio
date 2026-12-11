@@ -43,13 +43,31 @@ for(const size of [13,503,2000])test('matched build '+arm+' period '+period+' si
   const offset=await scroll.evaluate(s=>{s.scrollTop=1800;return s.scrollTop;});
   if(size>=503)expect(offset).toBe(1800);
   const first=await geom();geometry.push(first);
+  // Read actual matched declarations, not just CSSOM's computed serialization.
+  const declarations=await rows.first().evaluate(row=>{
+   const found=[];
+   function scan(rules){for(const rule of rules){if(rule.selectorText&&row.matches(rule.selectorText)&&rule.style){const intrinsic=rule.style.getPropertyValue('contain-intrinsic-block-size'),visibility=rule.style.getPropertyValue('content-visibility');if(intrinsic||visibility)found.push({selector:rule.selectorText,intrinsic,visibility});}if(rule.cssRules)scan(rule.cssRules);}}
+   for(const sheet of document.styleSheets)scan(sheet.cssRules);
+   return found;
+  });
+  first.declarations=declarations;
   expect(first.rows.every(r=>r[1]===38)).toBe(true);
-  if(arm==='after')expect(first.intrinsic).toBe('22px');
+  if(arm==='after'){
+   // Chromium automatically adds auto to the computed intrinsic size when
+   // content-visibility:auto is active. Require the exact 22px fallback.
+   expect(first.intrinsic).toMatch(/^(?:auto )?22px$/);
+   expect(declarations.some(d=>d.intrinsic==='22px'&&d.visibility==='auto')).toBe(true);
+  }else{
+   expect(first.intrinsic).toBe('none');
+   expect(declarations.some(d=>d.intrinsic||d.visibility==='auto')).toBe(false);
+  }
   for(let i=0;i<35;i++){
    await toggle(true,i>=5);await toggle(false,i>=5);
    expect(await scroll.evaluate(s=>s.scrollTop)).toBe(offset);
   }
-  const last=await geom();geometry.push(last);expect(last).toEqual(first);
+  const last=await geom();geometry.push(last);
+  const {declarations:declared,...firstGeometry}=first;
+  expect(last).toEqual(firstGeometry);
   expect(errors).toEqual([]);expect(Object.keys(values)).toHaveLength(12);expect(Object.values(values).every(a=>a.length===30)).toBe(true);
  }finally{
   await writePerformance('intrinsic-build-'+period+'-'+arm+'-'+size,values,{arm,period,size,browser:browser.version(),sourceRef:arm==='before'?'9766dffc29b0cb781ec8885877cd3932939c071f':process.env.GITHUB_SHA,geometry,pageErrors:errors.length,clock:'Actual separate production SCSS builds on same runner, ABBA periods, fresh browser context per size, five warmup plus thirty measured cycles; no injected CSS, role queries or geometry census in timed windows. CDP cumulative task windows overlap; two rAF is not actual presentation.'});
