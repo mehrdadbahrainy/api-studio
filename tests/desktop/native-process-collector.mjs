@@ -4,6 +4,13 @@ export const COLLECTOR_MAX_ATTEMPTS=2;
 export function isCollectorTimeout(error){
  return error?.killed===true&&error?.signal==='SIGTERM'&&error?.code===null;
 }
+// PowerShell emits this exact terminating error when a process disappears
+// between CIM enumeration and Get-Process. Retry the entire snapshot, never
+// accept a partial tree. All identity and metric validation still applies.
+export function isCollectorProcessExit(error){
+ return error?.code===1 && typeof error.stderr==='string' &&
+   /FullyQualifiedErrorId\s*:\s*Owned process exited during collection\s*$/m.test(error.stderr);
+}
 export async function collectWithRetry(run,{now=()=>performance.now(),onAttempt=()=>{}}={}){
  const attempts=[];
  for(let attempt=1;attempt<=COLLECTOR_MAX_ATTEMPTS;attempt++){
@@ -15,8 +22,10 @@ export async function collectWithRetry(run,{now=()=>performance.now(),onAttempt=
    return {value,attempts};
   }catch(error){
    const timeout=isCollectorTimeout(error);
-   const transient=error instanceof ProcessAncestryError&&error.details.reason==='parent-newer-than-child';
-   const record={attempt,elapsedMs:now()-start,status:timeout?'timeout':transient?'unstable-ancestry':'error',...(error instanceof ProcessAncestryError?{ancestry:error.details}:{})};
+   const ancestry=error instanceof ProcessAncestryError&&error.details.reason==='parent-newer-than-child';
+   const exited=isCollectorProcessExit(error);
+   const transient=ancestry||exited;
+   const record={attempt,elapsedMs:now()-start,status:timeout?'timeout':ancestry?'unstable-ancestry':exited?'process-exited':'error',...(error instanceof ProcessAncestryError?{ancestry:error.details}:{})};
    attempts.push(record);onAttempt(record);
    if((!timeout&&!transient)||attempt===COLLECTOR_MAX_ATTEMPTS)throw new Error('Native process collection failed: '+record.status+' at attempt '+attempt,{cause:error});
   }
