@@ -1,0 +1,42 @@
+name: Import verified npm lockfile
+on:
+  push:
+    branches: [feature/v0.4.0-cli-automation]
+    paths: ['.github/workflows/import-verified-lockfile.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  import:
+    if: github.repository == 'mehrdadbahrainy/api-studio' && github.ref == 'refs/heads/feature/v0.4.0-cli-automation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm exact source revision and no existing lockfile
+        run: |
+          test "$(git rev-parse HEAD^)" = 0b0a3435e5ddaf13d99ccdf4cded44f85075c94b
+          test ! -e package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-npm-lockfile
+          run-id: 48682873137
+          github-token: ${{ github.token }}
+          path: .verified-lockfile
+      - name: Verify original artifact bytes and manifest
+        run: |
+          echo '83332c6cca78e03a1347d2776b956d4e840fb4be0fefcdb1433c638452d61ea5  .verified-lockfile/package-lock.json' | sha256sum --check
+          node -e 'const p=require("./package.json"),l=require("./.verified-lockfile/package-lock.json");const r=l.packages[""];if(l.lockfileVersion!==3||Object.keys(l.packages).length!==529)throw Error("Unexpected lockfile");for(const k of ["dependencies","devDependencies","engines"])if(JSON.stringify(Object.entries(r[k]).sort())!==JSON.stringify(Object.entries(p[k]).sort()))throw Error("Manifest mismatch "+k)'
+          cp .verified-lockfile/package-lock.json package-lock.json
+          test "$(git hash-object package-lock.json)" = 6caf98dacccb292cdff28c2a82920e8c02dea037
+      - name: Commit only the verified lockfile to the development branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- package-lock.json
+          test "$(git diff --cached --name-only)" = package-lock.json
+          git commit -m "build: import verified npm lockfile from run 48682873137"
+          git push origin HEAD:refs/heads/feature/v0.4.0-cli-automation
