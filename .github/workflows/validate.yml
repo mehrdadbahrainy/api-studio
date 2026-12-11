@@ -23,7 +23,7 @@ jobs:
       - name: Validate source encodings
         run: python3 scripts/check_encoding.py
       - name: Fresh dependency install
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Run unit tests
         run: npm run test:core
       - name: Run headless CLI integration tests
@@ -49,7 +49,7 @@ jobs:
         with:
           node-version: '22.22.0'
       - name: Fresh dependency install
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Install browser
         run: npx playwright install --with-deps chromium
       - name: Run Playwright with local API fixture
@@ -72,7 +72,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.22.0'
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: npm run test:memory
@@ -107,7 +107,7 @@ jobs:
           node-version: '22.22.0'
       - uses: dtolnay/rust-toolchain@stable
       - name: Fresh dependency install
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Run native Rust project storage tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib
       - name: Build real installer
@@ -161,7 +161,7 @@ jobs:
         with:
           node-version: '22.22.0'
       - name: Install native acceptance dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - uses: actions/download-artifact@v4
         with:
           name: api-studio-windows-installers
