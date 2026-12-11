@@ -16,9 +16,11 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - name: Confirm exact source revision and no existing lockfile
         run: |
-          test "$(git rev-parse HEAD^)" = 0b0a3435e5ddaf13d99ccdf4cded44f85075c94b
+          test "$(git rev-parse HEAD^)" = 3704ac8f9b9f13537f1b1e8377d7be54c9ebc035
           test ! -e package-lock.json
       - uses: actions/download-artifact@v4
         with:
