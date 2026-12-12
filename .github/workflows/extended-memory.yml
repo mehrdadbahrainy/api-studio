@@ -1,0 +1,41 @@
+name: Extended renderer memory investigation
+on:
+  workflow_dispatch:
+  # Bootstrap the extended investigation on the development branch before
+  # this workflow exists on the default branch. Ordinary source pushes do
+  # not trigger the expensive 500-cycle run.
+  push:
+    branches: [feature/v0.4.0-cli-automation]
+    paths: ['.github/workflows/extended-memory.yml']
+permissions:
+  contents: read
+jobs:
+  extended-memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      API_STUDIO_MEMORY_CYCLES: '500'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:memory -- extended.spec.mjs
+      - name: Compare synthetic heap snapshots, retaining paths and production inline icons
+        env:
+          API_STUDIO_HEAP_INVESTIGATION: '1'
+        run: npm run test:memory -- heap-investigation.spec.mjs lifecycle-investigation.spec.mjs svg-investigation.spec.mjs
+      - name: Measure long undo history and tab ownership
+        env:
+          API_STUDIO_HEAP_INVESTIGATION: '1'
+        run: npm run test:memory -- undo-investigation.spec.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: extended-renderer-memory
+          path: test-results/memory/*.json
+          if-no-files-found: warn
+          retention-days: 14

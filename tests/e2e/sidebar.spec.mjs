@@ -1,4 +1,6 @@
 import {expect,test} from '@playwright/test';
+import {seedSidebarWorkspace} from '../helpers/sidebar-workspace.mjs';
+import {assertOffscreenNavigation} from '../helpers/sidebar-offscreen-acceptance.mjs';
 
 async function sidebarWidth(page) {
   return page.locator('.sidebar').evaluate(element=>element.getBoundingClientRect().width);
@@ -124,4 +126,90 @@ test('mobile sidebar can collapse without horizontal page overflow',async({page}
   expect(sizes.page).toBeLessThanOrEqual(sizes.viewport+3);
   await page.getByRole('button',{name:'Expand sidebar'}).click();
   await expect(page.getByRole('textbox',{name:'Filter requests'})).toBeVisible();
+});
+
+test('compact rail unmounts navigation and restores filter, collection state and editor draft',async({page})=>{
+ await page.setViewportSize({width:1280,height:850});await page.goto('/');
+ const filter=page.getByRole('textbox',{name:'Filter requests'});
+ await page.getByRole('button',{name:'Collapse Getting started'}).click();
+ await filter.fill('sample TODO');
+ await expect(page.locator('.request-nav')).toHaveCount(1);
+ await page.getByRole('button',{name:'New collection'}).click();
+ await page.getByPlaceholder('Collection name').fill('Unsubmitted name');
+ await page.getByRole('textbox',{name:'Request URL'}).fill('https://example.com/unsaved');
+ const toggle=page.locator('.sidebar-toggle');
+ await toggle.focus();await page.keyboard.press('Enter');
+ await expect(toggle).toHaveAttribute('aria-expanded','false');
+ await expect(toggle).toBeFocused();
+ await expect(page.locator('.sidebar-scroll').locator('*')).toHaveCount(0);
+ await expect(page.locator('.request-nav')).toHaveCount(0);
+ await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue('https://example.com/unsaved');
+ await page.keyboard.press('Enter');
+ await expect(toggle).toHaveAttribute('aria-expanded','true');
+ await expect(toggle).toBeFocused();
+ await expect(filter).toHaveValue('sample TODO');
+ await expect(page.getByPlaceholder('Collection name')).toHaveValue('Unsubmitted name');
+ await expect(page.locator('.request-nav')).toHaveCount(1);
+ await filter.fill('');
+ await expect(page.getByRole('button',{name:'Expand Getting started'})).toBeVisible();
+ await expect(page.locator('.request-nav')).toHaveCount(0);
+});
+test('compact rail restores scroll and does not duplicate navigation after repeated remounts',async({page})=>{
+ await page.setViewportSize({width:1280,height:850});await page.goto('/');
+ await seedSidebarWorkspace(page,150,'Rail');
+ await expect(page.locator('.request-nav')).toHaveCount(150);
+ await expect(page.getByRole('textbox',{name:'Request name'})).toHaveValue('Rail request 0');
+ await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue('http://127.0.0.1:4311/echo?i=0');
+ const scroll=page.locator('.sidebar-scroll'),toggle=page.locator('.sidebar-toggle');
+ await scroll.evaluate(el=>{el.scrollTop=1800;});
+ const offset=await scroll.evaluate(el=>el.scrollTop);expect(offset).toBeGreaterThan(1000);
+ for(let i=0;i<10;i++){
+  await toggle.click();await expect(scroll.locator('*')).toHaveCount(0);
+  await toggle.click();await expect(page.locator('.request-nav')).toHaveCount(150);
+  await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBe(offset);
+ }
+ await toggle.click();
+ await page.getByRole('tab',{name:'History'}).click();
+ await expect(scroll).toBeVisible();await expect(scroll).toContainText('Your recent requests will appear here.');
+ await expect(page.locator('.request-nav')).toHaveCount(0);
+ await page.getByRole('tab',{name:'Collections'}).click();await expect(page.locator('.request-nav')).toHaveCount(150);
+ await toggle.click();await page.reload();
+ await expect(toggle).toHaveAttribute('aria-expanded','false');await expect(scroll.locator('*')).toHaveCount(0);
+ await toggle.click();await expect(page.locator('.request-nav')).toHaveCount(150);
+});
+
+test('sidebar scroll restoration survives width transition and reduced motion',async({page})=>{
+ await page.setViewportSize({width:1280,height:850});await page.goto('/');
+ await seedSidebarWorkspace(page,503,'Rail');
+ await expect(page.locator('.request-nav')).toHaveCount(503);
+ const scroll=page.locator('.sidebar-scroll'),toggle=page.locator('.sidebar-toggle'),splitter=page.getByRole('separator',{name:'Resize sidebar'});
+ for(const motion of ['no-preference','reduce']){
+  await page.emulateMedia({reducedMotion:motion});
+  for(const key of ['Home','End']){
+   await splitter.focus();await page.keyboard.press(key);
+   await page.evaluate(async()=>{await Promise.all(document.querySelector('.app-shell').getAnimations().map(a=>a.finished.catch(()=>{})));});
+   await expect(scroll).toHaveCSS('overflow-anchor','none');
+   const offset=await scroll.evaluate(el=>{el.scrollTop=1800;return el.scrollTop;});
+   expect(offset).toBe(1800);
+   for(let i=0;i<3;i++){
+    await toggle.focus();await page.keyboard.press('Enter');
+    await expect(scroll.locator('*')).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.request-nav')).toHaveCount(503);
+    await page.evaluate(async()=>{await Promise.all(document.querySelector('.app-shell').getAnimations().map(a=>a.finished.catch(()=>{})));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
+    expect(await scroll.evaluate(el=>el.scrollTop)).toBe(offset);
+    await expect(toggle).toBeFocused();
+   }
+   // Explicit user scrolling after reopening must remain possible.
+   await scroll.evaluate(el=>{el.scrollTop=900;});
+   await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBe(900);
+  }
+ }
+});
+
+for(const desktop of [true,false])test('production offscreen navigation preserves geometry and keyboard semantics '+(desktop?'desktop':'mobile'),async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize(desktop?{width:1280,height:850}:{width:390,height:844});await page.goto('/');
+ await seedSidebarWorkspace(page,503,'Offscreen');
+ await assertOffscreenNavigation(page,{size:503,prefix:'Offscreen',desktop});
 });

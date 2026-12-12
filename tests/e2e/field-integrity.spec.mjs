@@ -12,12 +12,13 @@ test('unreadable browser data survives saving and cancelled restore until explic
   await expect(page.getByRole('alert')).toContainText('Could not save');
   expect(await page.evaluate(()=>localStorage.getItem('api-studio.workspace.v1'))).toBe(invalid);
   await page.getByRole('button',{name:'Workspace actions'}).click();
-  page.once('dialog',d=>d.dismiss());
   await page.locator('.import-choice input[type=file]').setInputFiles({name:'qa.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+  await page.getByRole('dialog',{name:'Confirm workspace import'}).getByRole('button',{name:'Cancel import'}).click();
+  await expect(page.getByRole('dialog',{name:'Confirm workspace import'})).toHaveCount(0);
   expect(await page.evaluate(()=>localStorage.getItem('api-studio.workspace.v1'))).toBe(invalid);
   await page.getByRole('button',{name:'Workspace actions'}).click();
-  page.once('dialog',d=>d.accept());
   await page.locator('.import-choice input[type=file]').setInputFiles({name:'qa.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+  await page.getByRole('dialog',{name:'Confirm workspace import'}).getByRole('button',{name:'Confirm import',exact:true}).click();
   await expect(page.locator('.toast')).toContainText('Workspace restored');
   const restored=await page.evaluate(()=>JSON.parse(localStorage.getItem('api-studio.workspace.v1')));
   expect(restored.collections).toEqual(backup.collections);
@@ -45,12 +46,12 @@ test('oversize native backup and Postman input preserve existing workspace befor
   const original=await page.evaluate(()=>localStorage.getItem('api-studio.workspace.v1'));
   const native=JSON.parse(original);native.collections[0].requests[0].body='x'.repeat(2000001);
   const postman={info:{name:'Oversize QA'},item:[{name:'QA',request:{method:'POST',url:'http://127.0.0.1/echo',body:{mode:'raw',raw:'x'.repeat(2000001)}}}]};
-  let confirmations=0;page.on('dialog',d=>{confirmations++;return d.dismiss();});
+
   for(const data of [native,postman]){
     await page.getByRole('button',{name:'Workspace actions'}).click();
     await page.locator('.import-choice input[type=file]').setInputFiles({name:'qa.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
     await expect(page.getByRole('alert')).toContainText('Request body exceeds');
     expect(await page.evaluate(()=>localStorage.getItem('api-studio.workspace.v1'))).toBe(original);
   }
-  expect(confirmations).toBe(0);
+  await expect(page.getByRole('dialog',{name:'Confirm workspace import'})).toHaveCount(0);
 });

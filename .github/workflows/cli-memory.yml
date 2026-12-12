@@ -1,0 +1,34 @@
+name: CLI scenario memory investigation
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/v0.4.0-cli-automation]
+    paths: ['.github/workflows/cli-memory.yml']
+permissions:
+  contents: read
+jobs:
+  cli-memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:cli
+      - run: node --expose-gc tests/cli-memory/scenario-memory.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cli-performance-baseline
+          path: test-results/performance/*.json
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cli-memory
+          path: test-results/cli-memory/*.json
+          if-no-files-found: warn
+          retention-days: 14

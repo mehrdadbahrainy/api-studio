@@ -1,17 +1,17 @@
-use std::fs::{self, File};
-use std::io::Write;
+use std::fs;
+use crate::workspace_file;
 use std::path::PathBuf;
 use tauri::Manager;
 
 const PRIMARY: &str = "workspace.protected.dat";
 const BACKUP: &str = "workspace.protected.bak";
-const TEMP: &str = "workspace.protected.tmp";
 const PASSWORD_MODE: &str = "workspace.password-mode";
 const MAX_BYTES: usize = 20 * 1024 * 1024;
 
-fn paths(app: &tauri::AppHandle) -> Result<(PathBuf, PathBuf, PathBuf), String> {
+fn paths(app: &tauri::AppHandle) -> Result<(PathBuf, PathBuf), String> {
+    crate::workspace_lease::require(app)?;
     let dir = app.path().app_local_data_dir().map_err(|_| "Cannot locate workspace storage.")?;
-    Ok((dir.join(PRIMARY), dir.join(BACKUP), dir.join(TEMP)))
+    Ok((dir.join(PRIMARY), dir.join(BACKUP)))
 }
 
 #[cfg(windows)]
@@ -95,19 +95,17 @@ pub fn is_system_vault_supported() -> bool {
 
 #[tauri::command]
 pub fn protected_workspace_exists(app: tauri::AppHandle) -> Result<bool, String> {
-    let (primary, backup, _) = paths(&app)?;
+    let _guard=workspace_file::WORKSPACE_IO.lock().map_err(|_| "Workspace storage unavailable.")?;
+    let (primary, backup) = paths(&app)?;
     Ok(primary.exists() || backup.exists())
 }
 
 #[tauri::command]
 pub fn read_protected_workspace(app: tauri::AppHandle) -> Result<Option<String>, String> {
-    let (primary, backup, _) = paths(&app)?;
+    let _guard=workspace_file::WORKSPACE_IO.lock().map_err(|_| "Workspace storage unavailable.")?;
+    let (primary, backup) = paths(&app)?;
     let file = if primary.exists() { primary } else if backup.exists() { backup } else { return Ok(None); };
-    let metadata = fs::metadata(&file).map_err(|_| "Unable to inspect protected workspace.")?;
-    if metadata.len() as usize > MAX_BYTES {
-        return Err("Protected workspace file is oversized.".into());
-    }
-    let ciphertext = fs::read(&file).map_err(|_| "Unable to read protected workspace.")?;
+    let ciphertext=workspace_file::read_bounded(&file,MAX_BYTES)?;
     let plaintext = dpapi::unprotect(&ciphertext)?;
     let json = String::from_utf8(plaintext).map_err(|_| "Protected workspace encoding is invalid.")?;
     Ok(Some(json))
@@ -120,58 +118,37 @@ pub fn write_protected_workspace(app: tauri::AppHandle, payload: String) -> Resu
     }
     // Never write plaintext to disk. Windows DPAPI encrypts for CURRENT_USER only.
     let ciphertext = dpapi::protect(payload.as_bytes())?;
-    let (primary, backup, temporary) = paths(&app)?;
-    let dir = primary.parent().ok_or("Missing workspace directory")?;
-    fs::create_dir_all(dir).map_err(|_| "Cannot create protected workspace directory.")?;
-    {
-        let mut file = File::create(&temporary).map_err(|_| "Cannot write protected workspace.")?;
-        file.write_all(&ciphertext).map_err(|_| "Protected workspace write failed.")?;
-        file.sync_all().map_err(|_| "Protected workspace sync failed.")?;
-    }
-    if primary.exists() {
-        if backup.exists() { fs::remove_file(&backup).map_err(|_| "Cannot replace protected workspace backup.")?; }
-        fs::rename(&primary, &backup).map_err(|_| "Cannot back up protected workspace.")?;
-    }
-    if fs::rename(&temporary, &primary).is_err() {
-        if !primary.exists() && backup.exists() { let _ = fs::rename(&backup, &primary); }
-        return Err("Protected workspace commit failed.".into());
-    }
-    Ok(())
+    let _guard=workspace_file::WORKSPACE_IO.lock().map_err(|_| "Workspace storage unavailable.")?;
+    let (primary, backup)=paths(&app)?;
+    workspace_file::replace_with_backup(&primary,&backup,&ciphertext,MAX_BYTES)
 }
 
 #[tauri::command]
 pub fn remove_protected_workspace(app: tauri::AppHandle) -> Result<(), String> {
-    let (primary, backup, _) = paths(&app)?;
+    let _guard=workspace_file::WORKSPACE_IO.lock().map_err(|_| "Workspace storage unavailable.")?;
+    let (primary, backup) = paths(&app)?;
     // Delete the stale backup first. If clearing the current file then fails,
     // the current protected workspace is still available on the next launch.
-    for file in [backup, primary] {
-        if file.exists() {
-            fs::remove_file(file).map_err(|_| "Could not clear previous passwordless workspace.")?;
-        }
-    }
+    for file in [backup, primary] {crate::protection_mode::remove_copy(&file)?;}
     Ok(())
 }
 
 fn password_mode_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    crate::workspace_lease::require(app)?;
     let dir = app.path().app_local_data_dir().map_err(|_| "Cannot locate workspace storage.")?;
     Ok(dir.join(PASSWORD_MODE))
 }
 
 #[tauri::command]
 pub fn password_mode_enabled(app: tauri::AppHandle) -> Result<bool, String> {
+    let _guard=workspace_file::WORKSPACE_IO.lock().map_err(|_| "Workspace storage unavailable.")?;
     let marker = password_mode_path(&app)?;
-    Ok(marker.exists())
+    crate::protection_mode::read_mode(&marker)
 }
 
 #[tauri::command]
 pub fn set_password_mode(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    let _guard=workspace_file::WORKSPACE_IO.lock().map_err(|_| "Workspace storage unavailable.")?;
     let marker = password_mode_path(&app)?;
-    if enabled {
-        let dir = marker.parent().ok_or("Missing workspace directory")?;
-        fs::create_dir_all(dir).map_err(|_| "Cannot create workspace directory.")?;
-        fs::write(marker, b"password-mode-v1").map_err(|_| "Cannot record passphrase preference.")?;
-    } else if marker.exists() {
-        fs::remove_file(marker).map_err(|_| "Cannot disable passphrase preference.")?;
-    }
-    Ok(())
+    crate::protection_mode::write_mode(&marker,enabled)
 }

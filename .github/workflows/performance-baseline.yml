@@ -1,0 +1,98 @@
+name: Performance regression baseline
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/v0.4.0-cli-automation]
+    paths: ['.github/workflows/performance-baseline.yml']
+permissions:
+  contents: read
+jobs:
+  performance-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      # Keep Playwright's automatically cleaned output directory separate from
+      # test-results/performance, which accumulates reports across invocations.
+      - name: Same-run baseline with previous production sidebar (explicit workspace fixture)
+        env:
+          API_STUDIO_SIDEBAR_AB: before
+        run: |
+          git fetch --no-tags --depth=1 origin 375b8ec8307696aa291d9a0700f8f7a2ad49954e
+          trap 'git restore --source=HEAD --staged --worktree src/app/app.component.ts src/app/app.component.html src/app/app.component.scss' EXIT
+          git restore --source=375b8ec8307696aa291d9a0700f8f7a2ad49954e --worktree src/app/app.component.ts src/app/app.component.html src/app/app.component.scss
+          npm run build
+          npm run test:memory -- --output "$RUNNER_TEMP/api-studio-performance-playwright" sidebar-ab.spec.mjs
+      - name: Rebuild current production and compare sidebar
+        env:
+          API_STUDIO_SIDEBAR_AB: after
+        run: |
+          git diff --exit-code -- src/app/app.component.ts src/app/app.component.html src/app/app.component.scss
+          npm run build
+          npm run test:memory -- --output "$RUNNER_TEMP/api-studio-performance-playwright" sidebar-ab.spec.mjs
+      - name: Measure production browser performance
+        env:
+          API_STUDIO_PERFORMANCE: '1'
+        run: npm run test:memory -- --output "$RUNNER_TEMP/api-studio-performance-playwright" performance-baseline.spec.mjs
+      - name: Profile renderer with expanded hidden and unmounted request rows
+        env:
+          API_STUDIO_PERFORMANCE: '1'
+        run: npm run test:memory -- --output "$RUNNER_TEMP/api-studio-performance-playwright" renderer-performance.spec.mjs
+      - name: Attribute interaction cost independently of role queries
+        env:
+          API_STUDIO_PERFORMANCE: '1'
+        run: npm run test:memory -- --output "$RUNNER_TEMP/api-studio-performance-playwright" interaction-attribution.spec.mjs
+      - name: Measure repeated sidebar lifecycle and memory
+        env:
+          API_STUDIO_SIDEBAR_LIFECYCLE: '1'
+        run: npm run test:memory -- --output "$RUNNER_TEMP/api-studio-performance-playwright" sidebar-lifecycle.spec.mjs
+      - name: Isolate sidebar layout and offscreen rendering costs
+        env:
+          API_STUDIO_RENDER_EXPERIMENT: '1'
+        run: npm run test:memory -- --output "$RUNNER_TEMP/api-studio-performance-playwright" sidebar-render-controls.spec.mjs
+      - name: Compare production intrinsic rendering with explicit pre-candidate CSS control
+        env:
+          API_STUDIO_OFFSCREEN_GEOMETRY: '1'
+        run: npm run test:memory -- --output "$RUNNER_TEMP/api-studio-performance-playwright" sidebar-offscreen-geometry.spec.mjs
+      - name: Counterbalanced actual production builds with CSS declaration and computed size checks
+        run: |
+          git fetch --no-tags --depth=1 origin 9766dffc29b0cb781ec8885877cd3932939c071f
+          trap 'git restore --source=HEAD --staged --worktree src/app/app.component.scss' EXIT
+          for period in 1 2 3 4; do
+            case "$period" in
+              1|4) arm=before; git restore --source=9766dffc29b0cb781ec8885877cd3932939c071f --worktree src/app/app.component.scss ;;
+              2|3) arm=after; git restore --source=HEAD --worktree src/app/app.component.scss ;;
+            esac
+            npm run build
+            QA_INTRINSIC_ARM="$arm" QA_INTRINSIC_PERIOD="$period" npm run test:memory -- --output "$RUNNER_TEMP/api-studio-performance-playwright" intrinsic-build-ab.spec.mjs
+          done
+          git restore --source=HEAD --worktree src/app/app.component.scss
+          git diff --exit-code -- src/app/app.component.scss
+          npm run build
+          # Require every report before aggregation; no stale or partial result.
+          for period in 1 2 3 4; do
+            case "$period" in 1|4) arm=before ;; 2|3) arm=after ;; esac
+            for size in 13 503 2000; do
+              test -s "test-results/performance/intrinsic-build-$period-$arm-$size.json"
+            done
+          done
+          test "$(find test-results/performance -maxdepth 1 -type f -name 'intrinsic-build-[1-4]-*.json' | wc -l)" -eq 12
+          node tests/performance/intrinsic-build-summary.mjs
+          test -s test-results/performance/intrinsic-build-matched-summary.json
+      - name: Measure pure workspace operations
+        run: |
+          npx tsc -p tsconfig.core-tests.json
+          node tests/performance/core-baseline.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-baseline
+          path: test-results/performance/*.json
+          if-no-files-found: error
+          retention-days: 30

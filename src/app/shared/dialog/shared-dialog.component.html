@@ -1,0 +1,14 @@
+@if(service.request;as request){
+  <div class="modal-backdrop shared-dialog-backdrop">
+    <section class="modal shared-dialog" role="dialog" aria-modal="true" [attr.aria-label]="request.title" aria-describedby="shared-dialog-message">
+      <div class="modal-heading"><h2>{{request.title}}</h2></div>
+      <div class="modal-body">
+        <p id="shared-dialog-message">{{request.message}}</p>
+        @if(request.initialValue!==undefined){
+          <label class="shared-dialog-input">Value <input aria-label="Dialog value" [value]="service.value" (input)="service.value=$any($event.target).value" (keydown.enter)="service.accept();$event.preventDefault()"></label>
+        }
+        <div class="project-actions"><button type="button" class="button" (click)="service.cancel()">{{request.cancelLabel}}</button><button type="button" class="button primary" (click)="service.accept()">{{request.acceptLabel}}</button></div>
+      </div>
+    </section>
+  </div>
+}

@@ -12,14 +12,18 @@
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "test:e2e": "playwright test",
-    "test:e2e:headed": "playwright test --headed"
+    "test:e2e:headed": "playwright test --headed",
+    "build:cli": "tsc -p tsconfig.cli.json",
+    "test:cli": "npm run build:cli && node --test tests/cli/*.test.cjs",
+    "cli": "node cli/api-studio.cjs",
+    "test:memory": "playwright test --config playwright.memory.config.mjs"
   },
   "dependencies": {
-    "@angular/common": "^21.2.0",
-    "@angular/compiler": "^21.2.0",
-    "@angular/core": "^21.2.0",
-    "@angular/forms": "^21.2.0",
-    "@angular/platform-browser": "^21.2.0",
+    "@angular/common": "21.2.27",
+    "@angular/compiler": "21.2.27",
+    "@angular/core": "21.2.27",
+    "@angular/forms": "21.2.27",
+    "@angular/platform-browser": "21.2.27",
     "@tauri-apps/api": "^2.0.0",
     "@tauri-apps/plugin-http": "^2.0.0",
     "rxjs": "^7.8.0",
@@ -27,9 +31,9 @@
     "zone.js": "~0.16.0"
   },
   "devDependencies": {
-    "@angular/build": "^21.2.0",
-    "@angular/cli": "^21.2.0",
-    "@angular/compiler-cli": "^21.2.0",
+    "@angular/build": "21.2.32",
+    "@angular/cli": "21.2.32",
+    "@angular/compiler-cli": "21.2.27",
     "@tauri-apps/cli": "^2.0.0",
     "typescript": "~5.9.0",
     "@playwright/test": "^1.56.0"

@@ -23,9 +23,11 @@ jobs:
       - name: Validate source encodings
         run: python3 scripts/check_encoding.py
       - name: Fresh dependency install
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Run unit tests
         run: npm run test:core
+      - name: Run headless CLI integration tests
+        run: npm run test:cli
       - name: TypeScript typecheck
         run: npm run typecheck
       - name: Build Angular production app
@@ -47,7 +49,7 @@ jobs:
         with:
           node-version: '22.22.0'
       - name: Fresh dependency install
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Install browser
         run: npx playwright install --with-deps chromium
       - name: Run Playwright with local API fixture
@@ -61,6 +63,39 @@ jobs:
             test-results/
           if-no-files-found: ignore
           retention-days: 7
+  renderer-memory:
+    name: Production Chromium memory baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:memory
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: renderer-memory-baseline
+          path: test-results/memory/*.json
+          if-no-files-found: warn
+          retention-days: 14
+  portable-storage:
+    name: Portable Rust storage (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test production storage modules without desktop runtime
+        run: cargo test --manifest-path tests/portable-storage/Cargo.toml --lib
   desktop-windows:
     name: Fresh Windows desktop installer build
     runs-on: windows-2025
@@ -72,7 +107,9 @@ jobs:
           node-version: '22.22.0'
       - uses: dtolnay/rust-toolchain@stable
       - name: Fresh dependency install
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+      - name: Run native Rust project storage tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
       - name: Build real installer
         run: npm run desktop:build
       - name: Native startup regression test (Windows Server 2025)
@@ -117,14 +154,14 @@ jobs:
     name: Download MSI artifact and test install/uninstall
     needs: desktop-windows
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22.22.0'
       - name: Install native acceptance dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - uses: actions/download-artifact@v4
         with:
           name: api-studio-windows-installers
@@ -183,6 +220,22 @@ jobs:
         env:
           API_STUDIO_DISPOSABLE_RUNNER: '1'
         run: node tests/desktop/native-smoke.mjs
+      - name: Upload native memory diagnostics
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-memory-diagnostics
+          path: test-results/native-memory/*.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload native performance baseline
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-performance-baseline
+          path: test-results/performance/*.json
+          if-no-files-found: warn
+          retention-days: 30
       - name: Remove CI-only WebView2 debugging policy
         if: always()
         shell: pwsh

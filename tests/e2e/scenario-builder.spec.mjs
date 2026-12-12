@@ -1,3 +1,4 @@
+import {answerDialog} from '../helpers/dialog.mjs';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
@@ -78,8 +79,8 @@ test('user creates, executes and restores script-free four-step Scenario with no
   await dialog.getByRole('button',{name:'Save scenario'}).click();
   await expect(page.getByRole('status').filter({hasText:'Scenario saved'})).toBeVisible();
 
-  page.once('dialog', dialog => dialog.accept());
   await dialog.getByRole('button',{name:'Run scenario'}).click();
+  await answerDialog(page,true);
   const report = dialog.getByRole('status',{name:'Scenario test results'});
   await expect(report).toContainText('4 Passed');
   await expect(report).toContainText('0 Failed');
@@ -135,8 +136,8 @@ test('failed assertion stops later steps and displays a redacted report', async 
   await dialog.getByRole('combobox',{name:'Saved request for step 2'}).selectOption('slow');
   let later=0;
   page.on('request',req=>{if(req.url().includes('/delay?ms=5000'))later++;});
-  page.once('dialog',d=>d.accept());
   await dialog.getByRole('button',{name:'Run scenario'}).click();
+  await answerDialog(page,true);
   const report=dialog.getByRole('status',{name:'Scenario test results'});
   await expect(report).toContainText('1 Failed');
   await expect(report).toContainText('1 Skipped');
@@ -155,11 +156,35 @@ test('cancel aborts a running scenario and skips its remaining request', async (
   await dialog.getByRole('combobox',{name:'Saved request for step 2'}).selectOption('login');
   let later=0;
   page.on('request',req=>{if(req.url().includes('/scenario/login'))later++;});
-  page.once('dialog',d=>d.accept());
-  await Promise.all([page.waitForRequest(req=>req.url().includes('/delay?ms=5000')),dialog.getByRole('button',{name:'Run scenario'}).click()]);
+  const requestStarted=page.waitForRequest(req=>req.url().includes('/delay?ms=5000'));
+  await dialog.getByRole('button',{name:'Run scenario'}).click();
+  await answerDialog(page);
+  await requestStarted;
   await dialog.getByRole('button',{name:'Cancel run'}).click();
   const report=dialog.getByRole('status',{name:'Scenario test results'});
   await expect(report).toContainText('1 Cancelled');
   await expect(report).toContainText('1 Skipped');
   expect(later).toBe(0);
+});
+
+test('discard cancellation keeps draft, confirmed discard preserves saved workspace and run cancellation sends nothing',async({page})=>{
+  await seedFlow(page);
+  await page.getByRole('tab',{name:'Scenarios'}).click();
+  await page.getByRole('button',{name:'Create scenario'}).click();
+  const dialog=page.getByRole('dialog',{name:'Scenario Builder'});
+  await dialog.getByRole('textbox',{name:'Scenario name'}).fill('Unsaved QA');
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  await answerDialog(page,false);
+  await expect(dialog.getByRole('textbox',{name:'Scenario name'})).toHaveValue('Unsaved QA');
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  await answerDialog(page,true);
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('api-studio.workspace.v1')).scenarios)).toBeUndefined();
+  await page.getByRole('button',{name:'Create scenario'}).click();
+  let requests=0;page.on('request',r=>{if(r.url().includes('/scenario/login'))requests++;});
+  await dialog.getByRole('button',{name:'Run scenario'}).click();
+  await answerDialog(page,false);
+  await expect(dialog.getByRole('button',{name:'Run scenario'})).toBeEnabled();
+  await expect(dialog.locator('.scenario-results')).toHaveCount(0);
+  expect(requests).toBe(0);
 });
