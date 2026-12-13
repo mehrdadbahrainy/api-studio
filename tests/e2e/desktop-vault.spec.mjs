@@ -14,6 +14,9 @@ const PASS = 'test-vault-password-123';
 async function desktop(page) {
   await page.addInitScript(() => {
     window.isTauri = true;
+    let receipt=null;
+    window.__vaultTestCounts={commits:0,writes:0,recoveries:0,legacyWrites:0};
+    const readProtected=()=>{const item=localStorage.getItem('test.api-studio.dpapi-file');return item===null?null:decodeURIComponent(atob(item.slice(11)));};
     window.__TAURI_INTERNALS__ = {
       invoke: async (command, args = {}) => {
         if (command === 'is_system_vault_supported') return true;
@@ -28,7 +31,50 @@ async function desktop(page) {
           const item = localStorage.getItem('test.api-studio.dpapi-file');
           return item === null ? null : decodeURIComponent(atob(item.slice(11)));
         }
+        if (command === 'commit_protected_workspace') {
+          window.__vaultTestCounts.commits++;
+          if(!(args instanceof Uint8Array)||args.length<=32||args.length>20*1024*1024+32)throw Error('Invalid compressed frame');
+          const id=new TextDecoder('utf-8',{fatal:true}).decode(args.slice(0,32));
+          if(!/^[a-f0-9]{32}$/.test(id)||receipt?.id===id)throw Error('Invalid operation identifier');
+          const reader=new Blob([args.slice(32)]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+          const decoder=new TextDecoder('utf-8',{fatal:true});let payload='',length=0;
+          try{while(true){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>20*1024*1024)throw Error('Decoded workspace too large');payload+=decoder.decode(value,{stream:true});}payload+=decoder.decode();}
+          finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+          const parsed=JSON.parse(payload);
+          if(length<30||parsed.version!==1||!Array.isArray(parsed.collections)||!Array.isArray(parsed.environments)||!Array.isArray(parsed.history))throw Error('Invalid workspace');
+          const prior=readProtected();
+          const fault=localStorage.getItem('test.commit-fault');
+          if(fault==='before-write'){receipt=null;throw Error('Simulated lost invocation');}
+          let failed=false;
+          try{
+            window.__vaultTestCounts.writes++;
+            if(localStorage.getItem('test.fail-save')==='1')throw Error('Simulated disk write failed');
+            localStorage.setItem('test.api-studio.dpapi-file','dpapi-mock:'+btoa(encodeURIComponent(payload)));
+          }catch{failed=true;}
+          let outcome='uncertain';
+          for(let attempt=0;attempt<2;attempt++){
+            if(fault==='verify-failed')continue;
+            const actual=readProtected();
+            if(actual===payload){outcome='committed';break;}
+            if(failed&&actual===prior){outcome='not-committed';break;}
+          }
+          receipt={id,outcome};
+          if(fault==='lose-ack'||fault==='lose-ack-retry'||fault==='lose-ack-unrecoverable')throw Error('Simulated lost acknowledgement');
+          return outcome;
+        }
+        if(command==='recover_protected_commit'){
+          window.__vaultTestCounts.recoveries++;
+          const fault=localStorage.getItem('test.commit-fault');
+          if(fault==='lose-ack-unrecoverable'||(fault==='lose-ack-retry'&&window.__vaultTestCounts.recoveries===1))throw Error('Simulated recovery failure');
+          if(!receipt||receipt.id!==args.operationId)return 'uncertain';
+          if(receipt.outcome!=='committed')return receipt.outcome;
+          const actual=readProtected();
+          if(actual===null)return 'uncertain';
+          const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(actual))),b=>b.toString(16).padStart(2,'0')).join('');
+          return digest===args.digest?'committed':'uncertain';
+        }
         if (command === 'write_protected_workspace') {
+          window.__vaultTestCounts.legacyWrites++;
           if (localStorage.getItem('test.fail-save') === '1') throw new Error('Simulated disk write failed');
           localStorage.setItem('test.api-studio.dpapi-file', 'dpapi-mock:' + btoa(encodeURIComponent(args.payload)));
           return null;
@@ -170,4 +216,31 @@ test('old Stronghold v0.1.1 snapshot blocks silently creating a new workspace', 
   await page.reload();
   await expect(page.locator('.vault-error')).toContainText(/Stronghold vault exists/i);
   expect(await page.evaluate(key=>localStorage.getItem(key),PROTECTED)).toBeNull();
+});
+
+test('compressed commit reconciles lost acknowledgement without retransmitting write',async ({page})=>{
+  await desktop(page);await page.goto('/');await openPasswordless(page);
+  await page.evaluate(()=>{window.__vaultTestCounts={commits:0,writes:0,recoveries:0,legacyWrites:0};localStorage.setItem('test.commit-fault','lose-ack-retry');});
+  await page.getByRole('textbox',{name:'Request name'}).fill('Verified فارسی 日本語 🚀');
+  await page.getByRole('button',{name:/Save request/}).click();
+  await expect(page.locator('.toast')).toContainText('Request saved');
+  expect(await page.evaluate(()=>window.__vaultTestCounts)).toEqual({commits:1,writes:1,recoveries:2,legacyWrites:0});
+  await page.evaluate(()=>localStorage.removeItem('test.commit-fault'));
+  await page.reload();await openPasswordless(page);
+  await expect(page.getByRole('textbox',{name:'Request name'})).toHaveValue('Verified فارسی 日本語 🚀');
+});
+
+test('missing commit receipt blocks further saves without retransmitting or overwriting disk',async ({page})=>{
+  await desktop(page);await page.goto('/');await openPasswordless(page);
+  const old=await page.evaluate(key=>{window.__vaultTestCounts={commits:0,writes:0,recoveries:0,legacyWrites:0};localStorage.setItem('test.commit-fault','before-write');return localStorage.getItem(key);},PROTECTED);
+  await page.getByRole('textbox',{name:'Request name'}).fill('Unconfirmed edit');
+  await page.getByRole('button',{name:/Save request/}).click();
+  await expect(page.locator('.toast')).toContainText(/storage state could not be verified|commit could not be verified/i);
+  expect(await page.evaluate(()=>window.__vaultTestCounts)).toEqual({commits:1,writes:0,recoveries:2,legacyWrites:0});
+  expect(await page.evaluate(key=>localStorage.getItem(key),PROTECTED)).toBe(old);
+  await page.evaluate(()=>localStorage.removeItem('test.commit-fault'));
+  const save=page.getByRole('button',{name:/Save request/});
+  if(await save.isEnabled())await save.click();
+  expect(await page.evaluate(()=>window.__vaultTestCounts)).toEqual({commits:1,writes:0,recoveries:2,legacyWrites:0});
+  expect(await page.evaluate(key=>localStorage.getItem(key),PROTECTED)).toBe(old);
 });
