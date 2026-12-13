@@ -235,12 +235,26 @@ test('missing commit receipt blocks further saves without retransmitting or over
   const old=await page.evaluate(key=>{window.__vaultTestCounts={commits:0,writes:0,recoveries:0,legacyWrites:0};localStorage.setItem('test.commit-fault','before-write');return localStorage.getItem(key);},PROTECTED);
   await page.getByRole('textbox',{name:'Request name'}).fill('Unconfirmed edit');
   await page.getByRole('button',{name:/Save request/}).click();
-  await expect(page.locator('.toast')).toContainText(/storage state could not be verified|commit could not be verified/i);
+  const recovery=page.getByRole('alert').filter({hasText:'Workspace storage state could not be verified'});
+  await expect(recovery).toBeVisible();
+  await expect(recovery).toContainText('Further saves and protection changes are blocked until restart.');
+  await expect(recovery).toContainText('Export a private backup');
   expect(await page.evaluate(()=>window.__vaultTestCounts)).toEqual({commits:1,writes:0,recoveries:2,legacyWrites:0});
   expect(await page.evaluate(key=>localStorage.getItem(key),PROTECTED)).toBe(old);
   await page.evaluate(()=>localStorage.removeItem('test.commit-fault'));
   const save=page.getByRole('button',{name:/Save request/});
-  if(await save.isEnabled())await save.click();
-  expect(await page.evaluate(()=>window.__vaultTestCounts)).toEqual({commits:1,writes:0,recoveries:2,legacyWrites:0});
+  await expect(save).toBeEnabled();
+  await save.click();
+  await page.keyboard.press('Control+s');
+  // Open the actual security dialog as an additional UI barrier, rather
+  // than assuming that a disabled Save button implements the write guard.
+  await page.getByRole('button',{name:'Workspace actions'}).click();
+  await page.getByRole('button',{name:'Security settings'}).click();
+  await expect(page.getByRole('heading',{name:'Security settings'})).toBeVisible();
+  await page.getByLabel('New workspace passphrase').fill(PASS);
+  await expect(page.getByRole('button',{name:'Enable passphrase on next start'})).toBeDisabled();
+  await expect.poll(()=>page.evaluate(()=>window.__vaultTestCounts)).toEqual({commits:1,writes:0,recoveries:2,legacyWrites:0});
   expect(await page.evaluate(key=>localStorage.getItem(key),PROTECTED)).toBe(old);
+  expect(await page.evaluate(key=>localStorage.getItem(key),ENCRYPTED)).toBeNull();
+  expect(await page.evaluate(()=>localStorage.getItem('test.password-mode'))).toBeNull();
 });
