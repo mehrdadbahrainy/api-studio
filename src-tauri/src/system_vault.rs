@@ -172,6 +172,75 @@ mod verified_commit_tests {
     #[test] fn absent_prior(){check(vec![Ok(None),state("new")],false,"committed");}
 }
 
+// A bounded, process-local receipt ties recovery to the actual completed
+// operation, rather than a coincidentally identical older disk snapshot.
+static LAST_COMMIT: std::sync::Mutex<Option<(String, &'static str)>>=std::sync::Mutex::new(None);
+
+fn decode_commit_body(body:&[u8])->Result<(String,String),String>{
+    use std::io::Read;
+    // 32 lowercase hex characters identify the operation; the rest is gzip.
+    if body.len()<=32||body.len()>MAX_BYTES+32{return Err("Invalid compressed workspace size.".into());}
+    let id=std::str::from_utf8(&body[..32]).map_err(|_|"Invalid commit identifier.")?;
+    if !id.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){return Err("Invalid commit identifier.".into());}
+    let mut decoder=flate2::bufread::GzDecoder::new(&body[32..]);
+    let mut output=Vec::new();
+    (&mut decoder).take((MAX_BYTES+1) as u64).read_to_end(&mut output).map_err(|_|"Invalid compressed workspace.")?;
+    if output.len()<30||output.len()>MAX_BYTES||!decoder.get_ref().is_empty(){return Err("Invalid decoded workspace size or trailing data.".into());}
+    let text=String::from_utf8(output).map_err(|_|"Invalid workspace encoding.")?;
+    let value:serde_json::Value=serde_json::from_str(&text).map_err(|_|"Invalid workspace JSON.")?;
+    if value.get("version").and_then(|v|v.as_u64())!=Some(1)||!value.get("collections").is_some_and(|v|v.is_array())||!value.get("history").is_some_and(|v|v.is_array())||!value.get("environments").is_some_and(|v|v.is_array()){return Err("Invalid workspace structure.".into());}
+    Ok((id.into(),text))
+}
+
+#[tauri::command]
+pub fn commit_protected_workspace(app:tauri::AppHandle,request:tauri::ipc::Request<'_>)->Result<&'static str,String>{
+    let (id,payload)=match request.body(){tauri::ipc::InvokeBody::Raw(bytes)=>decode_commit_body(bytes)?,_=>return Err("Expected compressed workspace.".into())};
+    let mut receipt=LAST_COMMIT.lock().map_err(|_|"Workspace commit receipt unavailable.")?;
+    // A duplicate invocation is not a second write.
+    if receipt.as_ref().is_some_and(|(previous,_)|previous==&id){return Err("Duplicate workspace commit.".into());}
+    let outcome=commit_protected_payload(&app,&payload)?;
+    *receipt=Some((id,outcome));
+    Ok(outcome)
+}
+
+#[tauri::command]
+pub fn recover_protected_commit(app:tauri::AppHandle,operation_id:String,digest:String)->Result<&'static str,String>{
+    use sha2::{Digest,Sha256};
+    let receipt=LAST_COMMIT.lock().map_err(|_|"Workspace commit receipt unavailable.")?;
+    let Some((id,outcome))=receipt.as_ref() else{return Ok("uncertain");};
+    if id!=&operation_id{return Ok("uncertain");}
+    if *outcome!="committed"{return Ok(*outcome);}
+    let _guard=workspace_file::WORKSPACE_IO.lock().map_err(|_|"Workspace storage unavailable.")?;
+    let actual=read_protected_unlocked(&app)?;
+    if actual.as_ref().is_some_and(|s|format!("{:x}",Sha256::digest(s.as_bytes()))==digest){Ok("committed")}else{Ok("uncertain")}
+}
+
+#[cfg(test)]
+mod compressed_commit_tests{
+    use super::*;
+    use std::io::Write;
+    fn body(text:&[u8])->Vec<u8>{
+        let mut encoder=flate2::write::GzEncoder::new(Vec::new(),flate2::Compression::fast());
+        encoder.write_all(text).unwrap();
+        let mut bytes=b"0123456789abcdef0123456789abcdef".to_vec();bytes.extend(encoder.finish().unwrap());bytes
+    }
+    #[test] fn unicode_roundtrip(){
+        let text=r#"{"version":1,"collections":[],"history":[],"environments":[],"name":"فارسی 日本語 🚀"}"#;
+        assert_eq!(decode_commit_body(&body(text.as_bytes())).unwrap().1,text);
+    }
+    #[test] fn malformed_and_truncated(){
+        let mut bytes=body(b"not json");assert!(decode_commit_body(&bytes).is_err());
+        bytes=body(br#"{"version":1,"collections":[],"history":[],"environments":[]}"#);
+        bytes.truncate(bytes.len()-5);assert!(decode_commit_body(&bytes).is_err());
+        assert!(decode_commit_body(b"invalid").is_err());
+    }
+    #[test] fn oversized_decoded(){assert!(decode_commit_body(&body(&vec![b'x';MAX_BYTES+1])).is_err());}
+    #[test] fn trailing_data(){
+        let mut bytes=body(br#"{"version":1,"collections":[],"history":[],"environments":[]}"#);
+        bytes.push(0);assert!(decode_commit_body(&bytes).is_err());
+    }
+}
+
 #[tauri::command]
 pub fn remove_protected_workspace(app: tauri::AppHandle) -> Result<(), String> {
     let _guard=workspace_file::WORKSPACE_IO.lock().map_err(|_| "Workspace storage unavailable.")?;
