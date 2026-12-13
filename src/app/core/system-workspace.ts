@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { loadWorkspace, hasLegacyWorkspace, removeLegacyWorkspace } from './storage';
 import type { Workspace } from './models';
 import {BoundedPersistenceQueue,PersistenceMode} from './bounded-persistence';
-import {verifiedWrite} from './verified-write';
+import {UncertainCommitError} from './verified-write';
 import { parseWorkspace } from './workspace-utils';
 
 /**
@@ -12,7 +12,30 @@ import { parseWorkspace } from './workspace-utils';
  */
 export class SystemWorkspace {
   private readonly queue=new BoundedPersistenceQueue<string>(async snapshot=>{
-    await verifiedWrite<string|null>(snapshot,()=>invoke<string|null>('read_protected_workspace'),()=>invoke<void>('write_protected_workspace',{payload:snapshot}));
+    const maxBytes=20*1024*1024;
+    const plain=new TextEncoder().encode(snapshot);
+    if(plain.byteLength<30||plain.byteLength>maxBytes)throw new Error('Invalid protected workspace payload size.');
+    const operationId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+    const compressed=new Uint8Array(await new Response(new Blob([plain]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+    if(compressed.byteLength>maxBytes)throw new Error('Compressed workspace exceeds storage limit.');
+    const body=new Uint8Array(32+compressed.byteLength);
+    body.set(new TextEncoder().encode(operationId));body.set(compressed,32);
+    let outcome:unknown;
+    try{outcome=await invoke<string>('commit_protected_workspace',body);}
+    catch{
+      // Reconcile only the actual completed operation, not a matching stale
+      // snapshot. An absent receipt is uncertain; never retransmit the write.
+      try{
+        const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',plain)),b=>b.toString(16).padStart(2,'0')).join('');
+        for(let attempt=0;attempt<2;attempt++){
+          try{outcome=await invoke<string>('recover_protected_commit',{operationId,digest});}catch{continue;}
+          if(outcome==='committed'||outcome==='not-committed')break;
+        }
+      }catch{throw new UncertainCommitError();}
+    }
+    if(outcome==='committed')return;
+    if(outcome==='not-committed')throw new Error('Protected workspace save failed. Previous contents were preserved.');
+    throw new UncertainCommitError();
   });
 
   static async supported(): Promise<boolean> {
