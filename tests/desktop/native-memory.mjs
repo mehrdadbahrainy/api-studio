@@ -15,12 +15,25 @@ export async function collectNativeProcesses(rootPid){
  $ErrorActionPreference='Stop'
  $all=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CommandLine,CreationDate -OperationTimeoutSec 35)
  $root=[int]$env:QA_ROOT_PID
+ $byId=@{}
+ foreach($p in $all){
+   $id=[int]$p.ProcessId
+   if($byId.ContainsKey($id)){throw 'Duplicate process identity'}
+   $byId[$id]=$p
+ }
+ if(!$byId.ContainsKey($root)){throw 'Owned process exited during collection'}
  $ids=[System.Collections.Generic.HashSet[int]]::new()
  [void]$ids.Add($root)
  do {
    $changed=$false
    foreach($p in $all){
-     if($ids.Contains([int]$p.ParentProcessId) -and $ids.Add([int]$p.ProcessId)){$changed=$true}
+     if(!$ids.Contains([int]$p.ParentProcessId) -or $ids.Contains([int]$p.ProcessId)){continue}
+     $parent=$byId[[int]$p.ParentProcessId]
+     if($null -eq $parent -or $null -eq $parent.CreationDate -or $null -eq $p.CreationDate){throw 'Missing process creation identity'}
+     # A recorded parent PID can be reused after the original parent exits.
+     # An older child cannot belong to this newer process instance.
+     if($parent.CreationDate.ToUniversalTime() -gt $p.CreationDate.ToUniversalTime()){continue}
+     if($ids.Add([int]$p.ProcessId)){$changed=$true}
    }
  } while($changed)
  $result=@(foreach($p in $all){
