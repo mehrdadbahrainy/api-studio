@@ -314,7 +314,7 @@ jobs:
         if: always()
         with:
           name: native-http-lifecycle-${{ matrix.mode }}
-          path: test-results/native-http-lifecycle/*.json
+          path: test-results/native-http-contract/*.json
           if-no-files-found: error
           retention-days: 30
       - name: Remove CI-only WebView2 debugging policy
