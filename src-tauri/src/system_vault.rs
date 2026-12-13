@@ -103,7 +103,11 @@ pub fn protected_workspace_exists(app: tauri::AppHandle) -> Result<bool, String>
 #[tauri::command]
 pub fn read_protected_workspace(app: tauri::AppHandle) -> Result<Option<String>, String> {
     let _guard=workspace_file::WORKSPACE_IO.lock().map_err(|_| "Workspace storage unavailable.")?;
-    let (primary, backup) = paths(&app)?;
+    read_protected_unlocked(&app)
+}
+
+fn read_protected_unlocked(app: &tauri::AppHandle) -> Result<Option<String>, String> {
+    let (primary, backup) = paths(app)?;
     let file = if primary.exists() { primary } else if backup.exists() { backup } else { return Ok(None); };
     let ciphertext=workspace_file::read_bounded(&file,MAX_BYTES)?;
     let plaintext = dpapi::unprotect(&ciphertext)?;
@@ -113,14 +117,59 @@ pub fn read_protected_workspace(app: tauri::AppHandle) -> Result<Option<String>,
 
 #[tauri::command]
 pub fn write_protected_workspace(app: tauri::AppHandle, payload: String) -> Result<(), String> {
+    let _guard=workspace_file::WORKSPACE_IO.lock().map_err(|_| "Workspace storage unavailable.")?;
+    write_protected_unlocked(&app,&payload)
+}
+
+fn write_protected_unlocked(app:&tauri::AppHandle,payload:&str)->Result<(),String>{
     if payload.len() > MAX_BYTES || payload.len() < 30 {
         return Err("Invalid protected workspace payload size.".into());
     }
     // Never write plaintext to disk. Windows DPAPI encrypts for CURRENT_USER only.
     let ciphertext = dpapi::protect(payload.as_bytes())?;
-    let _guard=workspace_file::WORKSPACE_IO.lock().map_err(|_| "Workspace storage unavailable.")?;
-    let (primary, backup)=paths(&app)?;
+    let (primary, backup)=paths(app)?;
     workspace_file::replace_with_backup(&primary,&backup,&ciphertext,MAX_BYTES)
+}
+
+// The caller must hold WORKSPACE_IO for the complete read/write/read sequence.
+// A failed write is never repeated; a failed prior read prevents any write.
+fn verify_commit<R,W>(payload:&str,mut read:R,mut write:W)->Result<&'static str,String>
+where R:FnMut()->Result<Option<String>,String>,W:FnMut()->Result<(),String>{
+    let previous=read()?;
+    let failed=write().is_err();
+    for _ in 0..2 {
+        if let Ok(actual)=read(){
+            if actual.as_deref()==Some(payload){return Ok("committed");}
+            if failed && actual==previous{return Ok("not-committed");}
+        }
+    }
+    Ok("uncertain")
+}
+
+pub(crate) fn commit_protected_payload(app:&tauri::AppHandle,payload:&str)->Result<&'static str,String>{
+    if payload.len()<30||payload.len()>MAX_BYTES{return Err("Invalid protected workspace payload size.".into());}
+    let _guard=workspace_file::WORKSPACE_IO.lock().map_err(|_|"Workspace storage unavailable.")?;
+    verify_commit(payload,||read_protected_unlocked(app),||write_protected_unlocked(app,payload))
+}
+
+#[cfg(test)]
+mod verified_commit_tests {
+    use super::*;
+    use std::{cell::Cell,collections::VecDeque};
+    fn state(s:&str)->Result<Option<String>,String>{Ok(Some(s.into()))}
+    fn check(reads:Vec<Result<Option<String>,String>>,fail:bool,expected:&str){
+        let mut reads=VecDeque::from(reads);let writes=Cell::new(0);
+        let result=verify_commit("new",||reads.pop_front().unwrap(),||{writes.set(writes.get()+1);if fail{Err("write".into())}else{Ok(())}});
+        assert_eq!(result.unwrap(),expected);assert_eq!(writes.get(),1);
+    }
+    #[test] fn success(){check(vec![state("old"),state("new")],false,"committed");}
+    #[test] fn unchanged_after_failure(){check(vec![state("old"),state("old")],true,"not-committed");}
+    #[test] fn failed_ack_after_commit(){check(vec![state("old"),state("new")],true,"committed");}
+    #[test] fn read_retry(){check(vec![state("old"),Err("read".into()),state("new")],false,"committed");}
+    #[test] fn uncertain(){check(vec![state("old"),Err("read".into()),Err("read".into())],false,"uncertain");}
+    #[test] fn mismatch(){check(vec![state("old"),state("other"),state("other")],true,"uncertain");}
+    #[test] fn prior_read_failure(){let writes=Cell::new(0);assert!(verify_commit("new",||Err("read".into()),||{writes.set(writes.get()+1);Ok(())}).is_err());assert_eq!(writes.get(),0);}
+    #[test] fn absent_prior(){check(vec![Ok(None),state("new")],false,"committed");}
 }
 
 #[tauri::command]
