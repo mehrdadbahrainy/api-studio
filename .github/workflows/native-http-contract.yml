@@ -108,7 +108,7 @@ jobs:
           }
           #[tauri::command]
           async fn qa_http_contract(path:String,method:String,headers:Vec<(String,String)>,body:Option<Vec<u8>>,timeout_ms:u64,follow:bool)->Result<serde_json::Value,String>{
-              if !["/echo","/redirect","/large","/binary","/slow","/error","/chunked"].contains(&path.as_str()) {return Err("QA path denied".into());}
+              if !["/echo","/redirect","/redirect-other-origin","/large","/binary","/slow","/slow-body","/error","/chunked","/multi-header"].contains(&path.as_str()) {return Err("QA path denied".into());}
               if timeout_ms==0||timeout_ms>30000||headers.len()>200||body.as_ref().is_some_and(|b|b.len()>1048576){return Err("QA request limit".into());}
               let method=reqwest::Method::from_bytes(method.as_bytes()).map_err(|_|"QA invalid method")?;
               if !["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"].contains(&method.as_str()){return Err("QA method denied".into());}
@@ -253,7 +253,7 @@ jobs:
           New-Item -Path $key -Force | Out-Null
           New-ItemProperty -Path $key -Name 'api_studio.exe' -PropertyType String -Value '--remote-debugging-port=19321' -Force | Out-Null
           Get-ItemProperty -Path $key | Format-List
-      - name: Prepare dedicated timed soak harness
+      - name: Prepare dedicated HTTP contract harness
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -269,10 +269,17 @@ jobs:
           import {expect} from '@playwright/test';
           export async function nativeScenarioMemory(page,rootPid){
            if(process.env.GITHUB_ACTIONS!=='true'||process.env.API_STUDIO_DISPOSABLE_RUNNER!=='1')throw Error('Disposable native CI only');
+           let received=0;
+           let redirectedHits=0;
            const server=createServer(async(req,res)=>{
+            received++;
             const chunks=[];for await(const chunk of req)chunks.push(chunk);
             const body=Buffer.concat(chunks).toString('utf8');
             if(req.url==='/redirect'){res.writeHead(302,{location:'/echo'}).end();return;}
+            if(req.url==='/redirect-other-origin'){res.writeHead(302,{location:'http://localhost:4312/redirect-target'}).end();return;}
+            if(req.url==='/redirect-target'){redirectedHits++;res.end('unexpected redirect');return;}
+            if(req.url==='/multi-header'){res.writeHead(200,{'content-type':'text/plain','x-qa-repeat':['first','second']}).end('ok');return;}
+            if(req.url==='/slow-body'){res.writeHead(200,{'content-type':'text/plain'});res.write('first');const timer=setTimeout(()=>res.end('late'),1500);res.once('close',()=>clearTimeout(timer));return;}
             if(req.url==='/error'){res.writeHead(418,{'content-type':'text/plain'}).end('error');return;}
             if(req.url==='/slow'){setTimeout(()=>res.end('late'),1500);return;}
             if(req.url==='/binary'){res.writeHead(200,{'content-type':'application/octet-stream'}).end(Buffer.from([0,1,255]));return;}
@@ -290,12 +297,18 @@ jobs:
             await verify('basic-auth',async()=>{const r=await call({headers:[['authorization','Basic '+Buffer.from('qa:فارسی').toString('base64')]]});expect(JSON.parse(r.body).auth).toBe('Basic '+Buffer.from('qa:فارسی').toString('base64'));});
             await verify('redirect-none',async()=>expect((await call({path:'/redirect',method:'GET'})).status).toBe(302));
             await verify('redirect-follow',async()=>expect((await call({path:'/redirect',method:'GET',follow:true})).status).toBe(200));
+            await verify('redirect-other-origin-denied',async()=>{const before=redirectedHits;const r=await call({path:'/redirect-other-origin',method:'GET',follow:true});expect(r.status).toBe(302);expect(redirectedHits).toBe(before);});
+            await verify('repeated-response-headers',async()=>{const r=await call({path:'/multi-header',method:'GET'});expect(r.headers.filter(([k])=>k==='x-qa-repeat').map(([,v])=>v).sort()).toEqual(['first','second']);});
             await verify('http-error',async()=>expect((await call({path:'/error'})).status).toBe(418));
             await verify('binary',async()=>{const r=await call({path:'/binary'});expect(r.binary).toBe(true);expect(r.sizeBytes).toBe(3);});
             for(const path of ['/large','/chunked'])await verify(path,async()=>{const r=await call({path});expect(r.binary).toBe(true);expect(r.sizeBytes).toBeGreaterThan(5242880);expect(r.body).toContain('preview limit');});
             await verify('timeout',async()=>{let err;try{await call({path:'/slow',timeoutMs:100});}catch(e){err=String(e);}expect(err).toContain('timeout');});
-            for(const [name,args] of [['path-denied',{path:'http://example.invalid'}],['method-denied',{method:'TRACE'}],['framing-denied',{headers:[['host','example.invalid']]}],['get-body-denied',{method:'GET',body:[1]}]])await verify(name,async()=>{let failed=false;try{await call(args);}catch{failed=true;}expect(failed).toBe(true);});
+            await verify('streamed-body-timeout',async()=>{let err;try{await call({path:'/slow-body',timeoutMs:100});}catch(e){err=String(e);}expect(err).toContain('timeout');});
+            for(const [name,args] of [['zero-timeout-denied',{timeoutMs:0}],['excess-timeout-denied',{timeoutMs:30001}],['header-count-denied',{headers:Array.from({length:201},(_,i)=>['x-qa-'+i,'value'])}],['invalid-header-denied',{headers:[['bad header','value']]}],['invalid-header-value-denied',{headers:[['x-qa','first\r\nsecond']]}],['head-body-denied',{method:'HEAD',body:[1]}],['path-denied',{path:'http://example.invalid'}],['method-denied',{method:'TRACE'}],['framing-denied',{headers:[['host','example.invalid']]}],['get-body-denied',{method:'GET',body:[1]}]])await verify(name,async()=>{const before=received;let failed=false;try{await call(args);}catch{failed=true;}expect(failed).toBe(true);expect(received).toBe(before);});
+            await verify('request-limit-denied',async()=>{const before=received;let failed=false;try{await call({body:Array(1048577).fill(0)});}catch{failed=true;}expect(failed).toBe(true);expect(received).toBe(before);});
            }finally{server.closeAllConnections();await new Promise(r=>server.close(r));await mkdir('test-results/native-http-contract',{recursive:true});await writeFile('test-results/native-http-contract/contract.json',JSON.stringify({checks,commit:process.env.GITHUB_SHA},null,2));}
+           expect(checks).toHaveLength(33);
+           expect(new Set(checks).size).toBe(checks.length);
            console.log('QA_HTTP_CONTRACT_COMPLETE '+JSON.stringify({checks:checks.length}));
           }
           '@ | Set-Content tests/desktop/native-scenario-memory.mjs -Encoding utf8
@@ -303,17 +316,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Invalid smoke harness' }
           node --check tests/desktop/native-scenario-memory.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Invalid soak harness' }
-      - name: Run installed rendering isolation
+      - name: Run installed HTTP contract
         shell: pwsh
         env:
           API_STUDIO_DISPOSABLE_RUNNER: '1'
           QA_SOAK_MODE: ${{ matrix.mode }}
         run: node tests/desktop/native-smoke.mjs
-      - name: Upload rendering reports
+      - name: Upload HTTP contract reports
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: native-http-lifecycle-${{ matrix.mode }}
+          name: native-http-contract-${{ matrix.mode }}
           path: test-results/native-http-contract/*.json
           if-no-files-found: error
           retention-days: 30
