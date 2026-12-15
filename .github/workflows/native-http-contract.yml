@@ -27,7 +27,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $path = 'src/app/app.component.ts'
           $source = Get-Content $path -Raw
-          $source = "import { ChangeDetectorRef } from '@angular/core';`nimport { fetch as qaNativeFetch } from '@tauri-apps/plugin-http';`nimport { prepareRequest as qaPrepareRequest } from './core/request-utils';`n" + $source
+          $source = "import { ChangeDetectorRef } from '@angular/core';`nimport { fetch as qaNativeFetch } from '@tauri-apps/plugin-http';`nimport { prepareRequest as qaPrepareRequest } from './core/request-utils';`nimport { executePortableRequest as qaPortableRequest } from './core/http-transport';`n" + $source
           $anchor = '  async send():Promise<void> {'
           if (($source.Split($anchor, [System.StringSplitOptions]::None)).Count -ne 2) { throw 'Unexpected app anchor' }
           $injected = @'
@@ -45,6 +45,18 @@ jobs:
               return {current:{status:current.status,body:current.body,contentType:current.contentType,binary:current.binary,sizeBytes:current.sizeBytes},candidate};
             }
             private readonly qaPreparedHook=(()=>{(window as any).__QA_PREPARED_PARITY__=(draft:RequestDraft,environment:Environment)=>this.qaPreparedParity(draft,environment);return true;})();
+            async qaPortableRedirect(draft:RequestDraft,environment:Environment){
+              const {url}=qaPrepareRequest(draft,environment);
+              if(url!=='http://127.0.0.1:4312/portable-redirect')throw Error('QA fixture denied');
+              const request=new Request(url,qaPrepareRequest(draft,environment).init);
+              const body=request.body===null?null:Array.from(new Uint8Array(await request.arrayBuffer()));
+              let current;
+              try{await qaPortableRequest(draft,environment);current={ok:true};}
+              catch(e){current={ok:false,name:e instanceof Error?e.name:'unknown',message:e instanceof Error?e.message:'unknown'};}
+              const candidate=await invoke<{status:number}>('qa_http_contract',{path:'/portable-redirect',method:request.method,headers:Array.from(request.headers.entries()),body,timeoutMs:10000,follow:false,requestId:null});
+              return {current,candidateStatus:candidate.status};
+            }
+            private readonly qaPortableHook=(()=>{(window as any).__QA_PORTABLE_REDIRECT__=(draft:RequestDraft,environment:Environment)=>this.qaPortableRedirect(draft,environment);return true;})();
             async qaTransportIsolation(mode:string):Promise<boolean>{
               const url='http://127.0.0.1:4311/scenario/login?nativeGate=1';
               if(!isTauri() || this.draft.url!==url || this.draft.method!=='POST')throw Error('Invalid QA fixture');
@@ -156,7 +168,7 @@ jobs:
           }
           async fn qa_http_execute(path:String,method:String,headers:Vec<(String,String)>,body:Option<Vec<u8>>,timeout_ms:u64,follow:bool)->Result<serde_json::Value,String>{
               let echo_query=path.starts_with("/echo?")&&!path.contains('#')&&path.len()<=8192;
-              if !echo_query&&!["/echo","/redirect","/redirect-other-origin","/large","/binary","/slow","/slow-body","/cancel-headers","/cancel-stream","/error","/chunked","/multi-header"].contains(&path.as_str()) {return Err("QA path denied".into());}
+              if !echo_query&&!["/echo","/redirect","/redirect-other-origin","/portable-redirect","/large","/binary","/slow","/slow-body","/cancel-headers","/cancel-stream","/error","/chunked","/multi-header"].contains(&path.as_str()) {return Err("QA path denied".into());}
               if timeout_ms==0||timeout_ms>30000||headers.len()>200||body.as_ref().is_some_and(|b|b.len()>1048576){return Err("QA request limit".into());}
               let method=reqwest::Method::from_bytes(method.as_bytes()).map_err(|_|"QA invalid method")?;
               if !["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"].contains(&method.as_str()){return Err("QA method denied".into());}
@@ -319,6 +331,8 @@ jobs:
            if(process.env.GITHUB_ACTIONS!=='true'||process.env.API_STUDIO_DISPOSABLE_RUNNER!=='1')throw Error('Disposable native CI only');
            let received=0;
            let redirectedHits=0;
+           let portableTargetHits=0;
+           let portableSourceHits=0;
            const cancelStarted=new Set();
            const cancelClosed=new Set();
            const server=createServer(async(req,res)=>{
@@ -328,6 +342,8 @@ jobs:
             if(req.url==='/redirect'){res.writeHead(302,{location:'/echo'}).end();return;}
             if(req.url==='/redirect-other-origin'){res.writeHead(302,{location:'http://localhost:4312/redirect-target'}).end();return;}
             if(req.url==='/redirect-target'){redirectedHits++;res.end('unexpected redirect');return;}
+            if(req.url==='/portable-redirect'){portableSourceHits++;res.writeHead(307,{location:'/portable-target'}).end();return;}
+            if(req.url==='/portable-target'){portableTargetHits++;res.end('unexpected portable redirect');return;}
             if(req.url==='/multi-header'){res.writeHead(200,{'content-type':'text/plain','x-qa-repeat':['first','second']}).end('ok');return;}
             if(['/cancel-headers','/cancel-stream'].includes(req.url)){
              if(req.url==='/cancel-stream'){res.writeHead(200,{'content-type':'text/plain'});res.write('first');}
@@ -426,8 +442,52 @@ jobs:
              expect(result).toEqual({ok:false,name:'RequestValidationError',message:'Missing environment variable: unused'});
              expect(received).toBe(before);
             });
+            // Parse the actual multipart bytes semantically; boundaries are intentionally different.
+            await verify('prepared-multipart',async()=>{
+             const result=await page.evaluate(({draft,env})=>window.__QA_PREPARED_PARITY__(draft,env),{draft:draft({bodyMode:'formdata',headers:[row('x-qa','final'),row('content-type','text/plain')],formData:[row('field','{{word}}'),row('field','second'),row('{{user}}','{{token}}'),row('ignored','bad',false)]}),env});
+             const parse=async r=>{
+              expect(r.status).toBe(200);expect(r.binary).toBe(false);
+              const echo=JSON.parse(r.body);
+              expect(echo.type).toMatch(/^multipart\/form-data;\s*boundary=/i);
+              const fields=[...(await new Response(echo.body,{headers:{'content-type':echo.type}}).formData()).entries()];
+              return {method:echo.method,query:echo.query,header:echo.header,auth:echo.auth,fields};
+             };
+             const current=await parse(result.current),candidate=await parse(result.candidate);
+             expect(candidate).toEqual(current);
+             expect(candidate).toEqual({method:'POST',query:[['existing','1'],['q','فارسی 🚀'],['q','second']],header:'final',auth:'',fields:[['field','فارسی 🚀'],['field','second'],['qa','qa-token']]});
+            });
+            await verify('prepared-head-no-body',async()=>{
+             const result=await page.evaluate(({draft,env})=>window.__QA_PREPARED_PARITY__(draft,env),{draft:draft({method:'HEAD',bodyMode:'json',body:'not JSON'}),env});
+             for(const r of [result.current,result.candidate]){expect(r.status).toBe(200);expect(r.body).toBe('');expect(r.binary).toBe(false);}
+            });
+            await verify('prepared-put-patch-delete-options',async()=>{
+             for(const method of ['PUT','PATCH','DELETE','OPTIONS'])await compare({method,bodyMode:'text',body:'{{word}}'},{body:'فارسی 🚀',type:'text/plain; charset=utf-8',auth:''});
+            });
+            for(const [name,overrides,message] of [
+             ['prepared-invalid-json',{bodyMode:'json',body:'{bad'},'Request body is not valid JSON.'],
+             ['prepared-invalid-url',{url:'not-a-url'},'Enter a valid absolute HTTP or HTTPS URL.'],
+             ['prepared-invalid-scheme',{url:'ftp://127.0.0.1/echo'},'Only HTTP and HTTPS requests are supported.'],
+             ['prepared-url-credentials',{url:'http://qa:secret@127.0.0.1:4312/echo'},'Put credentials in the Auth tab, not inside the URL.']
+            ])await verify(name,async()=>{
+             const before=received;
+             const result=await page.evaluate(async({draft,env})=>{
+              try{await window.__QA_PREPARED_PARITY__(draft,env);return {ok:true};}
+              catch(e){return {ok:false,name:e.name,message:e.message};}
+             },{draft:draft(overrides),env});
+             expect(result).toEqual({ok:false,name:'RequestValidationError',message});
+             expect(received).toBe(before);
+            });
+            await verify('portable-redirect-denied',async()=>{
+             const before=portableSourceHits,targetBefore=portableTargetHits;
+             const result=await page.evaluate(({draft,env})=>window.__QA_PORTABLE_REDIRECT__(draft,env),{draft:draft({url:'{{base}}/portable-redirect',params:[],bodyMode:'text',body:'{{token}}',authMode:'bearer',bearerToken:'{{token}}'}),env});
+             expect(result.current.ok).toBe(false);
+             expect(result.current.message).toBe('Redirects are disabled in headless mode.');
+             expect(result.candidateStatus).toBe(307);
+             expect(portableSourceHits-before).toBe(2);
+             expect(portableTargetHits).toBe(targetBefore);
+            });
            }finally{server.closeAllConnections();await new Promise(r=>server.close(r));await mkdir('test-results/native-http-contract',{recursive:true});await writeFile('test-results/native-http-contract/contract.json',JSON.stringify({checks,commit:process.env.GITHUB_SHA},null,2));}
-           expect(checks).toHaveLength(43);
+           expect(checks).toHaveLength(51);
            expect(new Set(checks).size).toBe(checks.length);
            console.log('QA_HTTP_CONTRACT_COMPLETE '+JSON.stringify({checks:checks.length}));
           }
