@@ -96,7 +96,7 @@ jobs:
           $manifest = 'src-tauri/Cargo.toml'
           $cargo = Get-Content $manifest -Raw
           if (($cargo.Split('[dependencies]', [System.StringSplitOptions]::None)).Count -ne 2) { throw 'Unexpected Cargo anchor' }
-          $cargo = $cargo.Replace('[dependencies]', "[dependencies]`nreqwest = { version = `"0.12`", default-features = false, features = [`"rustls-tls`"] }")
+          $cargo = $cargo.Replace('[dependencies]', "[dependencies]`nreqwest = { version = `"0.12`", default-features = false, features = [`"rustls-tls`"] }`ntokio = { version = `"1`", features = [`"sync`", `"macros`"] }")
           Set-Content $manifest -Value $cargo -Encoding utf8
           $path = 'src-tauri/src/lib.rs'
           $source = Get-Content $path -Raw
@@ -106,9 +106,43 @@ jobs:
           async fn qa_http_once()->Result<String,String>{
               Ok("{\"token\":\"qa-private-fake-token\"}".into())
           }
+          type QaPending = std::collections::HashMap<String, Option<tokio::sync::oneshot::Sender<()>>>;
+          static QA_PENDING: std::sync::OnceLock<std::sync::Mutex<QaPending>> = std::sync::OnceLock::new();
+          fn qa_pending() -> &'static std::sync::Mutex<QaPending> {
+              QA_PENDING.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+          }
+          struct QaRequestGuard(String);
+          impl Drop for QaRequestGuard {
+              fn drop(&mut self) { if let Ok(mut pending)=qa_pending().lock(){pending.remove(&self.0);} }
+          }
           #[tauri::command]
-          async fn qa_http_contract(path:String,method:String,headers:Vec<(String,String)>,body:Option<Vec<u8>>,timeout_ms:u64,follow:bool)->Result<serde_json::Value,String>{
-              if !["/echo","/redirect","/redirect-other-origin","/large","/binary","/slow","/slow-body","/error","/chunked","/multi-header"].contains(&path.as_str()) {return Err("QA path denied".into());}
+          fn qa_http_cancel(request_id:String)->Result<bool,String>{
+              let sender=qa_pending().lock().map_err(|_|"QA registry unavailable")?.get_mut(&request_id).and_then(Option::take);
+              Ok(sender.is_some_and(|s|s.send(()).is_ok()))
+          }
+          #[tauri::command]
+          fn qa_http_active()->Result<usize,String>{
+              Ok(qa_pending().lock().map_err(|_|"QA registry unavailable")?.len())
+          }
+          #[tauri::command]
+          async fn qa_http_contract(path:String,method:String,headers:Vec<(String,String)>,body:Option<Vec<u8>>,timeout_ms:u64,follow:bool,request_id:Option<String>)->Result<serde_json::Value,String>{
+              let Some(id)=request_id else{return qa_http_execute(path,method,headers,body,timeout_ms,follow).await;};
+              if id.is_empty()||id.len()>64||!id.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'){return Err("QA invalid request id".into());}
+              let (tx,rx)=tokio::sync::oneshot::channel();
+              {
+                  let mut pending=qa_pending().lock().map_err(|_|"QA registry unavailable")?;
+                  if pending.contains_key(&id)||pending.len()>=16{return Err("QA request id unavailable".into());}
+                  pending.insert(id.clone(),Some(tx));
+              }
+              let _guard=QaRequestGuard(id);
+              tokio::select! {
+                  biased;
+                  _=rx=>Err("cancelled".into()),
+                  result=qa_http_execute(path,method,headers,body,timeout_ms,follow)=>result,
+              }
+          }
+          async fn qa_http_execute(path:String,method:String,headers:Vec<(String,String)>,body:Option<Vec<u8>>,timeout_ms:u64,follow:bool)->Result<serde_json::Value,String>{
+              if !["/echo","/redirect","/redirect-other-origin","/large","/binary","/slow","/slow-body","/cancel-headers","/cancel-stream","/error","/chunked","/multi-header"].contains(&path.as_str()) {return Err("QA path denied".into());}
               if timeout_ms==0||timeout_ms>30000||headers.len()>200||body.as_ref().is_some_and(|b|b.len()>1048576){return Err("QA request limit".into());}
               let method=reqwest::Method::from_bytes(method.as_bytes()).map_err(|_|"QA invalid method")?;
               if !["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"].contains(&method.as_str()){return Err("QA method denied".into());}
@@ -140,7 +174,7 @@ jobs:
           $source = $source.Replace($marker, $command + "`n" + $marker)
           $handler = '            open_project_link,'
           if (($source.Split($handler, [System.StringSplitOptions]::None)).Count -ne 2) { throw 'Unexpected handler anchor' }
-          $source = $source.Replace($handler, "$handler`n            qa_http_once,`n            qa_http_contract,")
+          $source = $source.Replace($handler, "$handler`n            qa_http_once,`n            qa_http_contract,`n            qa_http_cancel,`n            qa_http_active,")
           Set-Content $path -Value $source -Encoding utf8
           cargo check --manifest-path src-tauri/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw 'QA Rust control failed to compile' }
@@ -271,6 +305,8 @@ jobs:
            if(process.env.GITHUB_ACTIONS!=='true'||process.env.API_STUDIO_DISPOSABLE_RUNNER!=='1')throw Error('Disposable native CI only');
            let received=0;
            let redirectedHits=0;
+           const cancelStarted=new Set();
+           const cancelClosed=new Set();
            const server=createServer(async(req,res)=>{
             received++;
             const chunks=[];for await(const chunk of req)chunks.push(chunk);
@@ -279,6 +315,13 @@ jobs:
             if(req.url==='/redirect-other-origin'){res.writeHead(302,{location:'http://localhost:4312/redirect-target'}).end();return;}
             if(req.url==='/redirect-target'){redirectedHits++;res.end('unexpected redirect');return;}
             if(req.url==='/multi-header'){res.writeHead(200,{'content-type':'text/plain','x-qa-repeat':['first','second']}).end('ok');return;}
+            if(['/cancel-headers','/cancel-stream'].includes(req.url)){
+             if(req.url==='/cancel-stream'){res.writeHead(200,{'content-type':'text/plain'});res.write('first');}
+             cancelStarted.add(req.url);
+             const timer=setTimeout(()=>res.end('late'),20000);
+             res.once('close',()=>{clearTimeout(timer);cancelClosed.add(req.url);});
+             return;
+            }
             if(req.url==='/slow-body'){res.writeHead(200,{'content-type':'text/plain'});res.write('first');const timer=setTimeout(()=>res.end('late'),1500);res.once('close',()=>clearTimeout(timer));return;}
             if(req.url==='/error'){res.writeHead(418,{'content-type':'text/plain'}).end('error');return;}
             if(req.url==='/slow'){setTimeout(()=>res.end('late'),1500);return;}
@@ -290,7 +333,7 @@ jobs:
            await new Promise((ok,fail)=>{server.once('error',fail);server.listen(4312,'127.0.0.1',ok)});
            const checks=[];
            try{
-            const call=(args={})=>page.evaluate(args=>window.__TAURI_INTERNALS__.invoke('qa_http_contract',args),{path:'/echo',method:'POST',headers:[],body:null,timeoutMs:10000,follow:false,...args});
+            const call=(args={})=>page.evaluate(args=>window.__TAURI_INTERNALS__.invoke('qa_http_contract',args),{path:'/echo',method:'POST',headers:[],body:null,timeoutMs:10000,follow:false,requestId:null,...args});
             const verify=async(name,fn)=>{await fn();checks.push(name);console.log('QA_HTTP_CONTRACT_PASS '+name);};
             for(const method of ['GET','HEAD','POST','PUT','PATCH','DELETE','OPTIONS'])await verify(method,async()=>{const r=await call({method});expect(r.status).toBe(200);if(method==='HEAD')expect(r.body).toBe('');else expect(JSON.parse(r.body).method).toBe(method);});
             for(const [name,type,body] of [['json','application/json','{"text":"فارسی 🚀"}'],['text','text/plain; charset=utf-8','فارسی 🚀'],['form','application/x-www-form-urlencoded','a=1&b=%D8%B3'],['multipart','multipart/form-data; boundary=qa-boundary','--qa-boundary\r\nContent-Disposition: form-data; name="a"\r\n\r\nvalue\r\n--qa-boundary--\r\n']])await verify(name,async()=>{const r=await call({headers:[['content-type',type],['authorization','Bearer synthetic'],['x-qa','value']],body:[...Buffer.from(body)]});expect(JSON.parse(r.body)).toEqual({method:'POST',body,auth:'Bearer synthetic',header:'value',type});expect(r.headers).toContainEqual(['x-qa','ok']);});
@@ -306,8 +349,28 @@ jobs:
             await verify('streamed-body-timeout',async()=>{let err;try{await call({path:'/slow-body',timeoutMs:100});}catch(e){err=String(e);}expect(err).toContain('timeout');});
             for(const [name,args] of [['zero-timeout-denied',{timeoutMs:0}],['excess-timeout-denied',{timeoutMs:30001}],['header-count-denied',{headers:Array.from({length:201},(_,i)=>['x-qa-'+i,'value'])}],['invalid-header-denied',{headers:[['bad header','value']]}],['invalid-header-value-denied',{headers:[['x-qa','first\r\nsecond']]}],['head-body-denied',{method:'HEAD',body:[1]}],['path-denied',{path:'http://example.invalid'}],['method-denied',{method:'TRACE'}],['framing-denied',{headers:[['host','example.invalid']]}],['get-body-denied',{method:'GET',body:[1]}]])await verify(name,async()=>{const before=received;let failed=false;try{await call(args);}catch{failed=true;}expect(failed).toBe(true);expect(received).toBe(before);});
             await verify('request-limit-denied',async()=>{const before=received;let failed=false;try{await call({body:Array(1048577).fill(0)});}catch{failed=true;}expect(failed).toBe(true);expect(received).toBe(before);});
+            const invoke=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+            const active=()=>invoke('qa_http_active');
+            const cancel=requestId=>invoke('qa_http_cancel',{requestId});
+            const cancelCase=async(path,id)=>{
+             const pending=call({path,requestId:id,timeoutMs:15000}).then(value=>({value}),error=>({error:String(error)}));
+             await expect.poll(()=>cancelStarted.has(path),{timeout:5000}).toBe(true);
+             await expect.poll(active,{timeout:5000}).toBe(1);
+             const started=Date.now();
+             expect(await cancel(id)).toBe(true);
+             expect((await pending).error).toBe('cancelled');
+             expect(Date.now()-started).toBeLessThan(5000);
+             await expect.poll(active,{timeout:5000}).toBe(0);
+             await expect.poll(()=>cancelClosed.has(path),{timeout:5000}).toBe(true);
+             expect(await cancel(id)).toBe(false);
+            };
+            await verify('cancel-before-headers',()=>cancelCase('/cancel-headers','qa-headers'));
+            await verify('cancel-during-stream',()=>cancelCase('/cancel-stream','qa-stream'));
+            await verify('request-after-cancel',async()=>{expect((await call({requestId:'qa-stream'})).status).toBe(200);expect(await active()).toBe(0);});
+            await verify('cancel-unknown-id',async()=>expect(await cancel('qa-unknown')).toBe(false));
+            await verify('registry-cleanup-after-error',async()=>{let err;try{await call({requestId:'qa-error',path:'/slow-body',timeoutMs:100});}catch(e){err=String(e);}expect(err).toBe('timeout');expect(await active()).toBe(0);});
            }finally{server.closeAllConnections();await new Promise(r=>server.close(r));await mkdir('test-results/native-http-contract',{recursive:true});await writeFile('test-results/native-http-contract/contract.json',JSON.stringify({checks,commit:process.env.GITHUB_SHA},null,2));}
-           expect(checks).toHaveLength(33);
+           expect(checks).toHaveLength(38);
            expect(new Set(checks).size).toBe(checks.length);
            console.log('QA_HTTP_CONTRACT_COMPLETE '+JSON.stringify({checks:checks.length}));
           }
