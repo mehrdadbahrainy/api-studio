@@ -27,11 +27,24 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $path = 'src/app/app.component.ts'
           $source = Get-Content $path -Raw
-          $source = "import { ChangeDetectorRef } from '@angular/core';`nimport { fetch as qaNativeFetch } from '@tauri-apps/plugin-http';`n" + $source
+          $source = "import { ChangeDetectorRef } from '@angular/core';`nimport { fetch as qaNativeFetch } from '@tauri-apps/plugin-http';`nimport { prepareRequest as qaPrepareRequest } from './core/request-utils';`n" + $source
           $anchor = '  async send():Promise<void> {'
           if (($source.Split($anchor, [System.StringSplitOptions]::None)).Count -ne 2) { throw 'Unexpected app anchor' }
           $injected = @'
             private readonly qaChangeDetector=inject(ChangeDetectorRef);
+            async qaPreparedParity(draft:RequestDraft,environment:Environment){
+              const prepared=qaPrepareRequest(draft,environment);
+              const url=new URL(prepared.url);
+              if(url.origin!=='http://127.0.0.1:4312'||url.pathname!=='/echo'||url.hash)throw Error('QA fixture denied');
+              const request=new Request(prepared.url,prepared.init);
+              const body=request.body===null?null:Array.from(new Uint8Array(await request.arrayBuffer()));
+              const current=await executeRequest(draft,environment);
+              const candidate=await invoke<{status:number;body:string;contentType:string;binary:boolean;sizeBytes:number}>('qa_http_contract',{
+                path:url.pathname+url.search,method:request.method,headers:Array.from(request.headers.entries()),body,timeoutMs:10000,follow:false,requestId:null
+              });
+              return {current:{status:current.status,body:current.body,contentType:current.contentType,binary:current.binary,sizeBytes:current.sizeBytes},candidate};
+            }
+            private readonly qaPreparedHook=(()=>{(window as any).__QA_PREPARED_PARITY__=(draft:RequestDraft,environment:Environment)=>this.qaPreparedParity(draft,environment);return true;})();
             async qaTransportIsolation(mode:string):Promise<boolean>{
               const url='http://127.0.0.1:4311/scenario/login?nativeGate=1';
               if(!isTauri() || this.draft.url!==url || this.draft.method!=='POST')throw Error('Invalid QA fixture');
@@ -142,7 +155,8 @@ jobs:
               }
           }
           async fn qa_http_execute(path:String,method:String,headers:Vec<(String,String)>,body:Option<Vec<u8>>,timeout_ms:u64,follow:bool)->Result<serde_json::Value,String>{
-              if !["/echo","/redirect","/redirect-other-origin","/large","/binary","/slow","/slow-body","/cancel-headers","/cancel-stream","/error","/chunked","/multi-header"].contains(&path.as_str()) {return Err("QA path denied".into());}
+              let echo_query=path.starts_with("/echo?")&&!path.contains('#')&&path.len()<=8192;
+              if !echo_query&&!["/echo","/redirect","/redirect-other-origin","/large","/binary","/slow","/slow-body","/cancel-headers","/cancel-stream","/error","/chunked","/multi-header"].contains(&path.as_str()) {return Err("QA path denied".into());}
               if timeout_ms==0||timeout_ms>30000||headers.len()>200||body.as_ref().is_some_and(|b|b.len()>1048576){return Err("QA request limit".into());}
               let method=reqwest::Method::from_bytes(method.as_bytes()).map_err(|_|"QA invalid method")?;
               if !["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"].contains(&method.as_str()){return Err("QA method denied".into());}
@@ -328,7 +342,9 @@ jobs:
             if(req.url==='/binary'){res.writeHead(200,{'content-type':'application/octet-stream'}).end(Buffer.from([0,1,255]));return;}
             if(req.url==='/large'){res.writeHead(200,{'content-type':'text/plain','content-length':5242881}).end('x'.repeat(5242881));return;}
             if(req.url==='/chunked'){res.writeHead(200,{'content-type':'text/plain'});res.write('x'.repeat(3000000));res.end('x'.repeat(3000000));return;}
-            res.writeHead(200,{'content-type':'application/json','x-qa':'ok'}).end(JSON.stringify({method:req.method,body,auth:req.headers.authorization??'',header:req.headers['x-qa']??'',type:req.headers['content-type']??''}));
+            const echo={method:req.method,body,auth:req.headers.authorization??'',header:req.headers['x-qa']??'',type:req.headers['content-type']??''};
+            if(req.url.startsWith('/echo?'))echo.query=[...new URL(req.url,'http://127.0.0.1:4312').searchParams.entries()];
+            res.writeHead(200,{'content-type':'application/json','x-qa':'ok'}).end(JSON.stringify(echo));
            });
            await new Promise((ok,fail)=>{server.once('error',fail);server.listen(4312,'127.0.0.1',ok)});
            const checks=[];
@@ -383,8 +399,35 @@ jobs:
             await verify('request-after-cancel',async()=>{expect((await call({requestId:'qa-stream'})).status).toBe(200);expect(await active()).toBe(0);});
             await verify('cancel-unknown-id',async()=>expect(await cancel('qa-unknown')).toBe(false));
             await verify('registry-cleanup-after-error',async()=>{expect(await callResult({requestId:'qa-error',path:'/slow-body',timeoutMs:100})).toEqual({ok:false,error:'timeout'});expect(await active()).toBe(0);});
+            // Exercise the real shared prepareRequest and the installed production native transport.
+            let seq=0;
+            const row=(key,value,enabled=true)=>({id:'qa-row-'+(++seq),key,value,enabled});
+            const env={id:'qa-env',name:'Synthetic fixture',variables:[row('base','http://127.0.0.1:4312'),row('token','qa-token'),row('word','فارسی 🚀'),row('user','qa'),row('password','فارسی'),row('unused','bad',false)]};
+            const draft=(overrides={})=>({id:'qa-draft',collectionId:null,name:'Synthetic request',method:'POST',url:'{{base}}/echo?existing=1',params:[row('q','{{word}}'),row('q','second'),row('ignored','bad',false)],headers:[row('x-qa','{{token}}'),row('x-qa','final'),row('ignored','bad',false)],bodyMode:'none',body:'',formData:[],authMode:'none',bearerToken:'',basicUsername:'',basicPassword:'',...overrides});
+            const compare=async(overrides,expected)=>{
+             const result=await page.evaluate(({draft,env})=>window.__QA_PREPARED_PARITY__(draft,env),{draft:draft(overrides),env});
+             expect(result.current.status).toBe(200);expect(result.candidate.status).toBe(200);
+             expect(result.current.binary).toBe(false);expect(result.candidate.binary).toBe(false);
+             expect(result.current.contentType).toContain('application/json');expect(result.candidate.contentType).toContain('application/json');
+             const actual=JSON.parse(result.current.body),candidate=JSON.parse(result.candidate.body);
+             expect(candidate).toEqual(actual);
+             expect(candidate).toMatchObject({method:overrides.method??'POST',query:[['existing','1'],['q','فارسی 🚀'],['q','second']],header:'final',...expected});
+            };
+            await verify('prepared-json-bearer',()=>compare({bodyMode:'json',body:'{"word":"{{word}}"}',authMode:'bearer',bearerToken:'{{token}}'},{body:'{"word":"فارسی 🚀"}',type:'application/json',auth:'Bearer qa-token'}));
+            await verify('prepared-text-basic',()=>compare({bodyMode:'text',body:'{{word}}',authMode:'basic',basicUsername:'{{user}}',basicPassword:'{{password}}'},{body:'فارسی 🚀',type:'text/plain; charset=utf-8',auth:'Basic '+Buffer.from('qa:فارسی').toString('base64')}));
+            await verify('prepared-urlencoded',()=>compare({bodyMode:'urlencoded',body:'q={{word}}&q=second'},{body:new URLSearchParams('q=فارسی 🚀&q=second').toString(),type:'application/x-www-form-urlencoded',auth:''}));
+            await verify('prepared-get-no-body',()=>compare({method:'GET',bodyMode:'json',body:'not JSON'},{body:'',auth:''}));
+            await verify('prepared-missing-variable',async()=>{
+             const before=received;
+             const result=await page.evaluate(async({draft,env})=>{
+              try{await window.__QA_PREPARED_PARITY__(draft,env);return {ok:true};}
+              catch(e){return {ok:false,name:e.name,message:e.message};}
+             },{draft:draft({bodyMode:'text',body:'{{unused}}'}),env});
+             expect(result).toEqual({ok:false,name:'RequestValidationError',message:'Missing environment variable: unused'});
+             expect(received).toBe(before);
+            });
            }finally{server.closeAllConnections();await new Promise(r=>server.close(r));await mkdir('test-results/native-http-contract',{recursive:true});await writeFile('test-results/native-http-contract/contract.json',JSON.stringify({checks,commit:process.env.GITHUB_SHA},null,2));}
-           expect(checks).toHaveLength(38);
+           expect(checks).toHaveLength(43);
            expect(new Set(checks).size).toBe(checks.length);
            console.log('QA_HTTP_CONTRACT_COMPLETE '+JSON.stringify({checks:checks.length}));
           }
