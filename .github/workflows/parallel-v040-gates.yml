@@ -1198,5 +1198,5 @@ jobs:
               println!("QA_TLS_PROXY_COMPLETE 5");
           }
           RUST
-          HTTP_PROXY=http://127.0.0.1:4445 HTTPS_PROXY=http://127.0.0.1:4445 NO_PROXY= cargo build --offline || cargo build
+          cargo build --locked --offline 2>/dev/null || cargo build
           HTTP_PROXY=http://127.0.0.1:4445 HTTPS_PROXY=http://127.0.0.1:4445 NO_PROXY= ./target/debug/qa_tls_proxy_control
