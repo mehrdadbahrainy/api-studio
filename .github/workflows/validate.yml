@@ -108,6 +108,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Fresh dependency install
         run: npm ci --no-audit --no-fund
+      - name: Run Windows headless CLI integration tests
+        run: npm run test:cli
       - name: Run native Rust project storage tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib
       - name: Build real installer
@@ -136,9 +138,13 @@ jobs:
           $folder = New-Item -ItemType Directory -Path windows-installers
           $installers = $msi + $exe
           $checksums = foreach ($installer in $installers) {
-            Copy-Item -LiteralPath $installer.FullName -Destination $folder.FullName
-            $digest = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$digest  $($installer.Name)"
+            # GitHub release assets normalize spaces; use stable names before hashing.
+            $name = $installer.Name -replace '[^A-Za-z0-9._-]', '.'
+            $destination = Join-Path $folder.FullName $name
+            if (Test-Path -LiteralPath $destination) { throw "Duplicate normalized asset name: $name" }
+            Copy-Item -LiteralPath $installer.FullName -Destination $destination
+            $digest = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$digest  $name"
           }
           $checksums | Set-Content windows-installers/SHA256SUMS.txt -Encoding utf8
           @{ version = $version; commit = $commit; runId = $env:GITHUB_RUN_ID; runAttempt = $env:GITHUB_RUN_ATTEMPT } |
