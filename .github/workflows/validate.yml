@@ -112,6 +112,29 @@ jobs:
         run: npm run test:cli
       - name: Run native Rust project storage tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+      - name: Package and verify portable Windows CLI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm run build:cli
+          if ($LASTEXITCODE -ne 0) { throw 'CLI build failed' }
+          $stage = New-Item -ItemType Directory -Path cli-package
+          Copy-Item cli -Destination $stage.FullName -Recurse
+          Copy-Item .cli-dist -Destination $stage.FullName -Recurse
+          Copy-Item LICENSE -Destination $stage.FullName
+          Copy-Item docs/windows-cli.md -Destination $stage.FullName
+          Copy-Item scripts/api-studio.cmd -Destination $stage.FullName
+          $zip = Join-Path $PWD 'api-studio-cli-windows-x64.zip'
+          Compress-Archive -Path "$($stage.FullName)/*" -DestinationPath $zip
+          $test = Join-Path $env:RUNNER_TEMP 'api-studio-cli-distribution'
+          Expand-Archive -LiteralPath $zip -DestinationPath $test
+          Push-Location $env:RUNNER_TEMP
+          try {
+            & (Join-Path $test 'api-studio.cmd') --help
+            if ($LASTEXITCODE -ne 0) { throw 'Packaged CLI help failed' }
+            & (Join-Path $test 'api-studio.cmd') validate (Join-Path $test 'nonexistent.json')
+            if ($LASTEXITCODE -ne 2) { throw 'Packaged CLI invalid input exit code mismatch' }
+          } finally { Pop-Location }
       - name: Build real installer
         run: npm run desktop:build
       - name: Native startup regression test (Windows Server 2025)
@@ -146,8 +169,12 @@ jobs:
             $digest = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
             "$digest  $name"
           }
+          Copy-Item api-studio-cli-windows-x64.zip -Destination $folder.FullName
+          $cliDigest = (Get-FileHash windows-installers/api-studio-cli-windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $checksums += "$cliDigest  api-studio-cli-windows-x64.zip"
           $checksums | Set-Content windows-installers/SHA256SUMS.txt -Encoding utf8
-          @{ version = $version; commit = $commit; runId = $env:GITHUB_RUN_ID; runAttempt = $env:GITHUB_RUN_ATTEMPT } |
+          $appDigest = (Get-FileHash src-tauri/target/release/api_studio.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          @{ version = $version; commit = $commit; runId = $env:GITHUB_RUN_ID; runAttempt = $env:GITHUB_RUN_ATTEMPT; executableSha256 = $appDigest } |
             ConvertTo-Json | Set-Content windows-installers/BUILD-INFO.json -Encoding utf8
       - uses: actions/upload-artifact@v4
         with:
