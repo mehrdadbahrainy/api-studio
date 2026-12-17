@@ -132,8 +132,11 @@ jobs:
           try {
             & (Join-Path $test 'api-studio.cmd') --help
             if ($LASTEXITCODE -ne 0) { throw 'Packaged CLI help failed' }
+            # Expected nonzero exit must not trigger PowerShell native-command error handling.
+            $PSNativeCommandUseErrorActionPreference = $false
             & (Join-Path $test 'api-studio.cmd') validate (Join-Path $test 'nonexistent.json')
             if ($LASTEXITCODE -ne 2) { throw 'Packaged CLI invalid input exit code mismatch' }
+            $global:LASTEXITCODE = 0
           } finally { Pop-Location }
       - name: Build real installer
         run: npm run desktop:build
