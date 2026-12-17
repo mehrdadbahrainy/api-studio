@@ -1,0 +1,3 @@
+# Interactive Windows Ctrl+C
+
+**BLOCKED.** A dedicated native PowerShell console launched the genuine packaged cmd wrapper. The controlled fixture logged one `GET /slow` while it was in flight. The foreground guard failed to positively identify the QA console, and sent no keystroke. Terminal UI automation is unavailable under the Computer Use skill's terminal restriction. Fixture teardown later produced a failed scenario (exit 1), which does not establish any Ctrl+C behavior. No code 130, cancellation report behavior or orphan-process assertion was verified. Repeat with a human keypress in a known interactive QA console after obtaining a corrected desktop candidate.

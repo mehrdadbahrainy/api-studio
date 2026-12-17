@@ -1,0 +1,584 @@
+{
+  "format": "api-studio-project",
+  "version": 1,
+  "folders": [],
+  "collections": [
+    {
+      "id": "c",
+      "name": "Orders",
+      "requests": [
+        {
+          "id": "login",
+          "name": "login",
+          "method": "POST",
+          "url": "{{baseUrl}}/login",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "bearer",
+          "bearerToken": "{{initialToken}}",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "create",
+          "name": "create",
+          "method": "POST",
+          "url": "{{baseUrl}}/orders",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "bearer",
+          "bearerToken": "{{token}}",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "read",
+          "name": "read",
+          "method": "GET",
+          "url": "{{baseUrl}}/orders/{{orderId}}",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "bearer",
+          "bearerToken": "{{token}}",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "patch",
+          "name": "patch",
+          "method": "PATCH",
+          "url": "{{baseUrl}}/orders/{{orderId}}",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "bearer",
+          "bearerToken": "{{token}}",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "slow",
+          "name": "slow",
+          "method": "GET",
+          "url": "{{baseUrl}}/slow",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "none",
+          "bearerToken": "",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "text",
+          "name": "text",
+          "method": "GET",
+          "url": "{{baseUrl}}/text",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "none",
+          "bearerToken": "",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "bad",
+          "name": "bad",
+          "method": "GET",
+          "url": "{{baseUrl}}/bad-json",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "none",
+          "bearerToken": "",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "refused",
+          "name": "refused",
+          "method": "GET",
+          "url": "http://127.0.0.1:62936/",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "none",
+          "bearerToken": "",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "tls",
+          "name": "tls",
+          "method": "GET",
+          "url": "https://127.0.0.1:62937/",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "none",
+          "bearerToken": "",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "status200",
+          "name": "status200",
+          "method": "GET",
+          "url": "{{baseUrl}}/status/200",
+          "params": [
+            {
+              "id": "p",
+              "key": "label",
+              "value": "qa value",
+              "enabled": true
+            }
+          ],
+          "headers": [
+            {
+              "id": "h",
+              "key": "X-QA",
+              "value": "fixed",
+              "enabled": true
+            }
+          ],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "none",
+          "bearerToken": "",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "status201",
+          "name": "status201",
+          "method": "POST",
+          "url": "{{baseUrl}}/status/201",
+          "params": [],
+          "headers": [],
+          "bodyMode": "json",
+          "body": "{\"item\":\"sample\"}",
+          "formData": [],
+          "authMode": "none",
+          "bearerToken": "",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "status400",
+          "name": "status400",
+          "method": "PUT",
+          "url": "{{baseUrl}}/status/400",
+          "params": [],
+          "headers": [],
+          "bodyMode": "text",
+          "body": "plain value",
+          "formData": [],
+          "authMode": "none",
+          "bearerToken": "",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "status401",
+          "name": "status401",
+          "method": "PATCH",
+          "url": "{{baseUrl}}/status/401",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "none",
+          "bearerToken": "",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "status403",
+          "name": "status403",
+          "method": "DELETE",
+          "url": "{{baseUrl}}/status/403",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "none",
+          "bearerToken": "",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "status404",
+          "name": "status404",
+          "method": "GET",
+          "url": "{{baseUrl}}/status/404",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "none",
+          "bearerToken": "",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "status500",
+          "name": "status500",
+          "method": "GET",
+          "url": "{{baseUrl}}/status/500",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "none",
+          "bearerToken": "",
+          "basicUsername": "",
+          "basicPassword": ""
+        }
+      ]
+    }
+  ],
+  "environments": [
+    {
+      "id": "decoy",
+      "name": "Decoy",
+      "variables": [
+        {
+          "id": "wrong",
+          "key": "baseUrl",
+          "enabled": true,
+          "source": "public",
+          "value": "http://127.0.0.1:62936"
+        }
+      ]
+    },
+    {
+      "id": "local",
+      "name": "Local",
+      "variables": [
+        {
+          "id": "base",
+          "key": "baseUrl",
+          "enabled": true,
+          "source": "public",
+          "value": "http://127.0.0.1:62935"
+        },
+        {
+          "id": "auth",
+          "enabled": true,
+          "key": "initialToken",
+          "source": "env",
+          "env": "API_STUDIO_RC2_SECRET"
+        }
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "flow",
+      "name": "flow",
+      "stopOnFailure": true,
+      "steps": [
+        {
+          "id": "step-login",
+          "requestId": "login",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 200
+            }
+          ],
+          "extractions": [
+            {
+              "source": "json",
+              "path": "$.token",
+              "variable": "token",
+              "secret": true
+            }
+          ]
+        },
+        {
+          "id": "step-create",
+          "requestId": "create",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 201
+            }
+          ],
+          "extractions": [
+            {
+              "source": "json",
+              "path": "$.id",
+              "variable": "orderId"
+            }
+          ]
+        },
+        {
+          "id": "step-read",
+          "requestId": "read",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 200
+            },
+            {
+              "kind": "json-equals",
+              "path": "$.state",
+              "expected": "ok"
+            }
+          ],
+          "extractions": []
+        },
+        {
+          "id": "step-patch",
+          "requestId": "patch",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 200
+            }
+          ],
+          "extractions": []
+        }
+      ]
+    },
+    {
+      "id": "fail",
+      "name": "fail",
+      "stopOnFailure": true,
+      "steps": [
+        {
+          "id": "step-login",
+          "requestId": "login",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 201
+            }
+          ],
+          "extractions": []
+        },
+        {
+          "id": "step-text",
+          "requestId": "text",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 200
+            }
+          ],
+          "extractions": []
+        }
+      ]
+    },
+    {
+      "id": "slow",
+      "name": "slow",
+      "stopOnFailure": true,
+      "steps": [
+        {
+          "id": "step-slow",
+          "requestId": "slow",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 200
+            }
+          ],
+          "extractions": []
+        },
+        {
+          "id": "step-text",
+          "requestId": "text",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 200
+            }
+          ],
+          "extractions": []
+        }
+      ]
+    },
+    {
+      "id": "transport",
+      "name": "transport",
+      "stopOnFailure": true,
+      "steps": [
+        {
+          "id": "step-status200",
+          "requestId": "status200",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 200
+            }
+          ],
+          "extractions": []
+        },
+        {
+          "id": "step-status201",
+          "requestId": "status201",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 201
+            }
+          ],
+          "extractions": []
+        },
+        {
+          "id": "step-status400",
+          "requestId": "status400",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 400
+            }
+          ],
+          "extractions": []
+        },
+        {
+          "id": "step-status401",
+          "requestId": "status401",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 401
+            }
+          ],
+          "extractions": []
+        },
+        {
+          "id": "step-status403",
+          "requestId": "status403",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 403
+            }
+          ],
+          "extractions": []
+        },
+        {
+          "id": "step-status404",
+          "requestId": "status404",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 404
+            }
+          ],
+          "extractions": []
+        },
+        {
+          "id": "step-status500",
+          "requestId": "status500",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 500
+            }
+          ],
+          "extractions": []
+        },
+        {
+          "id": "step-text",
+          "requestId": "text",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 200
+            }
+          ],
+          "extractions": []
+        }
+      ]
+    },
+    {
+      "id": "bad",
+      "name": "bad",
+      "stopOnFailure": true,
+      "steps": [
+        {
+          "id": "step-bad",
+          "requestId": "bad",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 200
+            },
+            {
+              "kind": "json-exists",
+              "path": "$.missing"
+            }
+          ],
+          "extractions": []
+        }
+      ]
+    },
+    {
+      "id": "refused",
+      "name": "refused",
+      "stopOnFailure": true,
+      "steps": [
+        {
+          "id": "step-refused",
+          "requestId": "refused",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 200
+            }
+          ],
+          "extractions": []
+        }
+      ]
+    },
+    {
+      "id": "tls",
+      "name": "tls",
+      "stopOnFailure": true,
+      "steps": [
+        {
+          "id": "step-tls",
+          "requestId": "tls",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 200
+            }
+          ],
+          "extractions": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "passed": 0,
+  "failed": 1,
+  "skipped": 1,
+  "cancelled": 0,
+  "steps": [
+    {
+      "step": 1,
+      "state": "failed",
+      "durationMs": null,
+      "checks": []
+    },
+    {
+      "step": 2,
+      "state": "skipped",
+      "durationMs": null,
+      "checks": []
+    }
+  ]
+}
