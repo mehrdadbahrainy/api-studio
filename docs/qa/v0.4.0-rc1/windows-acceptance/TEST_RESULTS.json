@@ -1,0 +1,301 @@
+{
+  "target": "v0.4.0-rc.1",
+  "verdict": "FAIL",
+  "counts": {
+    "PASS": 8,
+    "FAIL": 1,
+    "BLOCKED": 17,
+    "NOT TESTED": 0,
+    "NOT APPLICABLE": 0
+  },
+  "total": 26,
+  "passRate": 0.3076923076923077,
+  "results": [
+    {
+      "id": "PROV-01",
+      "description": "Host and runtime",
+      "expected": "Confirm the observed release or environment property.",
+      "actual": "Windows NT 10.0.26300 x64; WebView2 159.0.4402.55.",
+      "status": "PASS",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "OBSERVATIONS.log",
+      "severity": null,
+      "reproduction": "Read Windows version, architecture and WebView2 uninstall registration."
+    },
+    {
+      "id": "PROV-02",
+      "description": "Installed product version and installer type",
+      "expected": "Confirm the observed release or environment property.",
+      "actual": "FileVersion/ProductVersion and registration 0.4.0; EXE-style registration with uninstall.exe and no WindowsInstaller value.",
+      "status": "PASS",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "OBSERVATIONS.log",
+      "severity": null,
+      "reproduction": "Resolve API Studio Start menu shortcut; read file metadata and uninstall registration."
+    },
+    {
+      "id": "PROV-03",
+      "description": "CI artifact checksums",
+      "expected": "Confirm the observed release or environment property.",
+      "actual": "ZIP digest and both exact installer basenames and hashes match.",
+      "status": "PASS",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "OBSERVATIONS.log",
+      "severity": null,
+      "reproduction": "Download run 50055643753 artifact 17118228571; compare Get-FileHash with GitHub artifact digest and bundled SHA256SUMS.txt."
+    },
+    {
+      "id": "PROV-04",
+      "description": "CI source tree",
+      "expected": "Confirm the observed release or environment property.",
+      "actual": "BUILD-INFO identifies PR merge commit 79f0802ee6f965234d0750f8fc7c72f8ef61ce2f. Expected PR head is its second parent; source tree hashes are identical.",
+      "status": "PASS",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "OBSERVATIONS.log",
+      "severity": null,
+      "reproduction": "Fetch both Git objects and compare git show -s --format='%H %T %P'."
+    },
+    {
+      "id": "PROV-05",
+      "description": "Installed EXE byte provenance",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "Installed executable SHA-256 3160ef2c20a56cc6e9a5157171a14c514075c4cf0b5cf6fcab7c536144dac59b. MSI payload SHA-256 38460ae91150878d89ad38e39f2d00d1de24f80293dc773f5146eef352de2383 differs. EXE installation source unavailable locally; archive reader could not extract CI EXE payload.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "OBSERVATIONS.log",
+      "severity": null,
+      "reproduction": "Compare locally installed executable against the payload extracted without executing the original EXE installer."
+    },
+    {
+      "id": "GUI-01",
+      "description": "Native startup, restart and graceful shutdown",
+      "expected": "Confirm the observed release or environment property.",
+      "actual": "Two launches exposed responsive main windows and a UI Automation Document node. Both closed gracefully with exit code 0.",
+      "status": "PASS",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "OBSERVATIONS.log",
+      "severity": null,
+      "reproduction": "Launch installed app with separate WebView2 data folder; inspect AutomationElement, then CloseMainWindow and restart."
+    },
+    {
+      "id": "GUI-02",
+      "description": "Recent crash event check",
+      "expected": "Confirm the observed release or environment property.",
+      "actual": "Zero matching api_studio.exe Application Error/WER events over seven days.",
+      "status": "PASS",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "OBSERVATIONS.log",
+      "severity": null,
+      "reproduction": "Filter Windows Application event IDs 1000 and 1001 for executable name."
+    },
+    {
+      "id": "GUI-03",
+      "description": "Navigation, request editor and Help/About",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "Native UI Automation exposed a Document but did not expose the expected app controls by accessible name during the automated probe. No verified storage isolation for the installed binary was available. The app resolves native storage through Tauri app_local_data_dir and the existing profile contains protected workspace files.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Inspect tabs and open Help/About through native UI and verify displayed version."
+    },
+    {
+      "id": "GUI-04",
+      "description": "English, Persian and RTL rendering",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "Native UI Automation exposed a Document but did not expose the expected app controls by accessible name during the automated probe. No verified storage isolation for the installed binary was available. The app resolves native storage through Tauri app_local_data_dir and the existing profile contains protected workspace files.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Switch locale and verify visible translated labels, reading direction and layout."
+    },
+    {
+      "id": "GUI-05",
+      "description": "Collections, folders, environments, history and import/export",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "Native UI Automation exposed a Document but did not expose the expected app controls by accessible name during the automated probe. No verified storage isolation for the installed binary was available. The app resolves native storage through Tauri app_local_data_dir and the existing profile contains protected workspace files.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Create synthetic objects and exercise native OS picker and save dialogs."
+    },
+    {
+      "id": "GUI-06",
+      "description": "Sanitized screenshots",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "Native UI Automation exposed a Document but did not expose the expected app controls by accessible name during the automated probe. No verified storage isolation for the installed binary was available. The app resolves native storage through Tauri app_local_data_dir and the existing profile contains protected workspace files.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Capture only after establishing a safe synthetic workspace."
+    },
+    {
+      "id": "HTTP-01",
+      "description": "Methods, JSON/text, headers, query, Bearer and environment variables",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "No verified storage isolation for the installed binary was available. The app resolves native storage through Tauri app_local_data_dir and the existing profile contains protected workspace files.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Send GET, POST, PUT, PATCH and DELETE to deterministic localhost echo endpoints and compare transmitted inputs."
+    },
+    {
+      "id": "HTTP-02",
+      "description": "Status and response rendering",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "No verified storage isolation for the installed binary was available. The app resolves native storage through Tauri app_local_data_dir and the existing profile contains protected workspace files.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Return 200, 201, 400, 401, 403, 404 and 500 with known response bodies."
+    },
+    {
+      "id": "HTTP-03",
+      "description": "Timeout, cancellation, connection and malformed response handling",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "No verified storage isolation for the installed binary was available. The app resolves native storage through Tauri app_local_data_dir and the existing profile contains protected workspace files.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Use delayed, refused and malformed localhost responses and verify recovery."
+    },
+    {
+      "id": "SEC-01",
+      "description": "Invalid certificate validation",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "No verified storage isolation for the installed binary was available. The app resolves native storage through Tauri app_local_data_dir and the existing profile contains protected workspace files.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Send to a controlled HTTPS endpoint with an untrusted certificate and verify rejection."
+    },
+    {
+      "id": "SEC-02",
+      "description": "Malformed/oversized files, traversal and protected import state",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "No verified storage isolation for the installed binary was available. The app resolves native storage through Tauri app_local_data_dir and the existing profile contains protected workspace files.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Validate defensive rejection and verify preserved workspace integrity with synthetic fixtures."
+    },
+    {
+      "id": "SEC-03",
+      "description": "Secret redaction and missing secrets",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "No verified storage isolation for the installed binary was available. The app resolves native storage through Tauri app_local_data_dir and the existing profile contains protected workspace files. No distributed CLI was located.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Search portable exports, logs and CLI reports for synthetic credentials; run without a required secret."
+    },
+    {
+      "id": "PROJECT-01",
+      "description": "Portable project round trip and deterministic Git serialization",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "No verified storage isolation for the installed binary was available. The app resolves native storage through Tauri app_local_data_dir and the existing profile contains protected workspace files.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Create a nested project in GUI, save twice, diff, commit, clone and reopen."
+    },
+    {
+      "id": "PROJECT-02",
+      "description": "Format version and reference validation",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "No verified storage isolation for the installed binary was available. The app resolves native storage through Tauri app_local_data_dir and the existing profile contains protected workspace files.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Open malformed, unknown-version and dangling-reference fixtures; verify original project remains intact."
+    },
+    {
+      "id": "PARITY-01",
+      "description": "Four-step GUI/CLI login and order parity",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "No verified storage isolation for the installed binary was available. The app resolves native storage through Tauri app_local_data_dir and the existing profile contains protected workspace files. No distributed CLI was located.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Create login/extract/create/retrieve scenario in GUI, clone the saved project, and compare success, failed assertions, extraction, missing secret, timeout, cancellation and stop-on-failure."
+    },
+    {
+      "id": "STORE-02",
+      "description": "Durability and Vault persistence",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "No verified storage isolation for the installed binary was available. The app resolves native storage through Tauri app_local_data_dir and the existing profile contains protected workspace files.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Save synthetic objects, exit normally or immediately, restart, terminate after save and verify interrupted-write recovery."
+    },
+    {
+      "id": "STORE-03",
+      "description": "Migration and overwrite protection",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "No verified storage isolation for the installed binary was available. The app resolves native storage through Tauri app_local_data_dir and the existing profile contains protected workspace files.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Use isolated v0.3.1 data to verify migration, collections/environments and destructive overwrite protection."
+    },
+    {
+      "id": "STORE-01",
+      "description": "Private workspace backup",
+      "expected": "Confirm the observed release or environment property.",
+      "actual": "Four persistent workspace files independently verified by SHA-256 after copying; backup kept in user-local temporary storage.",
+      "status": "PASS",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "OBSERVATIONS.log",
+      "severity": null,
+      "reproduction": "Hash source, copy to private local temporary directory, hash both again and compare."
+    },
+    {
+      "id": "CLI-01",
+      "description": "CLI discoverability in Windows distribution",
+      "expected": "Locate a supported runnable CLI in the local installed distribution or this run's distributed artifacts.",
+      "actual": "Installed directory contains api_studio.exe and uninstall.exe. The run lists no standalone CLI artifact. The source checkout contains Node CLI code; this does not establish a distributed command.",
+      "status": "FAIL",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": "High",
+      "reproduction": "Inspect the installed directory, CI artifacts list and exact-head CLI documentation/source."
+    },
+    {
+      "id": "CLI-02",
+      "description": "Distributed CLI execution and Windows signals",
+      "expected": "Complete the check successfully on the installed Windows distribution.",
+      "actual": "No distributed CLI was located.",
+      "status": "BLOCKED",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "severity": null,
+      "reproduction": "Run documented help/version, offline validate, selected scenario/environment, JSON/JUnit and success/failure/configuration/cancellation exits; exercise missing secrets, timeout and Ctrl+C."
+    },
+    {
+      "id": "AUDIT-01",
+      "description": "Remote issue and CI audit",
+      "expected": "Confirm the observed release or environment property.",
+      "actual": "Read open Issue #33 and PR #34, dependencies #9/#20/#26/#30/#32 and all seven successful jobs in CI run 50055643753.",
+      "status": "PASS",
+      "timestamp": "2026-12-17T18:49:00+03:30",
+      "evidence": "OBSERVATIONS.log",
+      "severity": null,
+      "reproduction": "Fetch tickets, PR and run job metadata through authenticated GitHub integration."
+    }
+  ]
+}

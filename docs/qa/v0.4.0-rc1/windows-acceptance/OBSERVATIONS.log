@@ -1,0 +1,12 @@
+Windows NT 10.0.26300 x64; WebView2 159.0.4402.55
+Installed FileVersion, ProductVersion and registration: 0.4.0
+Registration: uninstall.exe, no WindowsInstaller value
+Installed EXE SHA256: 3160ef2c20a56cc6e9a5157171a14c514075c4cf0b5cf6fcab7c536144dac59b
+Artifact ZIP SHA256: d261d2744b898c54802f4f7199fdb51229d96541550686ee6119b94cbeb05f3f
+Manifest MSI: 33822173d6efb8ca1da131c32901ed6e68c1059f10d5d1d571d42254f75f69f2
+Manifest EXE: 56d75ea6a3b889f2e3d47b731c28fb9edc9d67a6512aa91adb3ffde288c01b9d
+MSI extracted app: 38460ae91150878d89ad38e39f2d00d1de24f80293dc773f5146eef352de2383 (0.4.0)
+Two native launches: responsive=True; main window=True; product title=True; Document nodes=1; graceful close=True; exit=0
+Recent matching crash/WER event count: 0 (7 day query)
+Private workspace copies independently verified: 4
+CI jobs: Portable Rust storage (macos-latest) = success; Production Chromium memory baseline = success; Fresh install, unit tests, Angular build = success; Download MSI artifact and test install/uninstall = success; Real HTTP E2E in Chromium = success; Fresh Windows desktop installer build = success; Portable Rust storage (ubuntu-latest) = success
