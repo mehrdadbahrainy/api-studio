@@ -45,9 +45,42 @@ async function fixture(t) {
     const env={...process.env};delete env.API_STUDIO_TEST_TOKEN;
     if(withSecret)env.API_STUDIO_TEST_TOKEN=secret;
     const windowsInterrupt=signalOnRequest && process.platform==='win32';
-    const child=spawn(process.execPath,[cli,...args],{env,detached:windowsInterrupt});let out='',err='';
-    child.stdout.on('data',x=>out+=x);child.stderr.on('data',x=>err+=x);
-    const timer=signalOnRequest?setInterval(()=>{if(calls.some(c=>c.url==='/slow')){clearInterval(timer);
+    // libuv detached Windows children have no console. Allocate one explicitly,
+    // start Node inside it, then detach the launcher before broadcasting Ctrl+C.
+    const launcher = `
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class TestConsole {
+ [DllImport("kernel32.dll", SetLastError=true)] public static extern bool FreeConsole();
+ [DllImport("kernel32.dll", SetLastError=true)] public static extern bool AllocConsole();
+}
+'@
+[void][TestConsole]::FreeConsole()
+if (-not [TestConsole]::AllocConsole()) { exit 21 }
+$info = New-Object System.Diagnostics.ProcessStartInfo
+$info.FileName = $env:API_STUDIO_TEST_NODE
+$info.Arguments = $env:API_STUDIO_TEST_ARGS
+$info.UseShellExecute = $false
+$info.RedirectStandardOutput = $true
+$info.RedirectStandardError = $true
+$p = [System.Diagnostics.Process]::Start($info)
+[void][TestConsole]::FreeConsole()
+[Console]::Out.WriteLine("CLI_PID=" + $p.Id)
+$outTask = $p.StandardOutput.ReadToEndAsync()
+$errTask = $p.StandardError.ReadToEndAsync()
+$p.WaitForExit()
+[Console]::Out.Write($outTask.GetAwaiter().GetResult())
+[Console]::Error.Write($errTask.GetAwaiter().GetResult())
+exit $p.ExitCode
+`;
+    const quote = a => '"' + a.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/g, '$1$1') + '"';
+    if(windowsInterrupt){env.API_STUDIO_TEST_NODE=process.execPath;env.API_STUDIO_TEST_ARGS=[cli,...args].map(quote).join(' ');}
+    const child=windowsInterrupt?spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',launcher],{env,windowsHide:true}):spawn(process.execPath,[cli,...args],{env});
+    let out='',err='',cliPid;
+    const terminate=()=>{if(windowsInterrupt && cliPid)spawn('taskkill.exe',['/PID',String(cliPid),'/T','/F'],{stdio:'ignore',windowsHide:true});child.kill();};
+    child.stdout.on('data',x=>{out+=x;const match=out.match(/CLI_PID=(\d+)/);if(match)cliPid=Number(match[1]);});child.stderr.on('data',x=>err+=x);
+    const timer=signalOnRequest?setInterval(()=>{if((!windowsInterrupt || cliPid) && calls.some(c=>c.url==='/slow')){clearInterval(timer);
       if(!windowsInterrupt){child.kill('SIGINT');return;}
       // A Windows process.kill(SIGINT) terminates rather than delivering Ctrl+C.
       // Attach a separate helper to the child's isolated console and broadcast there only.
@@ -63,16 +96,16 @@ public static class ConsoleSignal {
 }
 '@
 [void][ConsoleSignal]::FreeConsole()
-if (-not [ConsoleSignal]::AttachConsole(${child.pid})) { exit 11 }
+if (-not [ConsoleSignal]::AttachConsole(${cliPid})) { exit 11 }
 if (-not [ConsoleSignal]::SetConsoleCtrlHandler([IntPtr]::Zero, $true)) { exit 12 }
 if (-not [ConsoleSignal]::GenerateConsoleCtrlEvent(0, 0)) { exit 13 }
 Start-Sleep -Milliseconds 250
 [void][ConsoleSignal]::FreeConsole()
 `;
       const helper=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{stdio:'ignore',windowsHide:true});
-      helper.once('error',e=>{child.kill();fail(e);});
-      helper.once('close',code=>{if(code!==0){child.kill();fail(Error('Windows Ctrl+C helper failed: '+code));}});}},20):null;
-    const guard=setTimeout(()=>{child.kill();fail(Error('CLI test timeout'));},10000);
+      helper.once('error',e=>{terminate();fail(e);});
+      helper.once('close',code=>{if(code!==0){terminate();fail(Error('Windows Ctrl+C helper failed: '+code));}});}},20):null;
+    const guard=setTimeout(()=>{child.kill();fail(Error('CLI test timeout'));},20000);
     child.once('error',fail);child.once('close',code=>{clearTimeout(guard);if(timer)clearInterval(timer);ok({code,out,err});});
   });
   const args=(scenario,...extra)=>['run',file,'--scenario',scenario,'--env','local',...extra];
