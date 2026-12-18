@@ -176,9 +176,58 @@ jobs:
           $cliDigest = (Get-FileHash windows-installers/api-studio-cli-windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           $checksums += "$cliDigest  api-studio-cli-windows-x64.zip"
           $checksums | Set-Content windows-installers/SHA256SUMS.txt -Encoding utf8
-          $appDigest = (Get-FileHash src-tauri/target/release/api_studio.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          @{ version = $version; commit = $commit; runId = $env:GITHUB_RUN_ID; runAttempt = $env:GITHUB_RUN_ATTEMPT; executableSha256 = $appDigest } |
-            ConvertTo-Json | Set-Content windows-installers/BUILD-INFO.json -Encoding utf8
+          # Hash the actual packaged executables, not just the build-tree PE (#36).
+          # Extract from the exact normalized assets that will be uploaded.
+          $buildTree = Get-Item src-tauri/target/release/api_studio.exe
+          $buildTreeDigest = (Get-FileHash -LiteralPath $buildTree.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $msiAsset = @(Get-ChildItem $folder.FullName -Filter '*.msi' -File)
+          $nsisAsset = @(Get-ChildItem $folder.FullName -Filter '*.exe' -File)
+          if ($msiAsset.Count -ne 1 -or $nsisAsset.Count -ne 1) { throw 'Ambiguous installer assets' }
+          $root = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ('api-studio-payloads-' + [guid]::NewGuid()))
+          try {
+            $msiTarget = Join-Path $root.FullName 'msi'
+            $msiLog = Join-Path $root.FullName 'admin.log'
+            $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList "/a `"$($msiAsset[0].FullName)`" /qn TARGETDIR=`"$msiTarget`" /norestart /l*v `"$msiLog`"" -PassThru -Wait
+            if ($process.ExitCode -notin @(0,3010)) { Get-Content $msiLog -Tail 100; throw "MSI payload extraction failed: $($process.ExitCode)" }
+            $nsisTarget = Join-Path $root.FullName 'nsis'
+            $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+            if (-not (Test-Path -LiteralPath $sevenZip -PathType Leaf)) { throw 'Required 7-Zip extractor is unavailable' }
+            & $sevenZip x '-y' "-o$nsisTarget" $nsisAsset[0].FullName
+            if ($LASTEXITCODE -ne 0) { throw "NSIS payload extraction failed: $LASTEXITCODE" }
+            $payloads = @{}
+            foreach ($kind in @('msi','nsis')) {
+              $target = Join-Path $root.FullName $kind
+              $files = @(Get-ChildItem -LiteralPath $target -Filter 'api_studio.exe' -File -Recurse)
+              if ($files.Count -ne 1) { throw "Expected one $kind application payload, found $($files.Count)" }
+              $payload = $files[0]
+              $digest = (Get-FileHash -LiteralPath $payload.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($payload.VersionInfo.ProductVersion -notin @($version, "$version.0")) { throw "Unexpected $kind payload product version: $($payload.VersionInfo.ProductVersion)" }
+              $asset = if ($kind -eq 'msi') { $msiAsset[0] } else { $nsisAsset[0] }
+              $payloads[$kind] = @{
+                installer = $asset.Name
+                executableSha256 = $digest
+                productVersion = $payload.VersionInfo.ProductVersion
+                fileVersion = $payload.VersionInfo.FileVersion
+                sizeBytes = $payload.Length
+                signatureStatus = (Get-AuthenticodeSignature -LiteralPath $payload.FullName).Status.ToString()
+              }
+              Write-Host "$kind payload SHA256=$digest ($($payload.Length) bytes); build-tree SHA256=$buildTreeDigest ($($buildTree.Length) bytes)"
+              if ($digest -cne $buildTreeDigest) {
+                Write-Host "NOTE: $kind bundled PE differs from build-tree PE; these are distinct identities."
+              }
+            }
+            @{
+              schemaVersion = 2
+              version = $version
+              commit = $commit
+              runId = $env:GITHUB_RUN_ID
+              runAttempt = $env:GITHUB_RUN_ATTEMPT
+              buildTreeExecutableSha256 = $buildTreeDigest
+              payloads = $payloads
+            } | ConvertTo-Json -Depth 5 | Set-Content windows-installers/BUILD-INFO.json -Encoding utf8
+          } finally {
+            Remove-Item -LiteralPath $root.FullName -Recurse -Force
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: api-studio-windows-installers
@@ -187,8 +236,12 @@ jobs:
           retention-days: 7
 
   desktop-install-smoke:
-    name: Download MSI artifact and test install/uninstall
+    name: Download installer and native acceptance (${{ matrix.installer }})
     needs: desktop-windows
+    strategy:
+      fail-fast: false
+      matrix:
+        installer: [msi, nsis]
     runs-on: windows-2025
     timeout-minutes: 90
     steps:
@@ -202,45 +255,74 @@ jobs:
         with:
           name: api-studio-windows-installers
           path: downloaded-installers
-      - name: Install verified MSI on a clean runner
+      - name: Install verified package on a clean runner
         shell: pwsh
+        env:
+          INSTALLER_KIND: ${{ matrix.installer }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $msi = Get-ChildItem -Path downloaded-installers -Filter '*.msi' -File -Recurse | Select-Object -First 1
-          if (-not $msi) { throw 'Downloaded artifact does not contain an MSI installer' }
+          $kind = $env:INSTALLER_KIND
           $buildInfo = Get-Content downloaded-installers/BUILD-INFO.json -Raw | ConvertFrom-Json
-          if ($buildInfo.commit -cne (git rev-parse HEAD)) { throw 'Installer source commit does not match the test checkout' }
-          $digest = (Get-FileHash -LiteralPath $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ("$digest  $($msi.Name)" -cnotin (Get-Content downloaded-installers/SHA256SUMS.txt)) {
-            throw 'Downloaded MSI checksum does not match the build manifest'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $buildInfo.commit -cne $head) { throw 'Installer source commit does not match the test checkout' }
+          if ($buildInfo.schemaVersion -ne 2 -or $buildInfo.runId -ne $env:GITHUB_RUN_ID) { throw 'Wrong provenance schema or CI run' }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($buildInfo.version -cne $version) { throw 'Build manifest version mismatch' }
+          $entry = $buildInfo.payloads.$kind
+          if (-not $entry -or $entry.executableSha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'Missing valid payload identity' }
+          $files = @(Get-ChildItem -Path downloaded-installers -File)
+          if ($files.Count -ne 5) { throw 'Unexpected installer artifact file count' }
+          $manifest = @(Get-Content downloaded-installers/SHA256SUMS.txt)
+          if ($manifest.Count -ne 3) { throw 'Expected three package checksum entries' }
+          $packages = @($files | Where-Object { $_.Extension -in @('.msi','.exe','.zip') })
+          if ($packages.Count -ne 3 -or @(($packages | Where-Object { $_.Name -ceq 'api-studio-cli-windows-x64.zip' })).Count -ne 1) { throw 'Missing or unexpected distribution packages' }
+          foreach ($package in $packages) {
+            $hash = (Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ("$hash  $($package.Name)" -cnotin $manifest) { throw "Package checksum mismatch: $($package.Name)" }
           }
-          $log = Join-Path $env:RUNNER_TEMP 'api-studio-msi.log'
-          $args = "/i `"$($msi.FullName)`" /qn /norestart /l*v `"$log`""
-          $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList $args -PassThru -Wait
-          if ($process.ExitCode -notin @(0,3010)) {
-            Get-Content $log -Tail 100
-            throw "MSI installation failed: $($process.ExitCode)"
+          $ext = if ($kind -eq 'msi') { '.msi' } else { '.exe' }
+          $candidates = @($files | Where-Object { $_.Extension -eq $ext })
+          if ($candidates.Count -ne 1 -or $candidates[0].Name -cne $entry.installer) { throw 'Wrong installer for manifest payload' }
+          $asset = $candidates[0]
+          if ($kind -eq 'msi') {
+            $log = Join-Path $env:RUNNER_TEMP 'api-studio-msi.log'
+            $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList "/i `"$($asset.FullName)`" /qn /norestart /l*v `"$log`"" -PassThru -Wait
+            if ($process.ExitCode -notin @(0,3010)) {
+              Get-Content $log -Tail 100
+              throw "MSI installation failed: $($process.ExitCode)"
+            }
+          } else {
+            $process = Start-Process -FilePath $asset.FullName -ArgumentList '/S' -PassThru -Wait
+            if ($process.ExitCode -ne 0) { throw "NSIS installation failed: $($process.ExitCode)" }
           }
           $keys = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
                     'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
                     'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
           $installed = Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue |
             Where-Object { $_.DisplayName -like '*API Studio*' } | Select-Object -First 1
-          if (-not $installed) { throw 'MSI succeeded, but API Studio registration was not found' }
+          if (-not $installed) { throw 'Installer succeeded, but API Studio registration was not found' }
           Write-Host "Installed: $($installed.DisplayName)"
           $locations = @()
           if ($installed.InstallLocation) { $locations += $installed.InstallLocation }
           $locations += (Join-Path $env:ProgramFiles 'API Studio')
           if (${env:ProgramFiles(x86)}) { $locations += (Join-Path ${env:ProgramFiles(x86)} 'API Studio') }
           $locations += (Join-Path $env:LOCALAPPDATA 'Programs\API Studio')
+          $locations += (Join-Path $env:LOCALAPPDATA 'API Studio')
           $exe = $null
           foreach ($folder in $locations) {
             if (-not (Test-Path $folder)) { continue }
-            $exe = Get-ChildItem -Path $folder -File -Filter '*.exe' -Recurse -ErrorAction SilentlyContinue |
-              Where-Object { $_.Name -notmatch 'unins|uninstall|setup|update' } | Select-Object -First 1
+            $appMatches = @(Get-ChildItem -LiteralPath $folder -File -Filter 'api_studio.exe' -Recurse -ErrorAction SilentlyContinue)
+            if ($appMatches.Count -gt 1) { throw "Ambiguous installed application in $folder" }
+            $exe = $appMatches | Select-Object -First 1
             if ($exe) { break }
           }
-          if (-not $exe) { throw "MSI installed but main app executable was not found. InstallLocation='$($installed.InstallLocation)'" }
+          if (-not $exe) { throw "Installed application executable was not found" }
+          $observed = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($observed -cne $entry.executableSha256 -or $exe.Length -ne $entry.sizeBytes) {
+            throw "$kind installed payload identity mismatch: expected $($entry.executableSha256), got $observed"
+          }
+          if ($exe.VersionInfo.ProductVersion -cne $entry.productVersion -or $exe.VersionInfo.FileVersion -cne $entry.fileVersion) { throw 'Installed PE version mismatch' }
+          Write-Host "PASS: $kind installed application matches independently extracted package payload SHA256=$observed"
           "API_STUDIO_EXE=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Enable CI-only WebView2 debugging through elevated-host machine policy
         shell: pwsh
@@ -260,7 +342,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: native-memory-diagnostics
+          name: native-memory-diagnostics${{ matrix.installer == 'nsis' && '-nsis' || '' }}
           path: test-results/native-memory/*.json
           if-no-files-found: warn
           retention-days: 14
@@ -268,7 +350,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: native-performance-baseline
+          name: native-performance-baseline${{ matrix.installer == 'nsis' && '-nsis' || '' }}
           path: test-results/performance/*.json
           if-no-files-found: warn
           retention-days: 30
@@ -279,11 +361,21 @@ jobs:
           $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
           Remove-ItemProperty -Path $key -Name 'api_studio.exe' -ErrorAction SilentlyContinue
       - name: Uninstall tested MSI
-        if: always()
+        if: always() && matrix.installer == 'msi'
         shell: pwsh
         run: |
           $msi = Get-ChildItem -Path downloaded-installers -Filter '*.msi' -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($msi) {
             $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList "/x `"$($msi.FullName)`" /qn /norestart" -PassThru -Wait
             if ($process.ExitCode -notin @(0,3010)) { throw "MSI uninstall failed: $($process.ExitCode)" }
+          }
+      - name: Uninstall tested NSIS
+        if: always() && matrix.installer == 'nsis'
+        shell: pwsh
+        run: |
+          if ($env:API_STUDIO_EXE) {
+            $uninstaller = Join-Path (Split-Path -Parent $env:API_STUDIO_EXE) 'uninstall.exe'
+            if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw 'NSIS uninstaller missing' }
+            $process = Start-Process -FilePath $uninstaller -ArgumentList '/S' -PassThru -Wait
+            if ($process.ExitCode -ne 0) { throw "NSIS uninstall failed: $($process.ExitCode)" }
           }
