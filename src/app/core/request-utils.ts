@@ -1,4 +1,4 @@
-import { AuthMode, Environment, KeyValue, RequestDraft, row } from './models';
+import { AuthMode, Environment, HttpMethod, KeyValue, RequestDraft, row } from './models';
 
 export class RequestValidationError extends Error { override name = 'RequestValidationError'; }
 export function activeVariables(environment: Environment | undefined): Record<string, string> {
@@ -55,7 +55,7 @@ export function prepareRequest(draft: RequestDraft, environment?: Environment): 
   const authorization = authHeader(draft.authMode, draft, vars);
   if (authorization) headers.set('Authorization', authorization);
   let body: BodyInit | undefined;
-  if (draft.method !== 'GET' && draft.method !== 'HEAD') {
+  if (canSendBody(draft.method)) {
     switch (draft.bodyMode) {
       case 'none': break;
       case 'json': {
@@ -100,3 +100,16 @@ export function sanitizeExport(workspace: WorkspaceLike): WorkspaceLike {
   return structuredClone(workspace);
 }
 type WorkspaceLike = { [key:string]: unknown };
+
+/** Shared editor/transport rule: GET and HEAD never send a body. */
+export function canSendBody(method:HttpMethod):boolean{return method!=='GET'&&method!=='HEAD';}
+export const MAX_EDITABLE_ROWS=200;
+export function addEditableRow(items:KeyValue[]):boolean{
+  if(items.length>=MAX_EDITABLE_ROWS)return false;
+  items.push(row());return true;
+}
+export function removeEditableRow(items:KeyValue[],id:string):boolean{
+  const index=items.findIndex(item=>item.id===id);
+  if(index<0)return false;
+  items.splice(index,1);return true;
+}

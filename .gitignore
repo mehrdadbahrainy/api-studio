@@ -14,3 +14,4 @@ test-results/
 /baseline-*.json
 /baseline-*.txt
 /qa-e2e-*.json
+.cli-dist/

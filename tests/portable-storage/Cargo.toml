@@ -1,0 +1,12 @@
+[package]
+name = "api-studio-portable-storage-tests"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+publish = false
+
+[dependencies]
+tempfile = "3"
+
+[lib]
+path = "lib.rs"

@@ -1,10 +1,15 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { Workspace } from './models';
 import { loadWorkspace, removeLegacyWorkspace, hasLegacyWorkspace } from './storage';
+import {BoundedPersistenceQueue,PersistenceMode} from './bounded-persistence';
+import {verifiedWrite,UncertainCommitError,RECOVERY_REQUIRED} from './verified-write';
 import { createSalt, deriveVaultKey, decryptWorkspace, encryptWorkspace } from './vault-crypto';
 
 export class SecureWorkspace {
-  private pending: Promise<void> = Promise.resolve();
+  private readonly queue=new BoundedPersistenceQueue<Workspace>(async snapshot=>{
+    const payload=await encryptWorkspace(snapshot,this.key,this.salt);
+    await verifiedWrite<string|null>(payload,()=>invoke<string|null>('read_encrypted_workspace'),()=>invoke<void>('write_encrypted_workspace',{payload}));
+  });
   private constructor(private readonly key: CryptoKey, private readonly salt: Uint8Array) {}
   static async unlock(passphrase: string): Promise<{vault: SecureWorkspace; workspace: Workspace; migrated: boolean}> {
     if (passphrase.length < 12) throw new Error('Use a passphrase of at least 12 characters.');
@@ -49,25 +54,18 @@ export class SecureWorkspace {
       throw new Error('Encrypted vault verification failed.');
     return vault;
   }
-  save(workspace: Workspace): Promise<void> {
-    // Freeze the snapshot immediately. Each write uses a fresh AES-GCM nonce.
-    const snapshot = JSON.parse(JSON.stringify(workspace)) as Workspace;
-    const operation = this.pending.catch(() => undefined).then(async () => {
-      const payload = await encryptWorkspace(snapshot, this.key, this.salt);
-      await invoke('write_encrypted_workspace', {payload});
-      // Confirm the native file was actually committed before showing success.
-      const persisted = await invoke<string | null>('read_encrypted_workspace');
-      if (persisted !== payload) throw new Error('Encrypted vault save verification failed.');
-    });
-    this.pending = operation;
-    return operation;
+  save(workspace:Workspace,mode:PersistenceMode='exact'):Promise<void>{
+    return this.queue.enqueueSnapshot(()=>JSON.parse(JSON.stringify(workspace)) as Workspace,mode);
   }
-  flush(): Promise<void> { return this.pending; }
+  flush():Promise<void>{return this.queue.flush();}
 }
 
 /** Never echo raw Tauri/Rust errors, because they may contain local paths. */
 export function describeVaultError(error: unknown): string {
+  if(error instanceof UncertainCommitError)return RECOVERY_REQUIRED;
   const text = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  if(text.includes('workspace is already open') || text.includes('ownership unavailable') || text.includes('ownership lock'))
+    return 'Workspace is already open in another API Studio instance or storage ownership is unavailable. Close the other instance and restart. No workspace files were changed.';
   if (text.includes('stronghold vault exists'))
     return 'A v0.1.1 Stronghold vault exists and was preserved. Restore from a private JSON export before creating a new vault. Never delete the old AppData files.';
   if (text.includes('write failed') || text.includes('save failed') || text.includes('sync failed') || text.includes('protected workspace save verification failed'))

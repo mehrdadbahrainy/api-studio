@@ -1,4 +1,4 @@
-import { RequestDraft, Workspace } from './models';
+import { KeyValue, RequestDraft, Workspace } from './models';
 
 /**
  * UI-only tab restoration metadata. Only opaque request IDs are stored here.
@@ -38,6 +38,17 @@ export function resolveSavedTabIds(workspace:Workspace,prefs:TabPreferences):str
 /** Compare the full edit payload, including destination Collection, without recording secrets in storage. */
 export function requestIsDirty(draft:RequestDraft,saved:RequestDraft|null,destinationId:string|null):boolean {
   if(!saved)return true;
-  const current={...draft,collectionId:destinationId};
-  return JSON.stringify(current)!==JSON.stringify(saved);
+  if(destinationId!==saved.collectionId)return true;
+  for(const key of REQUEST_FIELDS)if(draft[key]!==saved[key])return true;
+  return !sameRows(draft.params,saved.params)||!sameRows(draft.headers,saved.headers)||!sameRows(draft.formData,saved.formData);
+}
+
+const REQUEST_FIELDS=['id','name','method','url','bodyMode','body','authMode','bearerToken','basicUsername','basicPassword'] as const satisfies readonly (keyof RequestDraft)[];
+function sameRows(a:KeyValue[],b:KeyValue[]):boolean{
+  if(a.length!==b.length)return false;
+  for(let i=0;i<a.length;i++){
+    const x=a[i],y=b[i];
+    if(x.id!==y.id||x.enabled!==y.enabled||x.key!==y.key||x.value!==y.value)return false;
+  }
+  return true;
 }
