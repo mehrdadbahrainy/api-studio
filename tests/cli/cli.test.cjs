@@ -16,7 +16,7 @@ async function fixture(t) {
     if(req.url==='/orders' && req.method==='POST' && req.headers.authorization==='Bearer captured-private-token') {res.statusCode=201;return res.end('{"id":42}');}
     if(req.url==='/orders/42' && req.headers.authorization==='Bearer captured-private-token') return res.end('{"state":"ok"}');
     if(req.url==='/redirect'){res.statusCode=302;res.setHeader('location','/leak');return res.end();}
-    if(req.url==='/slow'){res.write('{"x":');const timer=setTimeout(()=>res.end('1}'),2000);res.on('close',()=>clearTimeout(timer));return;}
+    if(req.url==='/slow'){res.write('{"x":');const timer=setTimeout(()=>res.end('1}'),8000);res.on('close',()=>clearTimeout(timer));return;}
     if(req.url==='/large'){res.write('x'.repeat(5*1024*1024));return res.end('x');}
     res.statusCode=401;res.end('{}');
   });
@@ -44,9 +44,34 @@ async function fixture(t) {
   const run=(args,withSecret=true,signalOnRequest=false)=>new Promise((ok,fail)=>{
     const env={...process.env};delete env.API_STUDIO_TEST_TOKEN;
     if(withSecret)env.API_STUDIO_TEST_TOKEN=secret;
-    const child=spawn(process.execPath,[cli,...args],{env});let out='',err='';
+    const windowsInterrupt=signalOnRequest && process.platform==='win32';
+    const child=spawn(process.execPath,[cli,...args],{env,detached:windowsInterrupt});let out='',err='';
     child.stdout.on('data',x=>out+=x);child.stderr.on('data',x=>err+=x);
-    const timer=signalOnRequest?setInterval(()=>{if(calls.some(c=>c.url==='/slow')){clearInterval(timer);child.kill('SIGINT');}},20):null;
+    const timer=signalOnRequest?setInterval(()=>{if(calls.some(c=>c.url==='/slow')){clearInterval(timer);
+      if(!windowsInterrupt){child.kill('SIGINT');return;}
+      // A Windows process.kill(SIGINT) terminates rather than delivering Ctrl+C.
+      // Attach a separate helper to the child's isolated console and broadcast there only.
+      const script=`
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class ConsoleSignal {
+ [DllImport("kernel32.dll", SetLastError=true)] public static extern bool FreeConsole();
+ [DllImport("kernel32.dll", SetLastError=true)] public static extern bool AttachConsole(uint pid);
+ [DllImport("kernel32.dll", SetLastError=true)] public static extern bool SetConsoleCtrlHandler(IntPtr handler, bool ignore);
+ [DllImport("kernel32.dll", SetLastError=true)] public static extern bool GenerateConsoleCtrlEvent(uint evt, uint group);
+}
+'@
+[void][ConsoleSignal]::FreeConsole()
+if (-not [ConsoleSignal]::AttachConsole(${child.pid})) { exit 11 }
+if (-not [ConsoleSignal]::SetConsoleCtrlHandler([IntPtr]::Zero, $true)) { exit 12 }
+if (-not [ConsoleSignal]::GenerateConsoleCtrlEvent(0, 0)) { exit 13 }
+Start-Sleep -Milliseconds 250
+[void][ConsoleSignal]::FreeConsole()
+`;
+      const helper=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{stdio:'ignore',windowsHide:true});
+      helper.once('error',e=>{child.kill();fail(e);});
+      helper.once('close',code=>{if(code!==0){child.kill();fail(Error('Windows Ctrl+C helper failed: '+code));}});}},20):null;
     const guard=setTimeout(()=>{child.kill();fail(Error('CLI test timeout'));},10000);
     child.once('error',fail);child.once('close',code=>{clearTimeout(guard);if(timer)clearInterval(timer);ok({code,out,err});});
   });
@@ -89,7 +114,7 @@ test('redirect is rejected without sending a second request',async t=>{
 test('oversized response is not available for JSON assertions',async t=>{
   const f=await fixture(t);assert.equal((await f.run(f.args('large'))).code,1);
 });
-test('SIGINT cancels actual request and writes cancellation report',{skip:process.platform==='win32'},async t=>{
+test('SIGINT cancels actual request and writes cancellation report',async t=>{
   const f=await fixture(t),xml=join(f.dir,'cancel.xml');
   const r=await f.run(f.args('slow','--junit',xml),true,true);
   assert.equal(r.code,130);assert.match(await readFile(xml,'utf8'),/errors="1"/);
