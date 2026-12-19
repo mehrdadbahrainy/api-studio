@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "passed": 4,
+  "failed": 0,
+  "skipped": 0,
+  "cancelled": 0,
+  "steps": [
+    {
+      "step": 1,
+      "state": "passed",
+      "durationMs": 21,
+      "checks": [
+        {
+          "kind": "status-equals",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "state": "passed",
+      "durationMs": 4,
+      "checks": [
+        {
+          "kind": "status-equals",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "state": "passed",
+      "durationMs": 2,
+      "checks": [
+        {
+          "kind": "status-equals",
+          "passed": true
+        },
+        {
+          "kind": "json-equals",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "state": "passed",
+      "durationMs": 2,
+      "checks": [
+        {
+          "kind": "status-equals",
+          "passed": true
+        }
+      ]
+    }
+  ]
+}

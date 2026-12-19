@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "passed": 8,
+  "failed": 0,
+  "skipped": 0,
+  "cancelled": 0,
+  "steps": [
+    {
+      "step": 1,
+      "state": "passed",
+      "durationMs": 13,
+      "checks": [
+        {
+          "kind": "status-equals",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "state": "passed",
+      "durationMs": 5,
+      "checks": [
+        {
+          "kind": "status-equals",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "state": "passed",
+      "durationMs": 2,
+      "checks": [
+        {
+          "kind": "status-equals",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "state": "passed",
+      "durationMs": 1,
+      "checks": [
+        {
+          "kind": "status-equals",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "state": "passed",
+      "durationMs": 1,
+      "checks": [
+        {
+          "kind": "status-equals",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "step": 6,
+      "state": "passed",
+      "durationMs": 1,
+      "checks": [
+        {
+          "kind": "status-equals",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "step": 7,
+      "state": "passed",
+      "durationMs": 1,
+      "checks": [
+        {
+          "kind": "status-equals",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "step": 8,
+      "state": "passed",
+      "durationMs": 1,
+      "checks": [
+        {
+          "kind": "status-equals",
+          "passed": true
+        }
+      ]
+    }
+  ]
+}

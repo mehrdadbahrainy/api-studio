@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="API Studio scenario" tests="4" failures="0" errors="0" skipped="0" time="0.029">
+    <testcase classname="api-studio.scenario" name="Step 1" time="0.021">
+    </testcase>
+    <testcase classname="api-studio.scenario" name="Step 2" time="0.004">
+    </testcase>
+    <testcase classname="api-studio.scenario" name="Step 3" time="0.002">
+    </testcase>
+    <testcase classname="api-studio.scenario" name="Step 4" time="0.002">
+    </testcase>
+  </testsuite>
+</testsuites>

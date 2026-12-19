@@ -1,0 +1,575 @@
+[
+  {
+    "id": "CLI-01",
+    "exit": 0,
+    "elapsedMs": 234,
+    "requests": [],
+    "leak": false,
+    "junit": null,
+    "stdout": "Usage: api-studio validate PROJECT | api-studio run PROJECT --scenario ID --env ID [--timeout MS] [--json FILE] [--junit FILE]\n",
+    "stderr": ""
+  },
+  {
+    "id": "CLI-02",
+    "exit": 0,
+    "elapsedMs": 79,
+    "requests": [],
+    "leak": false,
+    "junit": null,
+    "stdout": "Project structure is valid. No HTTP requests sent.\n",
+    "stderr": ""
+  },
+  {
+    "id": "CLI-03",
+    "exit": 0,
+    "elapsedMs": 203,
+    "requests": [
+      {
+        "method": "POST",
+        "route": "/login",
+        "queryOK": false,
+        "headerOK": false,
+        "bodyKind": "none",
+        "auth": "input"
+      },
+      {
+        "method": "POST",
+        "route": "/orders",
+        "queryOK": false,
+        "headerOK": false,
+        "bodyKind": "none",
+        "auth": "extracted"
+      },
+      {
+        "method": "GET",
+        "route": "/orders/42",
+        "queryOK": false,
+        "headerOK": false,
+        "bodyKind": "none",
+        "auth": "extracted"
+      },
+      {
+        "method": "PATCH",
+        "route": "/orders/42",
+        "queryOK": false,
+        "headerOK": false,
+        "bodyKind": "none",
+        "auth": "extracted"
+      }
+    ],
+    "leak": false,
+    "json": {
+      "version": 1,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "steps": [
+        {
+          "step": 1,
+          "state": "passed",
+          "durationMs": 21,
+          "checks": [
+            {
+              "kind": "status-equals",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "state": "passed",
+          "durationMs": 4,
+          "checks": [
+            {
+              "kind": "status-equals",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "state": "passed",
+          "durationMs": 2,
+          "checks": [
+            {
+              "kind": "status-equals",
+              "passed": true
+            },
+            {
+              "kind": "json-equals",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "state": "passed",
+          "durationMs": 2,
+          "checks": [
+            {
+              "kind": "status-equals",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    "junit": "<testsuite name=\"API Studio scenario\" tests=\"4\" failures=\"0\" errors=\"0\" skipped=\"0\" time=\"0.029\">",
+    "stdout": "4 Passed · 0 Failed · 0 Skipped · 0 Cancelled\n",
+    "stderr": ""
+  },
+  {
+    "id": "CLI-04",
+    "exit": 1,
+    "elapsedMs": 127,
+    "requests": [
+      {
+        "method": "POST",
+        "route": "/login",
+        "queryOK": false,
+        "headerOK": false,
+        "bodyKind": "none",
+        "auth": "input"
+      }
+    ],
+    "leak": false,
+    "json": {
+      "version": 1,
+      "passed": 0,
+      "failed": 1,
+      "skipped": 1,
+      "cancelled": 0,
+      "steps": [
+        {
+          "step": 1,
+          "state": "failed",
+          "durationMs": 15,
+          "checks": [
+            {
+              "kind": "status-equals",
+              "passed": false
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "state": "skipped",
+          "durationMs": null,
+          "checks": []
+        }
+      ]
+    },
+    "junit": "<testsuite name=\"API Studio scenario\" tests=\"2\" failures=\"1\" errors=\"0\" skipped=\"1\" time=\"0.015\">",
+    "stdout": "0 Passed · 1 Failed · 1 Skipped · 0 Cancelled\n",
+    "stderr": ""
+  },
+  {
+    "id": "CLI-05",
+    "exit": 2,
+    "elapsedMs": 89,
+    "requests": [],
+    "leak": false,
+    "junit": null,
+    "stdout": "",
+    "stderr": "API Studio: invalid configuration, input or report destination.\n"
+  },
+  {
+    "id": "CLI-06",
+    "exit": 2,
+    "elapsedMs": 77,
+    "requests": [],
+    "leak": false,
+    "junit": null,
+    "stdout": "",
+    "stderr": "API Studio: invalid configuration, input or report destination.\n"
+  },
+  {
+    "id": "CLI-07",
+    "exit": 2,
+    "elapsedMs": 85,
+    "requests": [],
+    "leak": false,
+    "junit": null,
+    "stdout": "",
+    "stderr": "API Studio: invalid configuration, input or report destination.\n"
+  },
+  {
+    "id": "CLI-08",
+    "exit": 2,
+    "elapsedMs": 74,
+    "requests": [],
+    "leak": false,
+    "junit": null,
+    "stdout": "",
+    "stderr": "API Studio: invalid configuration, input or report destination.\n"
+  },
+  {
+    "id": "CLI-09",
+    "exit": 1,
+    "elapsedMs": 612,
+    "requests": [
+      {
+        "method": "GET",
+        "route": "/slow",
+        "queryOK": false,
+        "headerOK": false,
+        "bodyKind": "none",
+        "auth": "none"
+      }
+    ],
+    "leak": false,
+    "json": {
+      "version": 1,
+      "passed": 0,
+      "failed": 1,
+      "skipped": 1,
+      "cancelled": 0,
+      "steps": [
+        {
+          "step": 1,
+          "state": "failed",
+          "durationMs": null,
+          "checks": []
+        },
+        {
+          "step": 2,
+          "state": "skipped",
+          "durationMs": null,
+          "checks": []
+        }
+      ]
+    },
+    "junit": "<testsuite name=\"API Studio scenario\" tests=\"2\" failures=\"1\" errors=\"0\" skipped=\"1\" time=\"0.000\">",
+    "stdout": "0 Passed · 1 Failed · 1 Skipped · 0 Cancelled\n",
+    "stderr": ""
+  },
+  {
+    "id": "HTTP-01",
+    "exit": 0,
+    "elapsedMs": 162,
+    "requests": [
+      {
+        "method": "GET",
+        "route": "/status/200",
+        "queryOK": true,
+        "headerOK": true,
+        "bodyKind": "none",
+        "auth": "none"
+      },
+      {
+        "method": "POST",
+        "route": "/status/201",
+        "queryOK": false,
+        "headerOK": false,
+        "bodyKind": "json",
+        "auth": "none"
+      },
+      {
+        "method": "PUT",
+        "route": "/status/400",
+        "queryOK": false,
+        "headerOK": false,
+        "bodyKind": "text",
+        "auth": "none"
+      },
+      {
+        "method": "PATCH",
+        "route": "/status/401",
+        "queryOK": false,
+        "headerOK": false,
+        "bodyKind": "none",
+        "auth": "none"
+      },
+      {
+        "method": "DELETE",
+        "route": "/status/403",
+        "queryOK": false,
+        "headerOK": false,
+        "bodyKind": "none",
+        "auth": "none"
+      },
+      {
+        "method": "GET",
+        "route": "/status/404",
+        "queryOK": false,
+        "headerOK": false,
+        "bodyKind": "none",
+        "auth": "none"
+      },
+      {
+        "method": "GET",
+        "route": "/status/500",
+        "queryOK": false,
+        "headerOK": false,
+        "bodyKind": "none",
+        "auth": "none"
+      },
+      {
+        "method": "GET",
+        "route": "/text",
+        "queryOK": false,
+        "headerOK": false,
+        "bodyKind": "none",
+        "auth": "none"
+      }
+    ],
+    "leak": false,
+    "json": {
+      "version": 1,
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "steps": [
+        {
+          "step": 1,
+          "state": "passed",
+          "durationMs": 13,
+          "checks": [
+            {
+              "kind": "status-equals",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "state": "passed",
+          "durationMs": 5,
+          "checks": [
+            {
+              "kind": "status-equals",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "state": "passed",
+          "durationMs": 2,
+          "checks": [
+            {
+              "kind": "status-equals",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "state": "passed",
+          "durationMs": 1,
+          "checks": [
+            {
+              "kind": "status-equals",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "state": "passed",
+          "durationMs": 1,
+          "checks": [
+            {
+              "kind": "status-equals",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "step": 6,
+          "state": "passed",
+          "durationMs": 1,
+          "checks": [
+            {
+              "kind": "status-equals",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "step": 7,
+          "state": "passed",
+          "durationMs": 1,
+          "checks": [
+            {
+              "kind": "status-equals",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "step": 8,
+          "state": "passed",
+          "durationMs": 1,
+          "checks": [
+            {
+              "kind": "status-equals",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    "junit": "<testsuite name=\"API Studio scenario\" tests=\"8\" failures=\"0\" errors=\"0\" skipped=\"0\" time=\"0.025\">",
+    "stdout": "8 Passed · 0 Failed · 0 Skipped · 0 Cancelled\n",
+    "stderr": ""
+  },
+  {
+    "id": "HTTP-02",
+    "exit": 1,
+    "elapsedMs": 114,
+    "requests": [
+      {
+        "method": "GET",
+        "route": "/bad-json",
+        "queryOK": false,
+        "headerOK": false,
+        "bodyKind": "none",
+        "auth": "none"
+      }
+    ],
+    "leak": false,
+    "json": {
+      "version": 1,
+      "passed": 0,
+      "failed": 1,
+      "skipped": 0,
+      "cancelled": 0,
+      "steps": [
+        {
+          "step": 1,
+          "state": "failed",
+          "durationMs": 15,
+          "checks": [
+            {
+              "kind": "status-equals",
+              "passed": true
+            },
+            {
+              "kind": "json-exists",
+              "passed": false
+            }
+          ]
+        }
+      ]
+    },
+    "junit": "<testsuite name=\"API Studio scenario\" tests=\"1\" failures=\"1\" errors=\"0\" skipped=\"0\" time=\"0.015\">",
+    "stdout": "0 Passed · 1 Failed · 0 Skipped · 0 Cancelled\n",
+    "stderr": ""
+  },
+  {
+    "id": "HTTP-03",
+    "exit": 1,
+    "elapsedMs": 106,
+    "requests": [],
+    "leak": false,
+    "json": {
+      "version": 1,
+      "passed": 0,
+      "failed": 1,
+      "skipped": 0,
+      "cancelled": 0,
+      "steps": [
+        {
+          "step": 1,
+          "state": "failed",
+          "durationMs": null,
+          "checks": []
+        }
+      ]
+    },
+    "junit": "<testsuite name=\"API Studio scenario\" tests=\"1\" failures=\"1\" errors=\"0\" skipped=\"0\" time=\"0.000\">",
+    "stdout": "0 Passed · 1 Failed · 0 Skipped · 0 Cancelled\n",
+    "stderr": ""
+  },
+  {
+    "id": "SEC-01",
+    "exit": 1,
+    "elapsedMs": 121,
+    "requests": [],
+    "leak": false,
+    "json": {
+      "version": 1,
+      "passed": 0,
+      "failed": 1,
+      "skipped": 0,
+      "cancelled": 0,
+      "steps": [
+        {
+          "step": 1,
+          "state": "failed",
+          "durationMs": null,
+          "checks": []
+        }
+      ]
+    },
+    "junit": "<testsuite name=\"API Studio scenario\" tests=\"1\" failures=\"1\" errors=\"0\" skipped=\"0\" time=\"0.000\">",
+    "stdout": "0 Passed · 1 Failed · 0 Skipped · 0 Cancelled\n",
+    "stderr": "",
+    "fixtureTlsErrors": [
+      "ECONNRESET"
+    ]
+  },
+  {
+    "id": "INPUT-malformed",
+    "exit": 2,
+    "elapsedMs": 89,
+    "requests": [],
+    "leak": false,
+    "junit": null,
+    "stdout": "",
+    "stderr": "API Studio: invalid configuration, input or report destination.\n"
+  },
+  {
+    "id": "INPUT-unsupported",
+    "exit": 2,
+    "elapsedMs": 93,
+    "requests": [],
+    "leak": false,
+    "junit": null,
+    "stdout": "",
+    "stderr": "API Studio: invalid configuration, input or report destination.\n"
+  },
+  {
+    "id": "INPUT-dangling",
+    "exit": 2,
+    "elapsedMs": 87,
+    "requests": [],
+    "leak": false,
+    "junit": null,
+    "stdout": "",
+    "stderr": "API Studio: invalid configuration, input or report destination.\n"
+  },
+  {
+    "id": "INPUT-oversized",
+    "exit": 2,
+    "elapsedMs": 85,
+    "requests": [],
+    "leak": false,
+    "junit": null,
+    "stdout": "",
+    "stderr": "API Studio: invalid configuration, input or report destination.\n"
+  },
+  {
+    "id": "SEC-02",
+    "exit": 2,
+    "elapsedMs": 93,
+    "requests": [],
+    "leak": false,
+    "junit": null,
+    "stdout": "",
+    "stderr": "API Studio: invalid configuration, input or report destination.\n"
+  },
+  {
+    "id": "SEC-03",
+    "exit": 2,
+    "elapsedMs": 79,
+    "requests": [],
+    "leak": false,
+    "junit": null,
+    "stdout": "",
+    "stderr": "API Studio: invalid configuration, input or report destination.\n"
+  }
+]

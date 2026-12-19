@@ -1,0 +1,3 @@
+# Security acceptance
+
+The packaged CLI rejected untrusted loopback TLS (one fixture handshake error, zero HTTP requests), rejected malformed/unsupported/oversized/dangling projects and refused to overwrite input or pre-existing report files. Missing secret reached no endpoint. Secret injection and extraction used synthetic canaries; the project, clone and Git history, CLI outputs and generated test reports were scanned with zero canary matches. No certificate bypass was used. Portable desktop containment, GUI export exclusions, protected import, migration and storage requirements remain blocked. Seven CLI JUnit reports parsed; dedicated escaping of arbitrary special characters was not exercised.

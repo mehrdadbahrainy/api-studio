@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="API Studio scenario" tests="2" failures="1" errors="0" skipped="1" time="0.000">
+    <testcase classname="api-studio.scenario" name="Step 1" time="0.000">
+      <failure message="Scenario step failed"/>
+    </testcase>
+    <testcase classname="api-studio.scenario" name="Step 2" time="0.000">
+      <skipped/>
+    </testcase>
+  </testsuite>
+</testsuites>

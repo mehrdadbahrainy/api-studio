@@ -1,0 +1,17 @@
+Sanitized local native Windows terminal transcript (cmd.exe on Windows PTY)
+Terminal input redirected=False; TreatControlCAsInput=False
+[QA prompt]> call "%QA_CLI%" run "%QA_PROJECT%" --scenario slow --env local --json "%QA_OUTPUT%\cancel.json" --junit "%QA_OUTPUT%\cancel.xml"
+[Fixture log] GET /slow
+[Terminal Ctrl+C key chord sent after the fixture's request was observed]
+0 Passed · 0 Failed · 1 Skipped · 1 Cancelled
+Terminate batch job (Y/N)? N
+[QA prompt]> echo WRAPPER_ERRORLEVEL=%ERRORLEVEL%
+WRAPPER_ERRORLEVEL=130
+[QA prompt]>
+Fixture socket close: 5343 ms after request receipt. Recorded requests: GET /slow only.
+Cancellation JSON: 1 cancelled, 1 skipped. JUnit: 1 error, 1 skipped.
+Win32_Process check after prompt recovery: 0 matching Node CLI processes.
+
+PowerShell-hosted repeat: cancelled/skipped reports were produced, but the
+PowerShell command host exited after the batch prompt and did not expose its
+LASTEXITCODE. The cmd.exe exit above supplies the verified wrapper result.

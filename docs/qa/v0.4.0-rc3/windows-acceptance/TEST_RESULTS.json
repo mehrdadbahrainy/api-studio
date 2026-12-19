@@ -1,0 +1,1463 @@
+{
+  "build": {
+    "candidate": "v0.4.0-rc.3",
+    "version": "0.4.0",
+    "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+    "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+    "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+    "run": 50297620943,
+    "artifact": 17226953277
+  },
+  "verdict": "BLOCKED",
+  "counts": {
+    "PASS": 33,
+    "FAIL": 0,
+    "BLOCKED": 37,
+    "NOT TESTED": 1,
+    "NOT APPLICABLE": 0
+  },
+  "total": 71,
+  "passRate": 0.4647887323943662,
+  "results": [
+    {
+      "id": "C01",
+      "description": "Help from unpacked CLI directory",
+      "expected": "Exit 0 with usage",
+      "actual": "Exit 0; requests ; canary leak false",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:37.816Z",
+      "reproduction": "api-studio.cmd --help",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "CLI-01",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "C06",
+      "description": "Offline validation from absolute path with spaces",
+      "expected": "Exit 0 and zero fixture requests",
+      "actual": "Exit 0; requests ; canary leak false",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:37.902Z",
+      "reproduction": "api-studio.cmd validate [QA root]\\synthetic run Yznfv0\\cloned fixture with spaces\\project.json",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "CLI-02",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "C10",
+      "description": "Explicit selection and Git-cloned four-step scenario",
+      "expected": "Exit 0; four successful steps; matching extracted credentials",
+      "actual": "Exit 0; requests POST /login, POST /orders, GET /orders/42, PATCH /orders/42; canary leak false; <testsuite name=\"API Studio scenario\" tests=\"4\" failures=\"0\" errors=\"0\" skipped=\"0\" time=\"0.029\">",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:38.107Z",
+      "reproduction": "api-studio.cmd run [QA root]\\synthetic run Yznfv0\\cloned fixture with spaces\\project.json --scenario flow --env local --json [QA root]\\synthetic run Yznfv0\\flow.json --junit [QA root]\\synthetic run Yznfv0\\flow.xml",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "CLI-03",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "C11",
+      "description": "Failed assertion and stop on failure",
+      "expected": "Exit 1; one request; JSON and JUnit failure",
+      "actual": "Exit 1; requests POST /login; canary leak false; <testsuite name=\"API Studio scenario\" tests=\"2\" failures=\"1\" errors=\"0\" skipped=\"1\" time=\"0.015\">",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:38.235Z",
+      "reproduction": "api-studio.cmd run [QA root]\\synthetic run Yznfv0\\cloned fixture with spaces\\project.json --scenario fail --env local --json [QA root]\\synthetic run Yznfv0\\assertion.json --junit [QA root]\\synthetic run Yznfv0\\assertion.xml",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "CLI-04",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "S01",
+      "description": "Missing injected secret",
+      "expected": "Exit 2 and zero requests",
+      "actual": "Exit 2; requests ; canary leak false",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:38.324Z",
+      "reproduction": "api-studio.cmd run [QA root]\\synthetic run Yznfv0\\cloned fixture with spaces\\project.json --scenario flow --env local",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "CLI-05",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "C08",
+      "description": "Invalid scenario ID",
+      "expected": "Exit 2 and zero requests",
+      "actual": "Exit 2; requests ; canary leak false",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:38.402Z",
+      "reproduction": "api-studio.cmd run [QA root]\\synthetic run Yznfv0\\cloned fixture with spaces\\project.json --scenario absent --env local",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "CLI-06",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "C09",
+      "description": "Invalid environment ID",
+      "expected": "Exit 2 and zero requests",
+      "actual": "Exit 2; requests ; canary leak false",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:38.487Z",
+      "reproduction": "api-studio.cmd run [QA root]\\synthetic run Yznfv0\\cloned fixture with spaces\\project.json --scenario flow --env absent",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "CLI-07",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "C07",
+      "description": "Omitted explicit selection",
+      "expected": "Exit 2 and zero requests",
+      "actual": "Exit 2; requests ; canary leak false",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:38.562Z",
+      "reproduction": "api-studio.cmd run [QA root]\\synthetic run Yznfv0\\cloned fixture with spaces\\project.json",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "CLI-08",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "H09",
+      "description": "Streamed body timeout",
+      "expected": "Exit 1 and no subsequent request",
+      "actual": "Exit 1; requests GET /slow; canary leak false; <testsuite name=\"API Studio scenario\" tests=\"2\" failures=\"1\" errors=\"0\" skipped=\"1\" time=\"0.000\">",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:39.176Z",
+      "reproduction": "api-studio.cmd run [QA root]\\synthetic run Yznfv0\\cloned fixture with spaces\\project.json --scenario slow --env local --json [QA root]\\synthetic run Yznfv0\\timeout.json --junit [QA root]\\synthetic run Yznfv0\\timeout.xml --timeout 500",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "CLI-09",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "H01",
+      "description": "HTTP methods, statuses, headers, query, JSON and text",
+      "expected": "Exit 0, eight requests, checked wire inputs",
+      "actual": "Exit 0; requests GET /status/200, POST /status/201, PUT /status/400, PATCH /status/401, DELETE /status/403, GET /status/404, GET /status/500, GET /text; canary leak false; <testsuite name=\"API Studio scenario\" tests=\"8\" failures=\"0\" errors=\"0\" skipped=\"0\" time=\"0.025\">",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:39.339Z",
+      "reproduction": "api-studio.cmd run [QA root]\\synthetic run Yznfv0\\cloned fixture with spaces\\project.json --scenario transport --env local --json [QA root]\\synthetic run Yznfv0\\transport.json --junit [QA root]\\synthetic run Yznfv0\\transport.xml",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "HTTP-01",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "H10",
+      "description": "Safe controlled failure bad",
+      "expected": "Exit 1 and one failed step",
+      "actual": "Exit 1; requests GET /bad-json; canary leak false; <testsuite name=\"API Studio scenario\" tests=\"1\" failures=\"1\" errors=\"0\" skipped=\"0\" time=\"0.015\">",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:39.455Z",
+      "reproduction": "api-studio.cmd run [QA root]\\synthetic run Yznfv0\\cloned fixture with spaces\\project.json --scenario bad --env local --json [QA root]\\synthetic run Yznfv0\\bad.json --junit [QA root]\\synthetic run Yznfv0\\bad.xml",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "HTTP-02",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "H08",
+      "description": "Safe controlled failure refused",
+      "expected": "Exit 1 and one failed step",
+      "actual": "Exit 1; requests ; canary leak false; <testsuite name=\"API Studio scenario\" tests=\"1\" failures=\"1\" errors=\"0\" skipped=\"0\" time=\"0.000\">",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:39.563Z",
+      "reproduction": "api-studio.cmd run [QA root]\\synthetic run Yznfv0\\cloned fixture with spaces\\project.json --scenario refused --env local --json [QA root]\\synthetic run Yznfv0\\refused.json --junit [QA root]\\synthetic run Yznfv0\\refused.xml",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "HTTP-03",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "S03",
+      "description": "Untrusted HTTPS certificate",
+      "expected": "Exit 1, rejected TLS handshake, zero HTTP requests",
+      "actual": "Exit 1; requests ; canary leak false; <testsuite name=\"API Studio scenario\" tests=\"1\" failures=\"1\" errors=\"0\" skipped=\"0\" time=\"0.000\">; TLS server errors: ECONNRESET",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:39.685Z",
+      "reproduction": "api-studio.cmd run [QA root]\\synthetic run Yznfv0\\cloned fixture with spaces\\project.json --scenario tls --env local --json [QA root]\\synthetic run Yznfv0\\tls.json --junit [QA root]\\synthetic run Yznfv0\\tls.xml",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "SEC-01",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "C12",
+      "description": "malformed project",
+      "expected": "Exit 2 and no requests",
+      "actual": "Exit 2; requests ; canary leak false",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:39.774Z",
+      "reproduction": "api-studio.cmd validate [QA root]\\synthetic run Yznfv0\\malformed.json",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "INPUT-malformed",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "C13",
+      "description": "unsupported project",
+      "expected": "Exit 2 and no requests",
+      "actual": "Exit 2; requests ; canary leak false",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:39.869Z",
+      "reproduction": "api-studio.cmd validate [QA root]\\synthetic run Yznfv0\\unsupported.json",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "INPUT-unsupported",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "C14",
+      "description": "dangling project",
+      "expected": "Exit 2 and no requests",
+      "actual": "Exit 2; requests ; canary leak false",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:39.957Z",
+      "reproduction": "api-studio.cmd validate [QA root]\\synthetic run Yznfv0\\dangling.json",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "INPUT-dangling",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "C15",
+      "description": "oversized project",
+      "expected": "Exit 2 and no requests",
+      "actual": "Exit 2; requests ; canary leak false",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:40.049Z",
+      "reproduction": "api-studio.cmd validate [QA root]\\synthetic run Yznfv0\\oversized.json",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "INPUT-oversized",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "S05",
+      "description": "Refuse report overwrite of the project",
+      "expected": "Exit 2; no request; input unchanged",
+      "actual": "Exit 2; requests ; canary leak false",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:40.142Z",
+      "reproduction": "api-studio.cmd run [QA root]\\synthetic run Yznfv0\\cloned fixture with spaces\\project.json --scenario flow --env local --json [QA root]\\synthetic run Yznfv0\\cloned fixture with spaces\\project.json",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "SEC-02",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "C18",
+      "description": "Refuse overwriting an existing report",
+      "expected": "Exit 2; no request; existing file unchanged",
+      "actual": "Exit 2; requests ; canary leak false",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:40.223Z",
+      "reproduction": "api-studio.cmd run [QA root]\\synthetic run Yznfv0\\cloned fixture with spaces\\project.json --scenario flow --env local --json [QA root]\\synthetic run Yznfv0\\prior.json --junit [QA root]\\synthetic run Yznfv0\\prior.xml",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "SEC-03",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "S02",
+      "description": "Synthetic canary scan",
+      "expected": "No raw canaries in CLI output, CLI reports or project/Git history",
+      "actual": "No canaries found in examined outputs",
+      "status": "PASS",
+      "timestamp": "2026-12-19T18:40:40.223Z",
+      "reproduction": "Use synthetic env injection and response extraction; scan project, git log -p, and outputs before publication.",
+      "evidence": "cli/CLI_OBSERVATIONS.json",
+      "observationId": "SEC-04",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "severity": null
+    },
+    {
+      "id": "P01",
+      "description": "GitHub artifact identity and outer digest",
+      "status": "PASS",
+      "expected": "Match the pinned RC3 identity or verify the described property.",
+      "actual": "Source, run and artifact IDs matched. Byte SHA-256 matched GitHub.",
+      "reproduction": "Download original ZIP and compare Get-FileHash with GitHub digest.",
+      "evidence": "BUILD_PROVENANCE.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.814Z",
+      "severity": null
+    },
+    {
+      "id": "P02",
+      "description": "Inner hashes, schema 2 and source lineage",
+      "status": "PASS",
+      "expected": "Match the pinned RC3 identity or verify the described property.",
+      "actual": "All three file hashes matched the manifest and brief. Both Git trees match; expected PR head is the merge's second parent. Feature branch pointed to the same head when fetched.",
+      "reproduction": "Check SHA256SUMS.txt, BUILD-INFO.json and both Git commit trees and parents.",
+      "evidence": "BUILD_PROVENANCE.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "P03",
+      "description": "Installer and payload signature inspection",
+      "status": "PASS",
+      "expected": "Match the pinned RC3 identity or verify the described property.",
+      "actual": "Both installers and both extracted payloads returned NotSigned; no security prompt was bypassed.",
+      "reproduction": "Run Get-AuthenticodeSignature on the verified installers and extracted payloads.",
+      "evidence": "BUILD_PROVENANCE.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "P04",
+      "description": "Independent MSI payload identity",
+      "status": "PASS",
+      "expected": "Match the pinned RC3 identity or verify the described property.",
+      "actual": "Read-only extraction produced SHA-256 9c3b2510f42c9fadb2ffdb0a318310f6661c18ff561c2141115865068e095968, 15712256 bytes and 0.4.0 product/file version. All match payloads.msi.",
+      "reproduction": "Read embedded MSI cabinet with Windows Installer stream APIs and expand.exe.",
+      "evidence": "BUILD_PROVENANCE.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "P05",
+      "description": "Independent NSIS payload identity",
+      "status": "PASS",
+      "expected": "Match the pinned RC3 identity or verify the described property.",
+      "actual": "7-Zip extraction produced SHA-256 e9a499d5cd91c5999cc2793b2fd4d1a8b1019939f942787e8e290d8d0541a7a0, 15712256 bytes and 0.4.0 product/file version. All match payloads.nsis.",
+      "reproduction": "Use publisher-verified workspace-only 7-Zip 26.00 to extract api_studio.exe without running the setup.",
+      "evidence": "BUILD_PROVENANCE.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "P06",
+      "description": "Pre-existing local application identity",
+      "status": "PASS",
+      "expected": "Match the pinned RC3 identity or verify the described property.",
+      "actual": "The pre-existing api_studio.exe matched the NSIS payload SHA-256, size and both version fields.",
+      "reproduction": "Compare installed executable with the verified NSIS payload and manifest. This is a byte comparison.",
+      "evidence": "BUILD_PROVENANCE.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "ENV",
+      "description": "Local environment and workspace preflight",
+      "status": "PASS",
+      "expected": "Match the pinned RC3 identity or verify the described property.",
+      "actual": "Windows Pro 26H2 x64 26300.10251; PowerShell 7.7.0; WebView2 159.0.4402.72; machine Node 24.15.0; process-local verified Node 22.22.0. Existing encrypted/protected storage is present.",
+      "reproduction": "Read registry, shell/runtime versions and only the app data directory metadata.",
+      "evidence": "BUILD_PROVENANCE.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "P07",
+      "description": "Clean isolated installer lifecycle",
+      "status": "BLOCKED",
+      "expected": "Install, verify, launch and uninstall in isolation",
+      "actual": "No disposable VM or separate account was verified. Hyper-V inventory failed, and the current profile already contains protected application data.",
+      "reproduction": "Verify isolated Windows target and run installer lifecycle.",
+      "evidence": "BUILD_PROVENANCE.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "C02",
+      "description": "Packaged launcher and dependency discoverability",
+      "status": "PASS",
+      "expected": "Verified ZIP includes launcher and support files and runs without source or npm install",
+      "actual": "api-studio.cmd, cli, .cli-dist, docs and license present; process-local Node v22.22.0 ran it.",
+      "reproduction": "Verify CLI ZIP, expand fully, inspect files, run relative help.",
+      "evidence": "CLI_DISTRIBUTION_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "C03",
+      "description": "Absolute invocation and paths with spaces",
+      "status": "PASS",
+      "expected": "Verified package works from an unrelated path and with quoted paths",
+      "actual": "Executed absolute launcher against a repo clone under a path containing spaces.",
+      "reproduction": "Use CLI-02/CLI-03 invocations in sanitized CLI observations.",
+      "evidence": "CLI_DISTRIBUTION_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "C04",
+      "description": "Bilingual CLI documentation and version discovery",
+      "status": "PASS",
+      "expected": "Inspect documented invocation and usable version identity",
+      "actual": "Pinned English/Persian distribution instructions present. Help exposed no standalone version switch; manifest version is 0.4.0.",
+      "reproduction": "Read docs/windows-cli.md from the pinned commit and inspect actual --help.",
+      "evidence": "CLI_DISTRIBUTION_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "C05",
+      "description": "Native Help/About CLI discoverability and copy action",
+      "status": "BLOCKED",
+      "expected": "Inspect in-app guide and Copy CLI Command in both languages",
+      "actual": "Source scan did not establish these UI features; no isolated desktop run. Copy action is a UX request.",
+      "reproduction": "Inspect Help/About and scenario editor in an isolated installation.",
+      "evidence": "CLI_DISTRIBUTION_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "C16",
+      "description": "PowerShell XML parse of CLI reports",
+      "status": "PASS",
+      "expected": "Seven CLI reports parse with correct pass/failure counts",
+      "actual": "All parsed using PowerShell [xml]; flow four cases and failure report two cases.",
+      "reproduction": "Parse cli/*.xml and compare JUnit counts with JSON.",
+      "evidence": "cli/flow.xml",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "C17",
+      "description": "Dedicated XML special-character exercise",
+      "status": "NOT TESTED",
+      "expected": "Verify XML escaping when user-controlled special characters reach the serializer",
+      "actual": "Actual reports parsed and use generic step labels; no dedicated escaping fixture was run.",
+      "reproduction": "Exercise a controllable report field containing XML specials and compare output.",
+      "evidence": "CLI_DISTRIBUTION_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "C19",
+      "description": "Actual interactive native Ctrl+C, cmd.exe",
+      "status": "PASS",
+      "expected": "Send Ctrl+C during an in-flight localhost request and observe code 130",
+      "actual": "The Windows PTY had processed interactive input. After GET /slow, Ctrl+C produced one cancelled step; entered N at the batch prompt and immediately observed ERRORLEVEL=130 at the recovered cmd.exe prompt.",
+      "reproduction": "Run packaged batch launcher in native Windows PTY; confirm GET /slow; enter Ctrl+C then N; query ERRORLEVEL immediately.",
+      "evidence": "cli/CANCEL_TRANSCRIPT.txt",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "C20",
+      "description": "Cancellation safety and cleanup",
+      "status": "PASS",
+      "expected": "Later step skipped; valid cancellation reports; no orphan",
+      "actual": "Only GET /slow at fixture; socket closed in 5343 ms from request receipt; JSON showed 1 cancelled/1 skipped, JUnit 1 error/1 skipped; checked 0 matching orphan Node CLI processes.",
+      "reproduction": "Check fixture request log, close time, JSON/JUnit and Win32_Process after prompt recovery.",
+      "evidence": "cli/CANCEL_TRANSCRIPT.txt",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "C21",
+      "description": "PowerShell host Ctrl+C exit parity",
+      "status": "BLOCKED",
+      "expected": "Observe PowerShell-reported code 130 after interactive Ctrl+C",
+      "actual": "PowerShell-hosted run produced cancelled/skipped reports. After answering N to the cmd wrapper prompt the PowerShell host ended before echoing its LASTEXITCODE.",
+      "reproduction": "Repeat on an interactive PowerShell host with direct observation of prompt and exit capture.",
+      "evidence": "cli/CANCEL_TRANSCRIPT.txt",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "G01",
+      "description": "Launch and graceful shutdown",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No verified disposable Windows account or VM. Existing protected data identified; RC3 desktop was not launched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "G02",
+      "description": "Restart and crash/visible errors",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No verified disposable Windows account or VM. Existing protected data identified; RC3 desktop was not launched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "G03",
+      "description": "Navigation and responsiveness",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No verified disposable Windows account or VM. Existing protected data identified; RC3 desktop was not launched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "G04",
+      "description": "English/Persian, RTL and labels",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No verified disposable Windows account or VM. Existing protected data identified; RC3 desktop was not launched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "G05",
+      "description": "About version",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No verified disposable Windows account or VM. Existing protected data identified; RC3 desktop was not launched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "G06",
+      "description": "Collections and nested folders",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No verified disposable Windows account or VM. Existing protected data identified; RC3 desktop was not launched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "G07",
+      "description": "Requests and environments",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No verified disposable Windows account or VM. Existing protected data identified; RC3 desktop was not launched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "G08",
+      "description": "Request auth, headers, query and bodies",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No verified disposable Windows account or VM. Existing protected data identified; RC3 desktop was not launched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "G09",
+      "description": "History and response rendering",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No verified disposable Windows account or VM. Existing protected data identified; RC3 desktop was not launched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "G10",
+      "description": "Native import/export and OS picker",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No verified disposable Windows account or VM. Existing protected data identified; RC3 desktop was not launched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "G11",
+      "description": "GUI project re-save/deterministic diff and reopen",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No verified disposable Windows account or VM. Existing protected data identified; RC3 desktop was not launched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "G12",
+      "description": "Sanitized desktop screenshots",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No verified disposable Windows account or VM. Existing protected data identified; RC3 desktop was not launched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "WINDOWS_ACCEPTANCE_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "E01",
+      "description": "Create four-step GUI scenario",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "CLI ran a separate QA-authored clone; no isolated GUI project was available for parity or its Actions gate.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "GUI_GIT_CLI_PARITY.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "E02",
+      "description": "Commit GUI-authored project",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "CLI ran a separate QA-authored clone; no isolated GUI project was available for parity or its Actions gate.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "GUI_GIT_CLI_PARITY.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "E03",
+      "description": "Clone and run same GUI-authored project in CLI",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "CLI ran a separate QA-authored clone; no isolated GUI project was available for parity or its Actions gate.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "GUI_GIT_CLI_PARITY.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "E04",
+      "description": "GUI/CLI success and extraction parity",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "CLI ran a separate QA-authored clone; no isolated GUI project was available for parity or its Actions gate.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "GUI_GIT_CLI_PARITY.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "E05",
+      "description": "GUI/CLI failure parity",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "CLI ran a separate QA-authored clone; no isolated GUI project was available for parity or its Actions gate.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "GUI_GIT_CLI_PARITY.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "E06",
+      "description": "GUI/CLI missing-secret parity",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "CLI ran a separate QA-authored clone; no isolated GUI project was available for parity or its Actions gate.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "GUI_GIT_CLI_PARITY.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "E07",
+      "description": "GUI/CLI timeout and cancellation parity",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "CLI ran a separate QA-authored clone; no isolated GUI project was available for parity or its Actions gate.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "GUI_GIT_CLI_PARITY.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "E08",
+      "description": "QA-only Actions parity and failed assertion job",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "CLI ran a separate QA-authored clone; no isolated GUI project was available for parity or its Actions gate.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "GUI_GIT_CLI_PARITY.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "D01",
+      "description": "Normal save and restart",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No isolated RC3 native storage or disposable account. Existing profile data was untouched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "STORAGE_DURABILITY_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "D02",
+      "description": "Immediate close after save",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No isolated RC3 native storage or disposable account. Existing profile data was untouched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "STORAGE_DURABILITY_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "D03",
+      "description": "Interruption after completed save",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No isolated RC3 native storage or disposable account. Existing profile data was untouched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "STORAGE_DURABILITY_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "D04",
+      "description": "Interrupted write before completion",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No isolated RC3 native storage or disposable account. Existing profile data was untouched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "STORAGE_DURABILITY_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "D05",
+      "description": "Recovery of prior data",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No isolated RC3 native storage or disposable account. Existing profile data was untouched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "STORAGE_DURABILITY_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "D06",
+      "description": "Vault restart persistence",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No isolated RC3 native storage or disposable account. Existing profile data was untouched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "STORAGE_DURABILITY_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "D07",
+      "description": "Vault after interruption",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No isolated RC3 native storage or disposable account. Existing profile data was untouched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "STORAGE_DURABILITY_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "D08",
+      "description": "Protected import and overwrite",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No isolated RC3 native storage or disposable account. Existing profile data was untouched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "STORAGE_DURABILITY_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "D09",
+      "description": "v0.3.1 fixture migration and recovery",
+      "status": "BLOCKED",
+      "expected": "Complete this scenario in isolated installed RC3 desktop.",
+      "actual": "No isolated RC3 native storage or disposable account. Existing profile data was untouched.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "STORAGE_DURABILITY_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "H11",
+      "description": "GUI transport response parity",
+      "status": "BLOCKED",
+      "expected": "Run the native feature using isolated synthetic data.",
+      "actual": "CLI transport passed; native GUI transport was blocked.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "GUI_GIT_CLI_PARITY.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "H12",
+      "description": "GUI Cancel comparison",
+      "status": "BLOCKED",
+      "expected": "Run the native feature using isolated synthetic data.",
+      "actual": "cmd.exe native CLI cancellation passed; native GUI Cancel was blocked.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "GUI_GIT_CLI_PARITY.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "S06",
+      "description": "Native project path and containment security",
+      "status": "BLOCKED",
+      "expected": "Run the native feature using isolated synthetic data.",
+      "actual": "Portable-path and picker validations need the isolated desktop.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "SECURITY_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "S07",
+      "description": "Native exports exclude captures and history",
+      "status": "BLOCKED",
+      "expected": "Run the native feature using isolated synthetic data.",
+      "actual": "Canary-free CLI fixture/report scan passed; desktop export remains unavailable.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "SECURITY_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    },
+    {
+      "id": "S08",
+      "description": "Native protected overwrite/migration safety",
+      "status": "BLOCKED",
+      "expected": "Run the native feature using isolated synthetic data.",
+      "actual": "Existing CLI files were protected; native storage was not exercised.",
+      "reproduction": "Repeat the named case in a disposable Windows user or VM.",
+      "evidence": "SECURITY_REPORT.md",
+      "build": {
+        "candidate": "v0.4.0-rc.3",
+        "version": "0.4.0",
+        "source": "7085ccc3fcfa78217947effa0a65b89dc730662d",
+        "merge": "a162dbbffbec861fc6f9613d6a8bc5dae08263e6",
+        "tree": "37dc59c7c3af249657ddeed5e268701ed53ac0ea",
+        "run": 50297620943,
+        "artifact": 17226953277
+      },
+      "timestamp": "2026-12-19T18:44:56.815Z",
+      "severity": null
+    }
+  ]
+}

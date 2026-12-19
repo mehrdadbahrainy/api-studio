@@ -1,0 +1,3 @@
+# Storage durability
+
+Native data was identified at `%LOCALAPPDATA%/io.github.mehrdadbahrainy.apistudio`, including WebView2 and encrypted/protected database files. Hyper-V inventory was unavailable and no separate Windows user or VM was verified. The current profile was left untouched. Since no data-changing desktop action was performed, no current workspace copy was made. Prior RC1 backup evidence is historical. Normal persistence, immediate close, interruption before/after completed writes, recovery, Vault, protected import and v0.3.1 migration all remain blocked. Run in an isolated profile with a restorable synthetic backup.
