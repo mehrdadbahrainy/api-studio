@@ -4,6 +4,10 @@ on:
     workflows: ['CI - install, test, build and desktop packaging']
     types: [completed]
     branches: [main]
+  # One-time recovery of the verified v0.4.0 CI artifact, after a workflow-only correction.
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v0.4.0.yml']
 
 concurrency:
   group: publish-v0.4.0
@@ -15,19 +19,26 @@ permissions:
 
 jobs:
   publish:
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository }}
+    if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository) || (github.event_name == 'push' && github.event.before == '69b0287d927afaec4563dfb4302386c98991cdd1') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Verify the exact successful main commit and version
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha || '69b0287d927afaec4563dfb4302386c98991cdd1' }}
+          RUN_ID: ${{ github.event.workflow_run.id || '50527362212' }}
         run: |
           set -euo pipefail
           main_sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
-          test "$main_sha" = "$RUN_SHA" || { echo 'Not publishing stale main commit'; exit 1; }
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            test "$main_sha" = "$GITHUB_SHA"
+            # Accept only the previously tested main source and this single publishing-workflow edit.
+            gh api "repos/$GITHUB_REPOSITORY/compare/$RUN_SHA...$main_sha" | jq -e --arg sha "$RUN_SHA" --arg path '.github/workflows/publish-v0.4.0.yml' '.status == "ahead" and .ahead_by == 1 and .merge_base_commit.sha == $sha and (.files | length == 1 and .[0].filename == $path and .[0].status == "modified")'
+          else
+            test "$main_sha" = "$RUN_SHA" || { echo 'Not publishing stale main commit'; exit 1; }
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e --arg sha "$RUN_SHA" --arg repo "$GITHUB_REPOSITORY" '.head_sha == $sha and .head_branch == "main" and .head_repository.full_name == $repo and .event == "push" and .path == ".github/workflows/validate.yml" and .status == "completed" and .conclusion == "success"'
           version="$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$RUN_SHA" --jq '.content' | base64 -d | jq -r '.version')"
           if [ "$version" != '0.4.0' ]; then echo "Not the v0.4.0 source ($version)"; exit 0; fi
           if gh release view v0.4.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo 'v0.4.0 already exists; no replacement'; exit 0; fi
@@ -36,6 +47,7 @@ jobs:
           for name in 'Fresh install, unit tests, Angular build' 'Real HTTP E2E in Chromium' 'Production Chromium memory baseline' 'Portable Rust storage (ubuntu-latest)' 'Portable Rust storage (macos-latest)' 'Fresh Windows desktop installer build' 'Download installer and native acceptance (msi)' 'Download installer and native acceptance (nsis)'; do
             echo "$jobs" | jq -e --arg name "$name" '.jobs | any(.name == $name and .conclusion == "success")' >/dev/null
           done
+          echo "EXPECTED_MAIN_SHA=$main_sha" >> "$GITHUB_ENV"
           echo "PUBLISH_SHA=$RUN_SHA" >> "$GITHUB_ENV"
           echo "PUBLISH_RUN_ID=$RUN_ID" >> "$GITHUB_ENV"
 
@@ -49,6 +61,9 @@ jobs:
           cd release-assets
           for file in API.Studio_0.4.0_x64_en-US.msi API.Studio_0.4.0_x64-setup.exe api-studio-cli-windows-x64.zip BUILD-INFO.json SHA256SUMS.txt; do test -f "$file"; done
           jq -e --arg sha "$PUBLISH_SHA" --arg run "$PUBLISH_RUN_ID" '.schemaVersion == 2 and .version == "0.4.0" and .commit == $sha and (.runId | tostring) == $run and .payloads.msi.installer == "API.Studio_0.4.0_x64_en-US.msi" and .payloads.nsis.installer == "API.Studio_0.4.0_x64-setup.exe"' BUILD-INFO.json
+          # Windows writes CRLF; canonicalize the text manifest without changing any package bytes.
+          sed -i 's/\r$//' SHA256SUMS.txt
+          test "$(wc -l < SHA256SUMS.txt)" -eq 3
           for file in API.Studio_0.4.0_x64_en-US.msi API.Studio_0.4.0_x64-setup.exe api-studio-cli-windows-x64.zip; do awk -v file="$file" '$2 == file {n++} END {exit !(n == 1)}' SHA256SUMS.txt; done
           sha256sum --strict -c SHA256SUMS.txt
 
@@ -58,7 +73,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$PUBLISH_SHA" || { echo 'Main advanced; refusing stale publication'; exit 1; }
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$EXPECTED_MAIN_SHA" || { echo 'Main advanced; refusing stale publication'; exit 1; }
           cat > RELEASE_NOTES.md <<'NOTES'
           # API Studio v0.4.0
 
@@ -66,7 +81,7 @@ jobs:
           - Windows headless CLI for offline validation, explicit scenario execution, JSON/JUnit reports and automation.
           - Windows x64 MSI/NSIS installer and standalone CLI package with checksums and build provenance.
 
-          Windows installers are unsigned. Exact-main automated CI and clean hosted installer checks are required by this workflow. RC3 local QA passed 33 executed cases; 37 were blocked and one was not tested. Full isolated local GUI, storage durability, security and GUI-to-Git-to-CLI-to-Actions follow-up remain outstanding and are tracked in issue #33. Back up existing workspaces before upgrading.
+          Windows installers are unsigned. All eight automated CI jobs, including clean hosted installer checks, passed on the exact released source commit. A subsequent publishing-workflow-only correction does not change application code. RC3 local QA passed 33 executed cases; 37 were blocked and one was not tested. Full isolated local GUI, storage durability, security and GUI-to-Git-to-CLI-to-Actions follow-up remain outstanding and are tracked in issue #33. Back up existing workspaces before upgrading.
           NOTES
           gh release create v0.4.0 release-assets/API.Studio_0.4.0_x64_en-US.msi release-assets/API.Studio_0.4.0_x64-setup.exe release-assets/api-studio-cli-windows-x64.zip release-assets/BUILD-INFO.json release-assets/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$PUBLISH_SHA" --title 'API Studio v0.4.0' --notes-file RELEASE_NOTES.md --latest
           gh release view v0.4.0 --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets,url
