@@ -1,0 +1,10 @@
+Sanitized PowerShell PTY observation
+[Fixture] GET /slow
+[Terminal Ctrl+C after request observed]
+0 Passed · 0 Failed · 1 Skipped · 1 Cancelled
+Terminate batch job (Y/N)? N
+[PowerShell prompt]> "WRAPPER_EXIT=$LASTEXITCODE"
+WRAPPER_EXIT=130
+[PowerShell prompt recovered]
+Fixture socket closed 7765 ms after request receipt. One request only.
+Post-run matching CLI orphans: 0.

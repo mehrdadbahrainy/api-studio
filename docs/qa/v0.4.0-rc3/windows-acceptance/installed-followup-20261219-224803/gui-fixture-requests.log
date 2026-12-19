@@ -1,0 +1,8 @@
+POST /login input
+POST /orders extracted
+GET /orders/42 extracted
+PATCH /orders/42 extracted
+POST /login input
+POST /orders extracted
+GET /orders/42 extracted
+PATCH /orders/42 extracted
