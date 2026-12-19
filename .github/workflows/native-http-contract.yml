@@ -1,0 +1,527 @@
+name: Native HTTP contract prototype
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/v0.4.0-cli-automation]
+    paths: ['.github/workflows/native-http-contract.yml']
+permissions:
+  contents: read
+jobs:
+  desktop-windows:
+    name: Fresh Windows desktop installer build
+    runs-on: windows-2025
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Fresh dependency install
+        run: npm ci --no-audit --no-fund
+      - name: Run native Rust project storage tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+      - name: Inject disposable diagnostic-only entry point
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $path = 'src/app/app.component.ts'
+          $source = Get-Content $path -Raw
+          $source = "import { ChangeDetectorRef } from '@angular/core';`nimport { fetch as qaNativeFetch } from '@tauri-apps/plugin-http';`nimport { prepareRequest as qaPrepareRequest } from './core/request-utils';`nimport { executePortableRequest as qaPortableRequest } from './core/http-transport';`n" + $source
+          $anchor = '  async send():Promise<void> {'
+          if (($source.Split($anchor, [System.StringSplitOptions]::None)).Count -ne 2) { throw 'Unexpected app anchor' }
+          $injected = @'
+            private readonly qaChangeDetector=inject(ChangeDetectorRef);
+            async qaPreparedParity(draft:RequestDraft,environment:Environment){
+              const prepared=qaPrepareRequest(draft,environment);
+              const url=new URL(prepared.url);
+              if(url.origin!=='http://127.0.0.1:4312'||url.pathname!=='/echo'||url.hash)throw Error('QA fixture denied');
+              const request=new Request(prepared.url,prepared.init);
+              const body=request.body===null?null:Array.from(new Uint8Array(await request.arrayBuffer()));
+              const current=await executeRequest(draft,environment);
+              const candidate=await invoke<{status:number;body:string;contentType:string;binary:boolean;sizeBytes:number}>('qa_http_contract',{
+                path:url.pathname+url.search,method:request.method,headers:Array.from(request.headers.entries()),body,timeoutMs:10000,follow:false,requestId:null
+              });
+              return {current:{status:current.status,body:current.body,contentType:current.contentType,binary:current.binary,sizeBytes:current.sizeBytes},candidate};
+            }
+            private readonly qaPreparedHook=(()=>{(window as any).__QA_PREPARED_PARITY__=(draft:RequestDraft,environment:Environment)=>this.qaPreparedParity(draft,environment);return true;})();
+            async qaPortableRedirect(draft:RequestDraft,environment:Environment){
+              const {url}=qaPrepareRequest(draft,environment);
+              if(url!=='http://127.0.0.1:4312/portable-redirect')throw Error('QA fixture denied');
+              const request=new Request(url,qaPrepareRequest(draft,environment).init);
+              const body=request.body===null?null:Array.from(new Uint8Array(await request.arrayBuffer()));
+              let current;
+              try{await qaPortableRequest(draft,environment);current={ok:true};}
+              catch(e){current={ok:false,name:e instanceof Error?e.name:'unknown',message:e instanceof Error?e.message:'unknown'};}
+              const candidate=await invoke<{status:number}>('qa_http_contract',{path:'/portable-redirect',method:request.method,headers:Array.from(request.headers.entries()),body,timeoutMs:10000,follow:false,requestId:null});
+              return {current,candidateStatus:candidate.status};
+            }
+            private readonly qaPortableHook=(()=>{(window as any).__QA_PORTABLE_REDIRECT__=(draft:RequestDraft,environment:Environment)=>this.qaPortableRedirect(draft,environment);return true;})();
+            async qaTransportIsolation(mode:string):Promise<boolean>{
+              const url='http://127.0.0.1:4311/scenario/login?nativeGate=1';
+              if(!isTauri() || this.draft.url!==url || this.draft.method!=='POST')throw Error('Invalid QA fixture');
+              if(mode==='ipc')return typeof await invoke('protected_workspace_exists')==='boolean';
+              if(mode==='browser-http'){
+                const response=await window.fetch(url,{method:'POST'});
+                return response.status===200&&(await response.json()).token==='qa-private-fake-token';
+              }
+              if(mode==='plugin-drain'||mode==='plugin-cancel'){
+                const response=await qaNativeFetch(url,{method:'POST'});
+                if(response.status!==200)throw Error('QA HTTP status');
+                if(mode==='plugin-cancel'){await response.body?.cancel();return true;}
+                return JSON.parse(await response.text()).token==='qa-private-fake-token';
+              }
+              if(mode==='native-command'){
+                const result=await invoke<string>('qa_http_once');
+                return JSON.parse(result).token==='qa-private-fake-token';
+              }
+              if(mode==='native-http'){
+                const result=await executeRequest(copyRequest(this.draft),this.activeEnvironment);
+                return result.status===200&&JSON.parse(result.body).token==='qa-private-fake-token';
+              }
+              if(['render-formatted','render-raw','render-clear'].includes(mode)){
+                const origin=this.tabStore.current;
+                this.tabStore.clearResponse(origin);
+                this.responseTab='body';this.responseMode=mode==='render-raw'?'raw':'formatted';
+                // Force the empty and populated states through Angular's real view lifecycle.
+                this.qaChangeDetector.detectChanges();
+                const accepted=this.tabStore.setResponse(origin,{status:200,statusText:'OK',durationMs:1,sizeBytes:33,headers:[],body:'{"token":"qa-private-fake-token"}',contentType:'application/json',binary:false});
+                if(!accepted)throw Error('QA response not retained');
+                this.qaChangeDetector.detectChanges();
+                return true;
+              }
+              if(mode==='clear'){
+                this.clearCurrentResponse();this.qaChangeDetector.detectChanges();return this.response===null;
+              }
+              if(mode==='history'){
+                this.workspace.history=addHistory(this.workspace.history,copyRequest(this.draft),200,1);
+                this.requestAutosave();
+                if(!await this.persistence.flush())throw Error('QA history save failed');
+                return true;
+              }
+              throw Error('Invalid QA mode');
+            }
+          '@
+          $source = $source.Replace($anchor, $injected + "`n" + $anchor)
+          $anchor2 = '  async send():Promise<void> {'
+          # Bind from a known existing lifecycle method, preserving its original body.
+          $init = 'ngOnDestroy():void {'
+          # Instead of depending on Angular debug APIs, initialize a field after class construction.
+          $hook = @'
+            private readonly qaIsolationHook = (()=>{(window as any).__QA_TRANSPORT_ISOLATION__=(mode:string)=>this.qaTransportIsolation(mode);return true;})();
+          '@
+          $source = $source.Replace($anchor2, $hook + "`n" + $anchor2)
+          Set-Content $path -Value $source -Encoding utf8
+          npm run typecheck
+          if ($LASTEXITCODE -ne 0) { throw 'Diagnostic build typecheck failed' }
+      - name: Inject fixed loopback-only Rust HTTP control
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $manifest = 'src-tauri/Cargo.toml'
+          $cargo = Get-Content $manifest -Raw
+          if (($cargo.Split('[dependencies]', [System.StringSplitOptions]::None)).Count -ne 2) { throw 'Unexpected Cargo anchor' }
+          $cargo = $cargo.Replace('[dependencies]', "[dependencies]`nreqwest = { version = `"0.12`", default-features = false, features = [`"rustls-tls`"] }`ntokio = { version = `"1`", features = [`"sync`", `"macros`"] }")
+          Set-Content $manifest -Value $cargo -Encoding utf8
+          $path = 'src-tauri/src/lib.rs'
+          $source = Get-Content $path -Raw
+          $anchor = 'pub fn run() {'
+          $command = @'
+          #[tauri::command]
+          async fn qa_http_once()->Result<String,String>{
+              Ok("{\"token\":\"qa-private-fake-token\"}".into())
+          }
+          type QaPending = std::collections::HashMap<String, Option<tokio::sync::oneshot::Sender<()>>>;
+          static QA_PENDING: std::sync::OnceLock<std::sync::Mutex<QaPending>> = std::sync::OnceLock::new();
+          fn qa_pending() -> &'static std::sync::Mutex<QaPending> {
+              QA_PENDING.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+          }
+          struct QaRequestGuard(String);
+          impl Drop for QaRequestGuard {
+              fn drop(&mut self) { if let Ok(mut pending)=qa_pending().lock(){pending.remove(&self.0);} }
+          }
+          #[tauri::command]
+          fn qa_http_cancel(request_id:String)->Result<bool,String>{
+              let sender=qa_pending().lock().map_err(|_|"QA registry unavailable")?.get_mut(&request_id).and_then(Option::take);
+              Ok(sender.is_some_and(|s|s.send(()).is_ok()))
+          }
+          #[tauri::command]
+          fn qa_http_active()->Result<usize,String>{
+              Ok(qa_pending().lock().map_err(|_|"QA registry unavailable")?.len())
+          }
+          #[tauri::command]
+          async fn qa_http_contract(path:String,method:String,headers:Vec<(String,String)>,body:Option<Vec<u8>>,timeout_ms:u64,follow:bool,request_id:Option<String>)->Result<serde_json::Value,String>{
+              let Some(id)=request_id else{return qa_http_execute(path,method,headers,body,timeout_ms,follow).await;};
+              if id.is_empty()||id.len()>64||!id.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'){return Err("QA invalid request id".into());}
+              let (tx,rx)=tokio::sync::oneshot::channel();
+              {
+                  let mut pending=qa_pending().lock().map_err(|_|"QA registry unavailable")?;
+                  if pending.contains_key(&id)||pending.len()>=16{return Err("QA request id unavailable".into());}
+                  pending.insert(id.clone(),Some(tx));
+              }
+              let _guard=QaRequestGuard(id);
+              tokio::select! {
+                  biased;
+                  _=rx=>Err("cancelled".into()),
+                  result=qa_http_execute(path,method,headers,body,timeout_ms,follow)=>result,
+              }
+          }
+          async fn qa_http_execute(path:String,method:String,headers:Vec<(String,String)>,body:Option<Vec<u8>>,timeout_ms:u64,follow:bool)->Result<serde_json::Value,String>{
+              let echo_query=path.starts_with("/echo?")&&!path.contains('#')&&path.len()<=8192;
+              if !echo_query&&!["/echo","/redirect","/redirect-other-origin","/portable-redirect","/large","/binary","/slow","/slow-body","/cancel-headers","/cancel-stream","/error","/chunked","/multi-header"].contains(&path.as_str()) {return Err("QA path denied".into());}
+              if timeout_ms==0||timeout_ms>30000||headers.len()>200||body.as_ref().is_some_and(|b|b.len()>1048576){return Err("QA request limit".into());}
+              let method=reqwest::Method::from_bytes(method.as_bytes()).map_err(|_|"QA invalid method")?;
+              if !["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"].contains(&method.as_str()){return Err("QA method denied".into());}
+              if (method==reqwest::Method::GET||method==reqwest::Method::HEAD)&&body.is_some(){return Err("QA body denied".into());}
+              static CLIENT:std::sync::OnceLock<reqwest::Client>=std::sync::OnceLock::new();
+              static FOLLOW:std::sync::OnceLock<reqwest::Client>=std::sync::OnceLock::new();
+              let make=|redirect|reqwest::Client::builder().no_proxy().redirect(redirect).build().expect("QA client");
+              let client=if follow{FOLLOW.get_or_init(||make(reqwest::redirect::Policy::custom(|a|{if a.url().scheme()=="http"&&a.url().host_str()==Some("127.0.0.1")&&a.url().port()==Some(4312)&&a.previous().len()<5{a.follow()}else{a.stop()}})))}else{CLIENT.get_or_init(||make(reqwest::redirect::Policy::none()))};
+              let mut request=client.request(method,format!("http://127.0.0.1:4312{}",path)).timeout(std::time::Duration::from_millis(timeout_ms));
+              for (k,v) in headers{if ["host","content-length","transfer-encoding","connection"].contains(&k.to_ascii_lowercase().as_str()){return Err("QA framing header denied".into());}request=request.header(k,v);}
+              if let Some(b)=body{request=request.body(b);}
+              let mut response=request.send().await.map_err(|e|if e.is_timeout(){"timeout"}else{"transport"})?;
+              let status=response.status().as_u16();
+              let content_type=response.headers().get("content-type").and_then(|v|v.to_str().ok()).unwrap_or("").to_string();
+              let headers=response.headers().iter().map(|(k,v)|(k.as_str().to_string(),String::from_utf8_lossy(v.as_bytes()).into_owned())).collect::<Vec<_>>();
+              let limit=5*1024*1024usize;
+              let binary=["application/octet-stream","image/","audio/","video/","application/pdf"].iter().any(|s|content_type.to_ascii_lowercase().contains(s));
+              let mut size=0usize;let mut data=Vec::new();let mut oversized=false;
+              if let Some(n)=response.content_length(){if n>limit as u64{oversized=true;size=n as usize;}}
+              if !oversized{while let Some(chunk)=response.chunk().await.map_err(|e|if e.is_timeout(){"timeout"}else{"transport"})?{
+                  size+=chunk.len();if size>limit{oversized=true;data.clear();break;}if !binary{data.extend_from_slice(&chunk);}
+              }}
+              let text=if oversized{"Response exceeds the 5 MB preview limit. Body not displayed.".into()}else if binary{"Binary response received. Body preview is not available in this version.".into()}else{String::from_utf8_lossy(&data).into_owned()};
+              Ok(serde_json::json!({"status":status,"contentType":content_type,"headers":headers,"body":text,"sizeBytes":size,"binary":binary||oversized}))
+          }
+          '@
+          $marker = '#[cfg_attr(mobile, tauri::mobile_entry_point)]'
+          if (($source.Split($marker, [System.StringSplitOptions]::None)).Count -ne 2) { throw 'Unexpected Rust anchor' }
+          $source = $source.Replace($marker, $command + "`n" + $marker)
+          $handler = '            open_project_link,'
+          if (($source.Split($handler, [System.StringSplitOptions]::None)).Count -ne 2) { throw 'Unexpected handler anchor' }
+          $source = $source.Replace($handler, "$handler`n            qa_http_once,`n            qa_http_contract,`n            qa_http_cancel,`n            qa_http_active,")
+          Set-Content $path -Value $source -Encoding utf8
+          cargo check --manifest-path src-tauri/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'QA Rust control failed to compile' }
+      - name: Build real installer
+        run: npm run desktop:build
+      - name: Native startup regression test (Windows Server 2025)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path 'src-tauri/target/release/api_studio.exe').Path
+          $p = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 15
+          $p.Refresh()
+          if ($p.HasExited) { throw "Native executable crashed or exited: 0x$([Convert]::ToString($p.ExitCode,16))" }
+          Write-Host 'PASS: installed app code reached a live Windows process for 15 seconds'
+          Stop-Process -Id $p.Id -Force
+      - name: Record Windows installer provenance and checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $commit = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Could not identify the source commit' }
+          $msi = @(Get-ChildItem src-tauri/target/release/bundle/msi/*.msi -File)
+          $exe = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe -File)
+          if ($msi.Count -ne 1 -or $exe.Count -ne 1) { throw 'Expected one MSI and one EXE' }
+          $folder = New-Item -ItemType Directory -Path windows-installers
+          $installers = $msi + $exe
+          $checksums = foreach ($installer in $installers) {
+            Copy-Item -LiteralPath $installer.FullName -Destination $folder.FullName
+            $digest = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$digest  $($installer.Name)"
+          }
+          $checksums | Set-Content windows-installers/SHA256SUMS.txt -Encoding utf8
+          @{ version = $version; commit = $commit; runId = $env:GITHUB_RUN_ID; runAttempt = $env:GITHUB_RUN_ATTEMPT } |
+            ConvertTo-Json | Set-Content windows-installers/BUILD-INFO.json -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-http-contract-installers-NOT-FOR-RELEASE
+          path: windows-installers/
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop-install-smoke:
+    name: HTTP contract (${{ matrix.mode }})
+    needs: desktop-windows
+    runs-on: windows-2025
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [contract]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - name: Install native acceptance dependencies
+        run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa-http-contract-installers-NOT-FOR-RELEASE
+          path: downloaded-installers
+      - name: Install verified MSI on a clean runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = Get-ChildItem -Path downloaded-installers -Filter '*.msi' -File -Recurse | Select-Object -First 1
+          if (-not $msi) { throw 'Downloaded artifact does not contain an MSI installer' }
+          $buildInfo = Get-Content downloaded-installers/BUILD-INFO.json -Raw | ConvertFrom-Json
+          if ($buildInfo.commit -cne (git rev-parse HEAD)) { throw 'Installer source commit does not match the test checkout' }
+          $digest = (Get-FileHash -LiteralPath $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ("$digest  $($msi.Name)" -cnotin (Get-Content downloaded-installers/SHA256SUMS.txt)) {
+            throw 'Downloaded MSI checksum does not match the build manifest'
+          }
+          $log = Join-Path $env:RUNNER_TEMP 'api-studio-msi.log'
+          $args = "/i `"$($msi.FullName)`" /qn /norestart /l*v `"$log`""
+          $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList $args -PassThru -Wait
+          if ($process.ExitCode -notin @(0,3010)) {
+            Get-Content $log -Tail 100
+            throw "MSI installation failed: $($process.ExitCode)"
+          }
+          $keys = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+                    'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+                    'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
+          $installed = Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -like '*API Studio*' } | Select-Object -First 1
+          if (-not $installed) { throw 'MSI succeeded, but API Studio registration was not found' }
+          Write-Host "Installed: $($installed.DisplayName)"
+          $locations = @()
+          if ($installed.InstallLocation) { $locations += $installed.InstallLocation }
+          $locations += (Join-Path $env:ProgramFiles 'API Studio')
+          if (${env:ProgramFiles(x86)}) { $locations += (Join-Path ${env:ProgramFiles(x86)} 'API Studio') }
+          $locations += (Join-Path $env:LOCALAPPDATA 'Programs\API Studio')
+          $exe = $null
+          foreach ($folder in $locations) {
+            if (-not (Test-Path $folder)) { continue }
+            $exe = Get-ChildItem -Path $folder -File -Filter '*.exe' -Recurse -ErrorAction SilentlyContinue |
+              Where-Object { $_.Name -notmatch 'unins|uninstall|setup|update' } | Select-Object -First 1
+            if ($exe) { break }
+          }
+          if (-not $exe) { throw "MSI installed but main app executable was not found. InstallLocation='$($installed.InstallLocation)'" }
+          "API_STUDIO_EXE=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Enable CI-only WebView2 debugging through elevated-host machine policy
+        shell: pwsh
+        run: |
+          # WebView2 Runtime 150+ ignores debugger environment flags for elevated processes.
+          # HKLM policy works on the disposable hosted runner and is removed after this test.
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name 'api_studio.exe' -PropertyType String -Value '--remote-debugging-port=19321' -Force | Out-Null
+          Get-ItemProperty -Path $key | Format-List
+      - name: Prepare dedicated HTTP contract harness
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Only modify test harness here; the earlier diagnostic build injection is runner-local.
+          $source = Get-Content tests/desktop/native-smoke.mjs -Raw
+          $anchor = '  await nativeScenarioMemory(page,spawned.pid);'
+          if (($source.Split($anchor, [System.StringSplitOptions]::None)).Count -ne 2) { throw 'Unexpected native harness anchor' }
+          $source = $source.Replace($anchor, "$anchor`n  return;")
+          Set-Content tests/desktop/native-smoke.mjs -Value $source -Encoding utf8
+          @'
+          import {createServer} from 'node:http';
+          import {mkdir,writeFile} from 'node:fs/promises';
+          import {expect} from '@playwright/test';
+          export async function nativeScenarioMemory(page,rootPid){
+           if(process.env.GITHUB_ACTIONS!=='true'||process.env.API_STUDIO_DISPOSABLE_RUNNER!=='1')throw Error('Disposable native CI only');
+           let received=0;
+           let redirectedHits=0;
+           let portableTargetHits=0;
+           let portableSourceHits=0;
+           const cancelStarted=new Set();
+           const cancelClosed=new Set();
+           const server=createServer(async(req,res)=>{
+            received++;
+            const chunks=[];for await(const chunk of req)chunks.push(chunk);
+            const body=Buffer.concat(chunks).toString('utf8');
+            if(req.url==='/redirect'){res.writeHead(302,{location:'/echo'}).end();return;}
+            if(req.url==='/redirect-other-origin'){res.writeHead(302,{location:'http://localhost:4312/redirect-target'}).end();return;}
+            if(req.url==='/redirect-target'){redirectedHits++;res.end('unexpected redirect');return;}
+            if(req.url==='/portable-redirect'){portableSourceHits++;res.writeHead(307,{location:'/portable-target'}).end();return;}
+            if(req.url==='/portable-target'){portableTargetHits++;res.end('unexpected portable redirect');return;}
+            if(req.url==='/multi-header'){res.writeHead(200,{'content-type':'text/plain','x-qa-repeat':['first','second']}).end('ok');return;}
+            if(['/cancel-headers','/cancel-stream'].includes(req.url)){
+             if(req.url==='/cancel-stream'){res.writeHead(200,{'content-type':'text/plain'});res.write('first');}
+             cancelStarted.add(req.url);
+             const timer=setTimeout(()=>res.end('late'),20000);
+             res.once('close',()=>{clearTimeout(timer);cancelClosed.add(req.url);});
+             return;
+            }
+            if(req.url==='/slow-body'){res.writeHead(200,{'content-type':'text/plain'});res.write('first');const timer=setTimeout(()=>res.end('late'),1500);res.once('close',()=>clearTimeout(timer));return;}
+            if(req.url==='/error'){res.writeHead(418,{'content-type':'text/plain'}).end('error');return;}
+            if(req.url==='/slow'){setTimeout(()=>res.end('late'),1500);return;}
+            if(req.url==='/binary'){res.writeHead(200,{'content-type':'application/octet-stream'}).end(Buffer.from([0,1,255]));return;}
+            if(req.url==='/large'){res.writeHead(200,{'content-type':'text/plain','content-length':5242881}).end('x'.repeat(5242881));return;}
+            if(req.url==='/chunked'){res.writeHead(200,{'content-type':'text/plain'});res.write('x'.repeat(3000000));res.end('x'.repeat(3000000));return;}
+            const echo={method:req.method,body,auth:req.headers.authorization??'',header:req.headers['x-qa']??'',type:req.headers['content-type']??''};
+            if(req.url.startsWith('/echo?'))echo.query=[...new URL(req.url,'http://127.0.0.1:4312').searchParams.entries()];
+            res.writeHead(200,{'content-type':'application/json','x-qa':'ok'}).end(JSON.stringify(echo));
+           });
+           await new Promise((ok,fail)=>{server.once('error',fail);server.listen(4312,'127.0.0.1',ok)});
+           const checks=[];
+           try{
+            // Preserve the actual IPC rejection, rather than Playwright's page.evaluate error wrapper.
+            const callResult=(args={})=>page.evaluate(async args=>{
+             const ipc=window.__TAURI_INTERNALS__;
+             if(typeof ipc?.invoke!=='function')throw Error('Missing native IPC');
+             try{return {ok:true,value:await ipc.invoke('qa_http_contract',args)};}
+             catch(error){
+              if(typeof error!=='string')throw error;
+              return {ok:false,error};
+             }
+            },{path:'/echo',method:'POST',headers:[],body:null,timeoutMs:10000,follow:false,requestId:null,...args});
+            const call=async(args={})=>{
+             const result=await callResult(args);
+             if(!result.ok)throw result.error;
+             return result.value;
+            };
+            const verify=async(name,fn)=>{await fn();checks.push(name);console.log('QA_HTTP_CONTRACT_PASS '+name);};
+            for(const method of ['GET','HEAD','POST','PUT','PATCH','DELETE','OPTIONS'])await verify(method,async()=>{const r=await call({method});expect(r.status).toBe(200);if(method==='HEAD')expect(r.body).toBe('');else expect(JSON.parse(r.body).method).toBe(method);});
+            for(const [name,type,body] of [['json','application/json','{"text":"فارسی 🚀"}'],['text','text/plain; charset=utf-8','فارسی 🚀'],['form','application/x-www-form-urlencoded','a=1&b=%D8%B3'],['multipart','multipart/form-data; boundary=qa-boundary','--qa-boundary\r\nContent-Disposition: form-data; name="a"\r\n\r\nvalue\r\n--qa-boundary--\r\n']])await verify(name,async()=>{const r=await call({headers:[['content-type',type],['authorization','Bearer synthetic'],['x-qa','value']],body:[...Buffer.from(body)]});expect(JSON.parse(r.body)).toEqual({method:'POST',body,auth:'Bearer synthetic',header:'value',type});expect(r.headers).toContainEqual(['x-qa','ok']);});
+            await verify('basic-auth',async()=>{const r=await call({headers:[['authorization','Basic '+Buffer.from('qa:فارسی').toString('base64')]]});expect(JSON.parse(r.body).auth).toBe('Basic '+Buffer.from('qa:فارسی').toString('base64'));});
+            await verify('redirect-none',async()=>expect((await call({path:'/redirect',method:'GET'})).status).toBe(302));
+            await verify('redirect-follow',async()=>expect((await call({path:'/redirect',method:'GET',follow:true})).status).toBe(200));
+            await verify('redirect-other-origin-denied',async()=>{const before=redirectedHits;const r=await call({path:'/redirect-other-origin',method:'GET',follow:true});expect(r.status).toBe(302);expect(redirectedHits).toBe(before);});
+            await verify('repeated-response-headers',async()=>{const r=await call({path:'/multi-header',method:'GET'});expect(r.headers.filter(([k])=>k==='x-qa-repeat').map(([,v])=>v).sort()).toEqual(['first','second']);});
+            await verify('http-error',async()=>expect((await call({path:'/error'})).status).toBe(418));
+            await verify('binary',async()=>{const r=await call({path:'/binary'});expect(r.binary).toBe(true);expect(r.sizeBytes).toBe(3);});
+            for(const path of ['/large','/chunked'])await verify(path,async()=>{const r=await call({path});expect(r.binary).toBe(true);expect(r.sizeBytes).toBeGreaterThan(5242880);expect(r.body).toContain('preview limit');});
+            await verify('timeout',async()=>expect(await callResult({path:'/slow',timeoutMs:100})).toEqual({ok:false,error:'timeout'}));
+            await verify('streamed-body-timeout',async()=>expect(await callResult({path:'/slow-body',timeoutMs:100})).toEqual({ok:false,error:'timeout'}));
+            for(const [name,args] of [['zero-timeout-denied',{timeoutMs:0}],['excess-timeout-denied',{timeoutMs:30001}],['header-count-denied',{headers:Array.from({length:201},(_,i)=>['x-qa-'+i,'value'])}],['invalid-header-denied',{headers:[['bad header','value']]}],['invalid-header-value-denied',{headers:[['x-qa','first\r\nsecond']]}],['head-body-denied',{method:'HEAD',body:[1]}],['path-denied',{path:'http://example.invalid'}],['method-denied',{method:'TRACE'}],['framing-denied',{headers:[['host','example.invalid']]}],['get-body-denied',{method:'GET',body:[1]}]])await verify(name,async()=>{const before=received;const result=await callResult(args);expect(result.ok).toBe(false);expect(typeof result.error).toBe('string');expect(received).toBe(before);});
+            await verify('request-limit-denied',async()=>{const before=received;expect(await callResult({body:Array(1048577).fill(0)})).toEqual({ok:false,error:'QA request limit'});expect(received).toBe(before);});
+            const invoke=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+            const active=()=>invoke('qa_http_active');
+            const cancel=requestId=>invoke('qa_http_cancel',{requestId});
+            const cancelCase=async(path,id)=>{
+             const pending=callResult({path,requestId:id,timeoutMs:15000});
+             await expect.poll(()=>cancelStarted.has(path),{timeout:5000}).toBe(true);
+             await expect.poll(active,{timeout:5000}).toBe(1);
+             const started=Date.now();
+             expect(await cancel(id)).toBe(true);
+             expect(await pending).toEqual({ok:false,error:'cancelled'});
+             expect(Date.now()-started).toBeLessThan(5000);
+             await expect.poll(active,{timeout:5000}).toBe(0);
+             await expect.poll(()=>cancelClosed.has(path),{timeout:5000}).toBe(true);
+             expect(await cancel(id)).toBe(false);
+            };
+            await verify('cancel-before-headers',()=>cancelCase('/cancel-headers','qa-headers'));
+            await verify('cancel-during-stream',()=>cancelCase('/cancel-stream','qa-stream'));
+            await verify('request-after-cancel',async()=>{expect((await call({requestId:'qa-stream'})).status).toBe(200);expect(await active()).toBe(0);});
+            await verify('cancel-unknown-id',async()=>expect(await cancel('qa-unknown')).toBe(false));
+            await verify('registry-cleanup-after-error',async()=>{expect(await callResult({requestId:'qa-error',path:'/slow-body',timeoutMs:100})).toEqual({ok:false,error:'timeout'});expect(await active()).toBe(0);});
+            // Exercise the real shared prepareRequest and the installed production native transport.
+            let seq=0;
+            const row=(key,value,enabled=true)=>({id:'qa-row-'+(++seq),key,value,enabled});
+            const env={id:'qa-env',name:'Synthetic fixture',variables:[row('base','http://127.0.0.1:4312'),row('token','qa-token'),row('word','فارسی 🚀'),row('user','qa'),row('password','فارسی'),row('unused','bad',false)]};
+            const draft=(overrides={})=>({id:'qa-draft',collectionId:null,name:'Synthetic request',method:'POST',url:'{{base}}/echo?existing=1',params:[row('q','{{word}}'),row('q','second'),row('ignored','bad',false)],headers:[row('x-qa','{{token}}'),row('x-qa','final'),row('ignored','bad',false)],bodyMode:'none',body:'',formData:[],authMode:'none',bearerToken:'',basicUsername:'',basicPassword:'',...overrides});
+            const compare=async(overrides,expected)=>{
+             const result=await page.evaluate(({draft,env})=>window.__QA_PREPARED_PARITY__(draft,env),{draft:draft(overrides),env});
+             expect(result.current.status).toBe(200);expect(result.candidate.status).toBe(200);
+             expect(result.current.binary).toBe(false);expect(result.candidate.binary).toBe(false);
+             expect(result.current.contentType).toContain('application/json');expect(result.candidate.contentType).toContain('application/json');
+             const actual=JSON.parse(result.current.body),candidate=JSON.parse(result.candidate.body);
+             expect(candidate).toEqual(actual);
+             expect(candidate).toMatchObject({method:overrides.method??'POST',query:[['existing','1'],['q','فارسی 🚀'],['q','second']],header:'final',...expected});
+            };
+            await verify('prepared-json-bearer',()=>compare({bodyMode:'json',body:'{"word":"{{word}}"}',authMode:'bearer',bearerToken:'{{token}}'},{body:'{"word":"فارسی 🚀"}',type:'application/json',auth:'Bearer qa-token'}));
+            await verify('prepared-text-basic',()=>compare({bodyMode:'text',body:'{{word}}',authMode:'basic',basicUsername:'{{user}}',basicPassword:'{{password}}'},{body:'فارسی 🚀',type:'text/plain; charset=utf-8',auth:'Basic '+Buffer.from('qa:فارسی').toString('base64')}));
+            await verify('prepared-urlencoded',()=>compare({bodyMode:'urlencoded',body:'q={{word}}&q=second'},{body:new URLSearchParams('q=فارسی 🚀&q=second').toString(),type:'application/x-www-form-urlencoded',auth:''}));
+            await verify('prepared-get-no-body',()=>compare({method:'GET',bodyMode:'json',body:'not JSON'},{body:'',auth:''}));
+            await verify('prepared-missing-variable',async()=>{
+             const before=received;
+             const result=await page.evaluate(async({draft,env})=>{
+              try{await window.__QA_PREPARED_PARITY__(draft,env);return {ok:true};}
+              catch(e){return {ok:false,name:e.name,message:e.message};}
+             },{draft:draft({bodyMode:'text',body:'{{unused}}'}),env});
+             expect(result).toEqual({ok:false,name:'RequestValidationError',message:'Missing environment variable: unused'});
+             expect(received).toBe(before);
+            });
+            // Parse the actual multipart bytes semantically; boundaries are intentionally different.
+            await verify('prepared-multipart',async()=>{
+             const result=await page.evaluate(({draft,env})=>window.__QA_PREPARED_PARITY__(draft,env),{draft:draft({bodyMode:'formdata',headers:[row('x-qa','final'),row('content-type','text/plain')],formData:[row('field','{{word}}'),row('field','second'),row('{{user}}','{{token}}'),row('ignored','bad',false)]}),env});
+             const parse=async r=>{
+              expect(r.status).toBe(200);expect(r.binary).toBe(false);
+              const echo=JSON.parse(r.body);
+              expect(echo.type).toMatch(/^multipart\/form-data;\s*boundary=/i);
+              const fields=[...(await new Response(echo.body,{headers:{'content-type':echo.type}}).formData()).entries()];
+              return {method:echo.method,query:echo.query,header:echo.header,auth:echo.auth,fields};
+             };
+             const current=await parse(result.current),candidate=await parse(result.candidate);
+             expect(candidate).toEqual(current);
+             expect(candidate).toEqual({method:'POST',query:[['existing','1'],['q','فارسی 🚀'],['q','second']],header:'final',auth:'',fields:[['field','فارسی 🚀'],['field','second'],['qa','qa-token']]});
+            });
+            await verify('prepared-head-no-body',async()=>{
+             const result=await page.evaluate(({draft,env})=>window.__QA_PREPARED_PARITY__(draft,env),{draft:draft({method:'HEAD',bodyMode:'json',body:'not JSON'}),env});
+             for(const r of [result.current,result.candidate]){expect(r.status).toBe(200);expect(r.body).toBe('');expect(r.binary).toBe(false);}
+            });
+            await verify('prepared-put-patch-delete-options',async()=>{
+             for(const method of ['PUT','PATCH','DELETE','OPTIONS'])await compare({method,bodyMode:'text',body:'{{word}}'},{body:'فارسی 🚀',type:'text/plain; charset=utf-8',auth:''});
+            });
+            for(const [name,overrides,message] of [
+             ['prepared-invalid-json',{bodyMode:'json',body:'{bad'},'Request body is not valid JSON.'],
+             ['prepared-invalid-url',{url:'not-a-url'},'Enter a valid absolute HTTP or HTTPS URL.'],
+             ['prepared-invalid-scheme',{url:'ftp://127.0.0.1/echo'},'Only HTTP and HTTPS requests are supported.'],
+             ['prepared-url-credentials',{url:'http://qa:secret@127.0.0.1:4312/echo'},'Put credentials in the Auth tab, not inside the URL.']
+            ])await verify(name,async()=>{
+             const before=received;
+             const result=await page.evaluate(async({draft,env})=>{
+              try{await window.__QA_PREPARED_PARITY__(draft,env);return {ok:true};}
+              catch(e){return {ok:false,name:e.name,message:e.message};}
+             },{draft:draft(overrides),env});
+             expect(result).toEqual({ok:false,name:'RequestValidationError',message});
+             expect(received).toBe(before);
+            });
+            await verify('portable-redirect-denied',async()=>{
+             const before=portableSourceHits,targetBefore=portableTargetHits;
+             const result=await page.evaluate(({draft,env})=>window.__QA_PORTABLE_REDIRECT__(draft,env),{draft:draft({url:'{{base}}/portable-redirect',params:[],bodyMode:'text',body:'{{token}}',authMode:'bearer',bearerToken:'{{token}}'}),env});
+             expect(result.current.ok).toBe(false);
+             expect(result.current.message).toBe('Redirects are disabled in headless mode.');
+             expect(result.candidateStatus).toBe(307);
+             expect(portableSourceHits-before).toBe(2);
+             expect(portableTargetHits).toBe(targetBefore);
+            });
+           }finally{server.closeAllConnections();await new Promise(r=>server.close(r));await mkdir('test-results/native-http-contract',{recursive:true});await writeFile('test-results/native-http-contract/contract.json',JSON.stringify({checks,commit:process.env.GITHUB_SHA},null,2));}
+           expect(checks).toHaveLength(51);
+           expect(new Set(checks).size).toBe(checks.length);
+           console.log('QA_HTTP_CONTRACT_COMPLETE '+JSON.stringify({checks:checks.length}));
+          }
+          '@ | Set-Content tests/desktop/native-scenario-memory.mjs -Encoding utf8
+          node --check tests/desktop/native-smoke.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid smoke harness' }
+          node --check tests/desktop/native-scenario-memory.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid soak harness' }
+      - name: Run installed HTTP contract
+        shell: pwsh
+        env:
+          API_STUDIO_DISPOSABLE_RUNNER: '1'
+          QA_SOAK_MODE: ${{ matrix.mode }}
+        run: node tests/desktop/native-smoke.mjs
+      - name: Upload HTTP contract reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-http-contract-${{ matrix.mode }}
+          path: test-results/native-http-contract/*.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove CI-only WebView2 debugging policy
+        if: always()
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          Remove-ItemProperty -Path $key -Name 'api_studio.exe' -ErrorAction SilentlyContinue
+      - name: Uninstall tested MSI
+        if: always()
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem -Path downloaded-installers -Filter '*.msi' -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($msi) {
+            $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList "/x `"$($msi.FullName)`" /qn /norestart" -PassThru -Wait
+            if ($process.ExitCode -notin @(0,3010)) { throw "MSI uninstall failed: $($process.ExitCode)" }
+          }

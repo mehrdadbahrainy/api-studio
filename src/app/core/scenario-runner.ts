@@ -148,10 +148,8 @@ function checkHeaderName(name: string): void {
     throw new Error('Invalid header name.');
   }
 }
-function lookupJsonPath(body: string, path: string): { found: boolean; value: unknown } {
-  let current: unknown;
-  try { current = JSON.parse(body); }
-  catch { return { found: false, value: undefined }; }
+function lookupJsonPath(root: unknown, path: string): { found: boolean; value: unknown } {
+  let current = root;
   const segments = path.slice(1).match(/\.[A-Za-z_][A-Za-z0-9_-]*|\[(?:0|[1-9]\d{0,3})\]/g) ?? [];
   for (const segment of segments) {
     const key = segment.startsWith('.') ? segment.slice(1) : Number(segment.slice(1, -1));
@@ -163,31 +161,44 @@ function lookupJsonPath(body: string, path: string): { found: boolean; value: un
   }
   return { found: true, value: current };
 }
+/** Lazy, step-local JSON document. Cache invalid JSON as well as valid null. */
+function createJsonLookup(response:HttpResult):(path:string)=>{found:boolean;value:unknown}{
+  let parsed=false,valid=false,root:unknown;
+  return path=>{
+    if(response.binary)return {found:false,value:undefined};
+    if(!parsed){
+      parsed=true;
+      try{root=JSON.parse(response.body);valid=true;}catch{/* malformed JSON */}
+    }
+    return valid?lookupJsonPath(root,path):{found:false,value:undefined};
+  };
+}
+type JsonLookup=ReturnType<typeof createJsonLookup>;
 function headerValue(response: HttpResult, name: string): string | undefined {
   return response.headers.find(item => item.key.toLowerCase() === name.toLowerCase())?.value;
 }
-function assertionPasses(rule: ScenarioAssertion, response: HttpResult): boolean {
+function assertionPasses(rule: ScenarioAssertion, response: HttpResult, lookup:JsonLookup): boolean {
   switch (rule.kind) {
     case 'status-equals': return response.status === rule.expected;
     case 'duration-below': return response.durationMs < rule.milliseconds;
     case 'header-contains': return (headerValue(response, rule.name) ?? '').includes(rule.expected);
     case 'json-exists':
-      return !response.binary && lookupJsonPath(response.body, rule.path).found;
+      return !response.binary && lookup(rule.path).found;
     case 'json-equals': {
       if (response.binary) return false;
-      const match = lookupJsonPath(response.body, rule.path);
+      const match = lookup(rule.path);
       return match.found && match.value === rule.expected;
     }
   }
 }
-function extractValue(rule: ScenarioExtraction, response: HttpResult): string | undefined {
+function extractValue(rule: ScenarioExtraction, response: HttpResult, lookup:JsonLookup): string | undefined {
   let value: unknown;
   switch (rule.source) {
     case 'status': value = response.status; break;
     case 'header': value = headerValue(response, rule.name); break;
     case 'json': {
       if (response.binary) return undefined;
-      const match = lookupJsonPath(response.body, rule.path);
+      const match = lookup(rule.path);
       if (!match.found) return undefined;
       value = match.value;
       break;
@@ -224,8 +235,24 @@ export async function runScenario(
     || (options.timeoutMs ?? 30_000) > 600_000) throw new Error('Invalid scenario timeout.');
   // Snapshot saved drafts and the selected environment at run start. Edits in other
   // tabs during a running scenario cannot silently alter later HTTP steps.
-  const saved = new Map(workspace.collections.flatMap(collection =>
-    collection.requests.map(request => [request.id, copyRequest(request)] as const)));
+  // Copy only distinct requests referenced by this run, not the entire workspace.
+  // Snapshot rules too, so edits to the caller's definition cannot change later steps.
+  const plan:ScenarioDefinition={id:definition.id,name:definition.name,stopOnFailure:definition.stopOnFailure,
+    steps:definition.steps.map(step=>({id:step.id,requestId:step.requestId,
+      assertions:step.assertions.map(rule=>({...rule})),extractions:step.extractions.map(rule=>({...rule}))}))};
+  const needed=new Set(plan.steps.map(step=>step.requestId));
+  const saved=new Map<string,RequestDraft>();
+  if(!options.signal?.aborted){
+    for(const collection of workspace.collections){
+      for(const request of collection.requests){
+        if(needed.has(request.id)){
+          saved.set(request.id,copyRequest(request));needed.delete(request.id);
+        }
+        if(!needed.size)break;
+      }
+      if(!needed.size)break;
+    }
+  }
   const selectedEnvironment = options.environment ?? workspace.environments.find(item => item.id === workspace.selectedEnvironmentId);
   const baseEnvironment = selectedEnvironment ? {
     ...selectedEnvironment,
@@ -234,74 +261,80 @@ export async function runScenario(
   const captures: Record<string, string> = Object.create(null);
   const results: ScenarioStepResult[] = [];
   let stop = false;
-  for (const step of definition.steps) {
-    if (stop) { results.push(noResult(step.id, 'skipped')); continue; }
-    if (options.signal?.aborted) {
-      results.push(noResult(step.id, 'cancelled'));
-      stop = true;
-      continue;
-    }
-    const request = saved.get(step.requestId);
-    if (!request) {
-      results.push({ stepId: step.id, state: 'failed', durationMs: null, checks: [], message: 'Saved request not found.' });
-      if (definition.stopOnFailure) stop = true;
-      continue;
-    }
-    let response: HttpResult;
-    try {
-      const environment = environmentWithRuntimeVariables(baseEnvironment, captures);
-      const draft = copyRequest(request);
-      // Fail before network I/O when a dependent variable is unresolved.
-      prepareRequest(draft, environment);
-      response = await send(draft, environment, { signal: options.signal, timeoutMs: options.timeoutMs ?? 30_000 });
-    } catch (error: unknown) {
+  try {
+    for (const step of plan.steps) {
+      if (stop) { results.push(noResult(step.id, 'skipped')); continue; }
       if (options.signal?.aborted) {
         results.push(noResult(step.id, 'cancelled'));
         stop = true;
-      } else {
-        results.push({
-          stepId: step.id, state: 'failed', durationMs: null, checks: [],
-          message: error instanceof RequestValidationError
-            ? 'Required request input or scenario variable is invalid or missing.'
-            : 'The request failed. Review the endpoint and retry.'
-        });
-        if (definition.stopOnFailure) stop = true;
+        continue;
       }
-      continue;
-    }
-    if (options.signal?.aborted) {
-      results.push(noResult(step.id, 'cancelled'));
-      stop = true;
-      continue;
-    }
-    const checks: ScenarioStepResult['checks'] = step.assertions.map(rule => ({
-      kind: rule.kind, passed: assertionPasses(rule, response)
-    }));
-    if (!step.assertions.some(rule => rule.kind === 'status-equals')) {
-      checks.unshift({ kind: 'default-status', passed: response.status >= 200 && response.status < 400 });
-    }
-    let extractionFailed = false;
-    if (checks.every(check => check.passed)) {
-      // Do not leak partial captures from a step whose later extraction fails.
-      const extracted: Record<string, string> = Object.create(null);
-      for (const rule of step.extractions) {
-        const value = extractValue(rule, response);
-        if (value === undefined) { extractionFailed = true; break; }
-        extracted[rule.variable] = value;
+      const request = saved.get(step.requestId);
+      if (!request) {
+        results.push({ stepId: step.id, state: 'failed', durationMs: null, checks: [], message: 'Saved request not found.' });
+        if (plan.stopOnFailure) stop = true;
+        continue;
       }
-      if (!extractionFailed) Object.assign(captures, extracted);
+      let response: HttpResult;
+      try {
+        const environment = environmentWithRuntimeVariables(baseEnvironment, captures);
+        const draft = copyRequest(request);
+        // Fail before network I/O when a dependent variable is unresolved.
+        prepareRequest(draft, environment);
+        response = await send(draft, environment, { signal: options.signal, timeoutMs: options.timeoutMs ?? 30_000 });
+      } catch (error: unknown) {
+        if (options.signal?.aborted) {
+          results.push(noResult(step.id, 'cancelled'));
+          stop = true;
+        } else {
+          results.push({
+            stepId: step.id, state: 'failed', durationMs: null, checks: [],
+            message: error instanceof RequestValidationError
+              ? 'Required request input or scenario variable is invalid or missing.'
+              : 'The request failed. Review the endpoint and retry.'
+          });
+          if (plan.stopOnFailure) stop = true;
+        }
+        continue;
+      }
+      if (options.signal?.aborted) {
+        results.push(noResult(step.id, 'cancelled'));
+        stop = true;
+        continue;
+      }
+      const lookup=createJsonLookup(response);
+      const checks: ScenarioStepResult['checks'] = step.assertions.map(rule => ({
+        kind: rule.kind, passed: assertionPasses(rule, response,lookup)
+      }));
+      if (!step.assertions.some(rule => rule.kind === 'status-equals')) {
+        checks.unshift({ kind: 'default-status', passed: response.status >= 200 && response.status < 400 });
+      }
+      let extractionFailed = false;
+      if (checks.every(check => check.passed)) {
+        // Do not leak partial captures from a step whose later extraction fails.
+        const extracted: Record<string, string> = Object.create(null);
+        for (const rule of step.extractions) {
+          const value = extractValue(rule, response,lookup);
+          if (value === undefined) { extractionFailed = true; break; }
+          extracted[rule.variable] = value;
+        }
+        if (!extractionFailed) Object.assign(captures, extracted);
+      }
+      const passed = checks.every(check => check.passed) && !extractionFailed;
+      results.push({
+        stepId: step.id, state: passed ? 'passed' : 'failed',
+        durationMs: response.durationMs, checks,
+        message: passed ? 'Step passed.' : extractionFailed
+          ? 'A response value could not be extracted.' : 'A response assertion failed.'
+      });
+      if (!passed && plan.stopOnFailure) stop = true;
     }
-    const passed = checks.every(check => check.passed) && !extractionFailed;
-    results.push({
-      stepId: step.id, state: passed ? 'passed' : 'failed',
-      durationMs: response.durationMs, checks,
-      message: passed ? 'Step passed.' : extractionFailed
-        ? 'A response value could not be extracted.' : 'A response assertion failed.'
-    });
-    if (!passed && definition.stopOnFailure) stop = true;
+  } finally {
+    saved.clear();
+    for(const key of Object.keys(captures))delete captures[key];
   }
   return {
-    scenarioId: definition.id, steps: results,
+    scenarioId: plan.id, steps: results,
     passed: results.filter(step => step.state === 'passed').length,
     failed: results.filter(step => step.state === 'failed').length,
     skipped: results.filter(step => step.state === 'skipped').length,

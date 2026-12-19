@@ -1,12 +1,13 @@
+import {answerDialog} from '../helpers/dialog.mjs';
 import {test,expect} from '@playwright/test';
 test('new nested folders and move Collection survive restart without losing requests',async({page})=>{
   await page.goto('/');
-  page.once('dialog',dialog=>dialog.accept('Integrations / Payments'));
   await page.getByRole('button',{name:'New folder'}).click();
+  await answerDialog(page,true,'Integrations / Payments');
   await expect(page.getByRole('button',{name:'Collapse folder Integrations'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Collapse folder Payments'})).toBeVisible();
-  page.once('dialog',dialog=>dialog.accept('Integrations / Payments'));
   await page.getByRole('button',{name:'Move collection Getting started to folder'}).click();
+  await answerDialog(page,true,'Integrations / Payments');
   await expect(page.locator('.collection-title .truncate').filter({hasText:'Getting started'})).toBeVisible();
   await page.reload();
   await expect(page.getByRole('button',{name:'Collapse folder Integrations'})).toBeVisible();

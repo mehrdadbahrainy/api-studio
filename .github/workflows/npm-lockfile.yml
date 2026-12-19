@@ -1,0 +1,42 @@
+name: Generate reproducible npm lockfile
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/v0.4.0-cli-automation]
+    paths: ['package.json', '.github/workflows/npm-lockfile.yml']
+permissions:
+  contents: read
+jobs:
+  generate-lockfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - name: Verify pinned Angular packages in registry
+        run: |
+          node --version
+          npm --version
+          node -e 'const p=require("./package.json"); for(const [k,v] of Object.entries({...p.dependencies,...p.devDependencies})) if(k.startsWith("@angular/")) console.log(k+"@"+v)' | while read -r spec; do
+            npm view "$spec" version --json || exit 1
+          done
+          npm view @angular-devkit/core@21.2.32 version --json
+      - name: Generate lockfile from clean dependency tree
+        run: |
+          test ! -d node_modules
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node -e 'const l=require("./package-lock.json"),p=require("./package.json"); if(l.lockfileVersion!==3)throw Error("Unexpected lockfile format"); for(const [k,v] of Object.entries({...p.dependencies,...p.devDependencies}))if(k.startsWith("@angular/")&&l.packages["node_modules/"+k]?.version!==v)throw Error("Unexpected Angular resolution "+k); console.log("LOCKFILE_ENTRIES "+Object.keys(l.packages).length)'
+      - name: Validate clean locked installation and build
+        run: |
+          npm ci --no-audit --no-fund
+          npm ls @angular/core @angular/compiler-cli @angular/cli @angular/build @angular-devkit/core
+          npm run typecheck
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-npm-lockfile
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 30

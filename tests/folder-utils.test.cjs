@@ -38,3 +38,13 @@ test('folder tree shows hierarchy and filtering reveals matching requests',()=>{
   assert.deepEqual(collectionNavigation(w,'',new Set([plan.folders[0].id])).map(x=>x.label),['Team']);
   assert.deepEqual(collectionNavigation(w,'sample TODO',new Set([plan.folders[0].id])).map(x=>x.label),['Team','Orders','Getting started']);
 });
+
+test('folder navigation handles nested search, ancestor match, orphan and collapse without hiding requests',()=>{
+ const w=initialWorkspace();const plan=ensureFolderPath([],['Root','Nested']);
+ w.folders=plan.folders;w.collections[0].folderId=plan.id;
+ w.collections.push({id:'orphan',name:'Orphan collection',folderId:'absent',requests:[]});
+ assert.deepEqual(collectionNavigation(w,'root',new Set([plan.folders[0].id])).map(x=>x.label),['Root','Nested','Getting started']);
+ assert.deepEqual(collectionNavigation(w,'sample TODO',new Set()).map(x=>x.label),['Root','Nested','Getting started']);
+ assert.deepEqual(collectionNavigation(w,'orphan',new Set()).map(x=>x.label),['Orphan collection']);
+ assert.deepEqual(collectionNavigation(w,'missing',new Set()),[]);
+});

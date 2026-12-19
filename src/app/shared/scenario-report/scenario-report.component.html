@@ -1,0 +1,12 @@
+<div class="scenario-results" role="status" [attr.aria-label]="label">
+ @if(!compact){<h3>Test results</h3>}
+ <p><strong>{{report.passed}} Passed</strong> · {{report.failed}} Failed · {{report.skipped}} Skipped · {{report.cancelled}} Cancelled</p>
+ @for(result of report.steps;track result.stepId;let ri=$index){
+  @if(compact){<p>Step {{ri+1}}: {{result.state}}</p>}
+  @else{<div class="scenario-result" [class.scenario-passed]="result.state==='passed'" [class.scenario-failed]="result.state==='failed'">
+   <span>{{ri+1}}. {{result.state}} — {{result.message}}</span>
+   @if(result.durationMs!==null){<small>{{result.durationMs}} ms</small>}
+   @for(check of result.checks;track $index){<small>{{check.kind}}: {{check.passed?'Passed':'Failed'}}</small>}
+  </div>}
+ }
+</div>

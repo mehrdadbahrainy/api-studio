@@ -132,3 +132,12 @@ test('tab responses stay independent and running requests explicitly block tab c
   await page.getByRole('tab',{name:'Open First QA'}).click();
   await expect(page.locator('.response-code')).toContainText('"tab": "first"');
 });
+
+test('oversized response is bounded and subsequent request succeeds',async({page})=>{
+  await page.route(fixture+'/unknown-size-qa',route=>route.fulfill({status:200,headers:{'content-type':'text/plain','access-control-allow-origin':'*'},body:'x'.repeat(5*1024*1024+1)}));
+  await send(page,'/unknown-size-qa');
+  await expect(page.locator('.response-code')).toContainText('5 MB preview limit');
+  await expect(page.getByRole('button',{name:'Save response'})).toBeDisabled();
+  await send(page,'/echo?after=oversize');
+  await expect(page.locator('.response-code')).toContainText('"after": "oversize"');
+});

@@ -62,3 +62,22 @@ test('encrypted workspace parser retains only valid saved-tab IDs across restart
   const old=JSON.parse(protectedPayload);delete old.openTabState;
   assert.equal(parseWorkspace(old).openTabState,undefined);
 });
+
+test('dirty comparison detects every editable field and row mutation without serialization',()=>{
+ const {copyRequest}=require('../.test-dist/models.js');
+ const saved=freshRequest();saved.collectionId='a';
+ for(const key of ['id','name','method','url','bodyMode','body','authMode','bearerToken','basicUsername','basicPassword']){
+  const draft=copyRequest(saved);draft[key]='changed';assert.equal(requestIsDirty(draft,saved,'a'),true,key);
+ }
+ for(const field of ['params','headers','formData'])for(const key of ['id','enabled','key','value']){
+  const draft=copyRequest(saved);draft[field][0][key]=key==='enabled'?!draft[field][0][key]:'changed';
+  assert.equal(requestIsDirty(draft,saved,'a'),true,field+'.'+key);
+ }
+ const draft=copyRequest(saved);draft.body='x'.repeat(2000000);assert.equal(requestIsDirty(draft,saved,'a'),true);
+ draft.body=saved.body;assert.equal(requestIsDirty(draft,saved,'a'),false);
+ draft.params.push({...draft.params[0]});assert.equal(requestIsDirty(draft,saved,'a'),true);
+});
+test('dirty comparison is independent of property insertion order',()=>{
+ const saved=freshRequest();const reordered=Object.fromEntries(Object.entries(saved).reverse());
+ assert.equal(requestIsDirty(reordered,saved,saved.collectionId),false);
+});

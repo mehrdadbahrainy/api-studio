@@ -1,0 +1,75 @@
+name: Parallel qualification - stress and soak
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/v0.4.0-cli-automation]
+    paths: ['.github/workflows/parallel-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  stress:
+    name: Stress diagnostics (${{ matrix.workload }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        workload: [scenario, transfer, cli]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - run: npm ci --no-audit --no-fund
+      - if: matrix.workload != 'cli'
+        run: npx playwright install --with-deps chromium
+      - if: matrix.workload != 'cli'
+        run: npm run build
+      - if: matrix.workload == 'scenario'
+        env:
+          API_STUDIO_SCENARIO_MEMORY: '1'
+        run: npm run test:memory -- --output "$RUNNER_TEMP/qa-playwright" scenario-investigation.spec.mjs
+      - if: matrix.workload == 'transfer'
+        env:
+          API_STUDIO_TRANSFER_MEMORY: '1'
+        run: npm run test:memory -- --output "$RUNNER_TEMP/qa-playwright" transfer-investigation.spec.mjs file-input-investigation.spec.mjs
+      - if: matrix.workload == 'cli'
+        run: |
+          npm run build:cli
+          node --expose-gc tests/cli-memory/scenario-memory.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stress-${{ matrix.workload }}
+          path: |
+            test-results/memory/*.json
+            test-results/cli-memory/*.json
+            test-results/performance/*.json
+          if-no-files-found: error
+          retention-days: 30
+  soak:
+    name: Extended renderer lifecycle (500 cycles per mode)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      API_STUDIO_MEMORY_CYCLES: '500'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:memory -- --output "$RUNNER_TEMP/qa-playwright" extended.spec.mjs
+      - name: Retaining paths and lifecycle controls
+        env:
+          API_STUDIO_HEAP_INVESTIGATION: '1'
+        run: npm run test:memory -- --output "$RUNNER_TEMP/qa-playwright" heap-investigation.spec.mjs lifecycle-investigation.spec.mjs svg-investigation.spec.mjs undo-investigation.spec.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soak-renderer-diagnostics
+          path: test-results/memory/*.json
+          if-no-files-found: error
+          retention-days: 30

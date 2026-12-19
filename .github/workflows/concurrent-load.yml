@@ -1,0 +1,134 @@
+name: Concurrent scenario load
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/v0.4.0-cli-automation]
+    paths: ['.github/workflows/concurrent-load.yml']
+permissions:
+  contents: read
+jobs:
+  engine-load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:cli
+      - name: Concurrent real HTTP scenarios with isolated captures and cancellation
+        run: |
+          node --expose-gc --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createServer} from 'node:http';
+          import {createRequire} from 'node:module';
+          import {performance} from 'node:perf_hooks';
+          import {writePerformance} from './tests/performance/report.mjs';
+          const require=createRequire(import.meta.url);
+          const {runScenario}=require('./.cli-dist/scenario-runner.js');
+          const {executeHeadlessRequest}=require('./.cli-dist/headless-http.js');
+          const {redactedScenarioReport}=require('./.cli-dist/scenario-report.js');
+          const {junitScenarioReport}=require('./.cli-dist/junit-report.js');
+          const sessions=new Map(), failures=[];
+          let active=0,peak=0,serial=0;
+          const server=createServer((req,res)=>{
+            active++;peak=Math.max(peak,active);
+            res.once('close',()=>active--);
+            const [_,route,id]=req.url.split('/');
+            const s=sessions.get(id);
+            if(!s){failures.push('unexpected request');res.writeHead(400).end();return;}
+            s.hits.push(route);
+            res.setHeader('content-type','application/json');
+            if(route==='hold'&&s.cancel){s.arrive();return;}
+            const timer=setTimeout(()=>{
+              if(route==='login')res.end(JSON.stringify({token:s.token}));
+              else if(route==='data'&&req.headers.authorization==='Bearer '+s.token)
+                res.end(JSON.stringify({ok:true,payload:'x'.repeat(600000)}));
+              else{failures.push('unexpected route or credential');res.writeHead(401).end('{}');}
+            },25);
+            res.once('close',()=>clearTimeout(timer));
+          });
+          await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
+          const base='http://127.0.0.1:'+server.address().port;
+          const pause=ms=>new Promise(r=>setTimeout(r,ms));
+          const drain=async()=>{const deadline=Date.now()+10000;while(active&&Date.now()<deadline)await pause(10);assert.equal(active,0);};
+          const values={},levels=[];
+          function req(id,route,authMode='none'){
+            return {id,collectionId:'c',name:id,method:'GET',url:base+'/'+route+'/{{runId}}',params:[],headers:[],bodyMode:'none',body:'',formData:[],authMode,bearerToken:authMode==='bearer'?'{{token}}':'',basicUsername:'',basicPassword:''};
+          }
+          const workspace={version:1,collections:[{id:'c',name:'Load',requests:[req('login','login'),req('data','data','bearer'),req('hold','hold')]}],environments:[],selectedEnvironmentId:null,history:[]};
+          const original=JSON.stringify(workspace);
+          const step=(id,requestId,assertions,extractions=[])=>({id,requestId,assertions,extractions});
+          const status={kind:'status-equals',expected:200};
+          const login=step('login','login',[status],[{source:'json',path:'$.token',variable:'token',secret:true}]);
+          const data=step('data','data',[status,{kind:'json-equals',path:'$.ok',expected:true}]);
+          const hold=step('hold','hold',[status]);
+          async function run(cancel){
+            const id='r'+(++serial),token='synthetic-load-secret-'+id+'-end';
+            let arrive;
+            const arrived=new Promise(r=>{arrive=r;});
+            const session={token,cancel,arrive,hits:[]};
+            sessions.set(id,session);
+            const controller=new AbortController();
+            const environment={id:'local',name:'Local',variables:[{id:'v',enabled:true,key:'runId',value:id}]};
+            const definition={id:'load',name:'Load',stopOnFailure:true,steps:cancel?[login,hold,data]:[login,data]};
+            const start=performance.now();
+            let guard;
+            try{
+              const running=runScenario(definition,workspace,executeHeadlessRequest,{environment,signal:controller.signal,timeoutMs:10000});
+              if(cancel){
+                const barrier=await Promise.race([arrived.then(()=>true),running.then(()=>false),new Promise(r=>{guard=setTimeout(()=>r(false),10000);})]);
+                controller.abort();
+                const result=await running;
+                assert.equal(barrier,true,'Cancellation must reach the held HTTP request');
+                assert.deepEqual([result.passed,result.failed,result.skipped,result.cancelled],[1,0,1,1]);
+                assert.deepEqual(session.hits,['login','hold']);
+                verify(result);
+              }else{
+                const result=await running;
+                assert.deepEqual([result.passed,result.failed,result.skipped,result.cancelled],[2,0,0,0]);
+                assert.deepEqual(session.hits,['login','data']);
+                verify(result);
+              }
+              return performance.now()-start;
+            }finally{clearTimeout(guard);sessions.delete(id);}
+            function verify(result){
+              const json=JSON.stringify(redactedScenarioReport(result)),xml=junitScenarioReport(result);
+              assert.ok(!/synthetic-load-secret-|Bearer |x{100}/.test(json+xml+JSON.stringify(result)));
+              assert.equal(JSON.stringify(workspace),original);
+            }
+          }
+          try{
+            for(const concurrency of [1,4,8,16,32]){
+              await drain();global.gc();const before=process.memoryUsage();
+              peak=0;const start=performance.now(),ok=[],cancelled=[];
+              for(let batch=0;batch<10;batch++){
+                const outcomes=await Promise.allSettled(Array.from({length:concurrency},(_,i)=>{
+                  const cancel=(i+batch)%4===0;
+                  return run(cancel).then(ms=>({cancel,ms}));
+                }));
+                await drain();
+                const rejected=outcomes.filter(x=>x.status==='rejected');
+                assert.equal(rejected.length,0,rejected.map(x=>String(x.reason)).join('; '));
+                for(const {value} of outcomes)(value.cancel?cancelled:ok).push(value.ms);
+              }
+              const elapsedMs=performance.now()-start;
+              assert.ok(peak>=concurrency,'Actual HTTP overlap below configured load');
+              assert.equal(sessions.size,0);assert.equal(failures.length,0);
+              global.gc();const after=process.memoryUsage();
+              values['success-'+concurrency]=ok;values['cancel-'+concurrency]=cancelled;
+              const p99=a=>[...a].sort((a,b)=>a-b)[Math.ceil(a.length*.99)-1];
+              levels.push({concurrency,completed:ok.length+cancelled.length,successful:ok.length,cancelled:cancelled.length,peakActive:peak,activeAfter:active,elapsedMs,throughputPerSecond:(ok.length+cancelled.length)*1000/elapsedMs,p99SuccessMs:p99(ok),p99CancelMs:p99(cancelled),before,after});
+            }
+            assert.equal(levels.reduce((n,x)=>n+x.completed,0),610);
+            await writePerformance('concurrent-scenario-load',values,{levels,clock:'Monotonic scenario latency; mixed workload; synthetic loopback only; diagnostic timings, not release thresholds'});
+          }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: concurrent-scenario-load
+          path: test-results/performance/concurrent-scenario-load.json
+          if-no-files-found: error
+          retention-days: 30
