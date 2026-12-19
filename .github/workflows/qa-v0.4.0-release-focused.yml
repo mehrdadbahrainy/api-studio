@@ -1,0 +1,180 @@
+name: QA published API Studio v0.4.0 - remaining GUI and CLI cases
+on:
+  push:
+    branches: ['qa/v0.4.0-release-native-ci']
+    paths: ['.github/workflows/qa-v0.4.0-release-focused.yml', 'tests/desktop/release-qa-focused.mjs', 'tests/desktop/release-qa-picker.ps1']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop-install-smoke:
+    name: Remaining official v0.4.0 GUI and CLI (${{ matrix.installer }})
+    strategy:
+      fail-fast: false
+      matrix:
+        installer: [msi, nsis]
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 69b0287d927afaec4563dfb4302386c98991cdd1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - name: Install native acceptance dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Download the official published v0.4.0 release and verify pinned digests
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = gh release view v0.4.0 --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,isPrerelease,targetCommitish | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $release.tagName -cne 'v0.4.0' -or $release.isDraft -or $release.isPrerelease -or $release.targetCommitish -cne '69b0287d927afaec4563dfb4302386c98991cdd1') { throw 'Unexpected release identity' }
+          gh release download v0.4.0 --repo $env:GITHUB_REPOSITORY --pattern '*' --dir downloaded-installers
+          if ($LASTEXITCODE -ne 0) { throw 'Release asset download failed' }
+          $hashes = @{
+            'api-studio-cli-windows-x64.zip' = 'e13b895776b0019920b31a723ceae00a734c9d6f1e7fc645d4d4b868d7fc8d84'
+            'API.Studio_0.4.0_x64-setup.exe' = '578a10d5121a5bcf27e7211d925ce9b0c13746944e088d15005863c3402f5a9e'
+            'API.Studio_0.4.0_x64_en-US.msi' = '4f8c904efa88d49faadd11e1cc0558f4d4e27db7d097a18b5d855bafaee2ab7d'
+            'BUILD-INFO.json' = '2fa43361085e48435f2a957a9b54205e5036acb1e42b97f094eecb92b4b7a951'
+            'SHA256SUMS.txt' = 'd885a17ffd3aa951cf9b333bdd3b805cce63824468764589a47dece1f9a02a30'
+          }
+          if (@(Get-ChildItem downloaded-installers -File).Count -ne $hashes.Count) { throw 'Unexpected release files' }
+          foreach ($item in $hashes.GetEnumerator()) {
+            $actual = (Get-FileHash (Join-Path 'downloaded-installers' $item.Key) -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -cne $item.Value) { throw "Published asset digest mismatch: $($item.Key)" }
+            Write-Host "PASS released asset $($item.Key) $actual"
+          }
+      - name: Install verified package on a clean runner
+        shell: pwsh
+        env:
+          INSTALLER_KIND: ${{ matrix.installer }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $kind = $env:INSTALLER_KIND
+          $buildInfo = Get-Content downloaded-installers/BUILD-INFO.json -Raw | ConvertFrom-Json
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $buildInfo.commit -cne $head) { throw 'Installer source commit does not match the test checkout' }
+          if ($buildInfo.schemaVersion -ne 2 -or [string]$buildInfo.runId -cne '50527362212') { throw 'Wrong provenance schema or original publishing CI run' }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($buildInfo.version -cne $version) { throw 'Build manifest version mismatch' }
+          $entry = $buildInfo.payloads.$kind
+          if (-not $entry -or $entry.executableSha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'Missing valid payload identity' }
+          $files = @(Get-ChildItem -Path downloaded-installers -File)
+          if ($files.Count -ne 5) { throw 'Unexpected installer artifact file count' }
+          $manifest = @(Get-Content downloaded-installers/SHA256SUMS.txt)
+          if ($manifest.Count -ne 3) { throw 'Expected three package checksum entries' }
+          $packages = @($files | Where-Object { $_.Extension -in @('.msi','.exe','.zip') })
+          if ($packages.Count -ne 3 -or @(($packages | Where-Object { $_.Name -ceq 'api-studio-cli-windows-x64.zip' })).Count -ne 1) { throw 'Missing or unexpected distribution packages' }
+          foreach ($package in $packages) {
+            $hash = (Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ("$hash  $($package.Name)" -cnotin $manifest) { throw "Package checksum mismatch: $($package.Name)" }
+          }
+          $ext = if ($kind -eq 'msi') { '.msi' } else { '.exe' }
+          $candidates = @($files | Where-Object { $_.Extension -eq $ext })
+          if ($candidates.Count -ne 1 -or $candidates[0].Name -cne $entry.installer) { throw 'Wrong installer for manifest payload' }
+          $asset = $candidates[0]
+          if ($kind -eq 'msi') {
+            $log = Join-Path $env:RUNNER_TEMP 'api-studio-msi.log'
+            $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList "/i `"$($asset.FullName)`" /qn /norestart /l*v `"$log`"" -PassThru -Wait
+            if ($process.ExitCode -notin @(0,3010)) {
+              Get-Content $log -Tail 100
+              throw "MSI installation failed: $($process.ExitCode)"
+            }
+          } else {
+            $process = Start-Process -FilePath $asset.FullName -ArgumentList '/S' -PassThru -Wait
+            if ($process.ExitCode -ne 0) { throw "NSIS installation failed: $($process.ExitCode)" }
+          }
+          $keys = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+                    'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+                    'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
+          $installed = Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -like '*API Studio*' } | Select-Object -First 1
+          if (-not $installed) { throw 'Installer succeeded, but API Studio registration was not found' }
+          Write-Host "Installed: $($installed.DisplayName)"
+          $locations = @()
+          if ($installed.InstallLocation) { $locations += $installed.InstallLocation }
+          $locations += (Join-Path $env:ProgramFiles 'API Studio')
+          if (${env:ProgramFiles(x86)}) { $locations += (Join-Path ${env:ProgramFiles(x86)} 'API Studio') }
+          $locations += (Join-Path $env:LOCALAPPDATA 'Programs\API Studio')
+          $locations += (Join-Path $env:LOCALAPPDATA 'API Studio')
+          $exe = $null
+          foreach ($folder in $locations) {
+            if (-not (Test-Path $folder)) { continue }
+            $appMatches = @(Get-ChildItem -LiteralPath $folder -File -Filter 'api_studio.exe' -Recurse -ErrorAction SilentlyContinue)
+            if ($appMatches.Count -gt 1) { throw "Ambiguous installed application in $folder" }
+            $exe = $appMatches | Select-Object -First 1
+            if ($exe) { break }
+          }
+          if (-not $exe) { throw "Installed application executable was not found" }
+          $observed = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($observed -cne $entry.executableSha256 -or $exe.Length -ne $entry.sizeBytes) {
+            throw "$kind installed payload identity mismatch: expected $($entry.executableSha256), got $observed"
+          }
+          if ($exe.VersionInfo.ProductVersion -cne $entry.productVersion -or $exe.VersionInfo.FileVersion -cne $entry.fileVersion) { throw 'Installed PE version mismatch' }
+          Write-Host "PASS: $kind installed application matches independently extracted package payload SHA256=$observed"
+          "API_STUDIO_EXE=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Enable CI-only WebView2 debugging through elevated-host machine policy
+        shell: pwsh
+        run: |
+          # WebView2 Runtime 150+ ignores debugger environment flags for elevated processes.
+          # HKLM policy works on the disposable hosted runner and is removed after this test.
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name 'api_studio.exe' -PropertyType String -Value '--remote-debugging-port=19321' -Force | Out-Null
+          Get-ItemProperty -Path $key | Format-List
+      - name: Checkout only the reviewable QA harness
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: qa-harness
+          sparse-checkout: |
+            tests/desktop/release-qa-focused.mjs
+            tests/desktop/release-qa-picker.ps1
+          sparse-checkout-cone-mode: false
+      - name: Run remaining native GUI and packaged CLI cases
+        shell: pwsh
+        env:
+          API_STUDIO_DISPOSABLE_RUNNER: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item qa-harness/tests/desktop/release-qa-focused.mjs tests/desktop/
+          Copy-Item qa-harness/tests/desktop/release-qa-picker.ps1 tests/desktop/
+          Expand-Archive -LiteralPath downloaded-installers/api-studio-cli-windows-x64.zip -DestinationPath qa-cli
+          node tests/desktop/release-qa-focused.mjs
+      - name: Upload per-case report and sanitized evidence
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: released-v040-focused-${{ matrix.installer }}
+          path: test-results/release-focused/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Remove CI-only WebView2 debugging policy
+        if: always()
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          Remove-ItemProperty -Path $key -Name 'api_studio.exe' -ErrorAction SilentlyContinue
+      - name: Uninstall tested MSI
+        if: always() && matrix.installer == 'msi'
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem -Path downloaded-installers -Filter '*.msi' -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($msi) {
+            $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList "/x `"$($msi.FullName)`" /qn /norestart" -PassThru -Wait
+            if ($process.ExitCode -notin @(0,3010)) { throw "MSI uninstall failed: $($process.ExitCode)" }
+          }
+      - name: Uninstall tested NSIS
+        if: always() && matrix.installer == 'nsis'
+        shell: pwsh
+        run: |
+          if ($env:API_STUDIO_EXE) {
+            $uninstaller = Join-Path (Split-Path -Parent $env:API_STUDIO_EXE) 'uninstall.exe'
+            if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw 'NSIS uninstaller missing' }
+            $process = Start-Process -FilePath $uninstaller -ArgumentList '/S' -PassThru -Wait
+            if ($process.ExitCode -ne 0) { throw "NSIS uninstall failed: $($process.ExitCode)" }
+          }
+
