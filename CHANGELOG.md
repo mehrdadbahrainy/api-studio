@@ -8,6 +8,8 @@ Installer files and SHA-256 checksums remain on [GitHub Releases](https://github
 - Standalone Windows x64 CLI with Node.js 22, project validation and scenario execution, JSON and JUnit reports, and CI integration.
 - Performance and stability improvements; see the [exact-source CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50527362212).
 - Local RC3 QA recorded 33 passed, 37 blocked and one not tested. Further GUI, durability, security and end-to-end Git/CLI/Actions acceptance remains tracked in [#33](https://github.com/mehrdadbahrainy/api-studio/issues/33).
+- Post-release CI acceptance passed for both official installers; a real v0.3.1-to-v0.4.0 upgrade passed 2/2 jobs: [installer acceptance](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50534383530) · [upgrade evidence](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50540303139).
+- Focused GUI/CLI acceptance remains incomplete: the dedicated CLI-guide link check in Help/About failed, UI-automation folder-picker checks were blocked, and exact mid-write interruption and official CLI Ctrl+C PTY remain untested. See [#33](https://github.com/mehrdadbahrainy/api-studio/issues/33) and [focused run](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50540155205).
 - Windows installers remain unsigned; verify checksums and back up your workspace.
 
 ## v0.3.1 — previous development changes
