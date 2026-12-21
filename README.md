@@ -30,7 +30,7 @@ node cli/api-studio.cjs run project.json --scenario SCENARIO_ID --env ENV_ID --j
 
 Replace IDs with those in your project. Validation sends no HTTP; run sends real requests. Report destinations must not already exist. Exit codes: 0 success, 1 failed/skipped, 2 invalid input/configuration, 130 cancellation. Use the same commands in CI with secrets supplied securely.
 
-[Exact-source CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50527362212) passed. Local RC3 QA recorded 33 passed, 37 blocked and one not tested; full local GUI, durability, security and GUI-to-Git-to-CLI-to-Actions follow-up remain tracked in [#33](https://github.com/mehrdadbahrainy/api-studio/issues/33). Windows installers are unsigned; verify SHA256SUMS and back up your workspace.
+[Exact-source CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50527362212) passed. The historical RC3 local inventory recorded 33 passed, 37 blocked and one not tested; it is not the final published-release verdict. Post-release CI verified both official installers and a real v0.3.1-to-v0.4.0 upgrade (2/2 jobs): [installer acceptance](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50534383530) · [upgrade](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50540303139). Focused GUI/CLI acceptance still has a failing Help/About CLI-guide-link check, blocked folder-picker automation checks, and untested mid-write interruption and official CLI Ctrl+C PTY: [evidence](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50540155205). See [#33](https://github.com/mehrdadbahrainy/api-studio/issues/33) for the live matrix. Windows installers are unsigned; verify SHA256SUMS and back up your workspace.
 
 ## v0.3.0 — Script-free Scenario Runner
 
