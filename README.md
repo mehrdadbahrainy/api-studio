@@ -18,13 +18,27 @@
 
 API Studio is built with **Angular 21 + Tauri 2** and licensed under **MIT**. The verified public installers are **Windows x64 only**; the browser development preview has different storage and network restrictions.
 
+## v0.4.0 — Git projects and headless automation
+
+- Portable versioned projects for Git workflows; keep secrets out of Git and supply them through environment variables.
+- Standalone Windows x64 CLI (Node.js 22 on PATH): extract `api-studio-cli-windows-x64.zip` from the [v0.4.0 release](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.0). From the extracted package, use:
+
+```bash
+node cli/api-studio.cjs validate project.json
+node cli/api-studio.cjs run project.json --scenario SCENARIO_ID --env ENV_ID --json report.json --junit report.xml
+```
+
+Replace IDs with those in your project. Validation sends no HTTP; run sends real requests. Report destinations must not already exist. Exit codes: 0 success, 1 failed/skipped, 2 invalid input/configuration, 130 cancellation. Use the same commands in CI with secrets supplied securely.
+
+[Exact-source CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50527362212) passed. Local RC3 QA recorded 33 passed, 37 blocked and one not tested; full local GUI, durability, security and GUI-to-Git-to-CLI-to-Actions follow-up remain tracked in [#33](https://github.com/mehrdadbahrainy/api-studio/issues/33). Windows installers are unsigned; verify SHA256SUMS and back up your workspace.
+
 ## v0.3.0 — Script-free Scenario Runner
 
 - Chain up to 20 saved requests in a named scenario, extract temporary JSON/header/status values and assert status, JSON fields, headers or duration.
 - Select an Environment, save a scenario, explicitly confirm Run, inspect per-step outcomes, or cancel remaining requests.
 - **Export redacted report** downloads a JSON summary of counts, ordinal steps, timing and assertion outcomes, excluding names, IDs, URLs, credentials, response values and expected literals.
 - Scenario definitions stay in the protected workspace; runtime captures and results are not persisted.
-- Use only a test environment you control. Cancellation cannot undo requests already sent. CLI, JUnit and MCP are future scope.
+- Use only a test environment you control. Cancellation cannot undo requests already sent. CLI and JUnit are available in v0.4.0; MCP remains future scope.
 
 [Scenario Runner guide](docs/v0.3.0-scenario-runner.md). Scenario Runner shipped in the [v0.3.0 Windows release](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.3.0).
 
@@ -88,6 +102,7 @@ npm install --no-audit --no-fund
 npm run desktop:dev      # Native desktop development
 npm start                # Browser preview (CORS + localStorage limitations)
 npm run test:core
+npm run test:cli
 npm run typecheck
 npm run build
 npm run test:e2e
@@ -108,7 +123,7 @@ Every stable release is gated on full unit/typecheck/Angular build, Chromium HTT
 
 ## What's next?
 
-The v0.3.0 Scenario Runner provides the shared execution engine. Git-friendly scenario files, headless CLI, JUnit XML and GitHub Actions integration are planned for v0.4.0; MCP Server and Connector are planned for v0.5.0. They are not features of v0.3.0.
+The v0.3.0 Scenario Runner provides the shared execution engine. Git-friendly projects, headless CLI and JUnit XML are in v0.4.0; CI automation can use the CLI. MCP Server and Connector remain planned for v0.5.0.
 
 See the [product roadmap](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit), [CHANGELOG](CHANGELOG.md), and [CONTRIBUTING](CONTRIBUTING.md). Suggestions and bug reports are welcome via [GitHub Issues](https://github.com/mehrdadbahrainy/api-studio/issues).
 
