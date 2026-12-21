@@ -130,3 +130,8 @@ See the [product roadmap](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm
 ## License
 
 [MIT](LICENSE).
+
+
+### v0.4.0 post-release acceptance
+
+The published v0.4.0 MSI and NSIS installers both passed the official native install acceptance workflow, and the real v0.3.1-to-v0.4.0 in-place upgrade passed for both installer types with protected synthetic request data preserved across restart ([upgrade evidence](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50540303139)). Focused GUI/CLI acceptance produced identical results for both installers: 11 PASS, 1 FAIL, 2 BLOCKED, 1 PARTIAL and 2 NOT TESTED per report. The failure is the missing dedicated CLI-guide link in native Help/About; the check stopped before verifying Copy CLI Command. Folder-picker automation cases were blocked because the button was not exposed to the adapter, not because picker failure was demonstrated. Persian response works, but full RTL UI, exact mid-write interruption and official-release CLI Ctrl+C PTY remain unverified. See [issue #33](https://github.com/mehrdadbahrainy/api-studio/issues/33) and the [focused run](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50540155205).
