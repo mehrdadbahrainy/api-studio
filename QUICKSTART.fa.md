@@ -136,3 +136,8 @@ npm run desktop:build
 Scenario Runner بدون اسکریپت از v0.3.0 در دسترس است. پروژه‌های قابل نسخه‌بندی، اجرای مستقل CLI و گزارش‌های JSON و JUnit در v0.4.0 منتشر شده‌اند و CLI در GitHub Actions قابل استفاده است. MCP Server و Connector برای v0.5.0 برنامه‌ریزی شده‌اند.
 
 برای پیگیری تغییرات [CHANGELOG](CHANGELOG.md)، [README انگلیسی](README.md) و [نقشه راه](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit) را ببینید. برای گزارش باگ یا پیشنهاد، از [GitHub Issues](https://github.com/mehrdadbahrainy/api-studio/issues) استفاده کنید.
+
+
+## وضعیت پذیرش پس از انتشار 0.4.0
+
+هر دو نصب‌کننده رسمی MSI و NSIS آزمون نصب بومی را گذرانده‌اند. ارتقای واقعی هر دو نوع نصب از نسخه 0.3.1 به 0.4.0 نیز موفق بوده و داده آزمایشی محافظت‌شده پس از راه‌اندازی مجدد حفظ شده است ([گزارش ارتقا](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50540303139)). در آزمون متمرکز GUI/CLI، برای هر نصب‌کننده ۱۱ مورد موفق، ۱ ناموفق، ۲ مسدود، ۱ ناقص و ۲ آزمایش‌نشده ثبت شد. مورد ناموفق، نبود لینک اختصاصی راهنمای CLI در پنجره Help/About است؛ بررسی Copy CLI Command پس از توقف آزمون انجام نشد. چند آزمون انتخاب پوشه به‌دلیل قابل‌مشاهده‌نبودن دکمه برای ابزار UI Automation مسدود شدند و خرابی خود انتخاب‌گر پوشه اثبات نشده است. پاسخ فارسی برنامه کار می‌کند، اما رابط کامل RTL، قطع فرایند دقیقاً هنگام نوشتن داده و آزمون Ctrl+C روی CLI نسخه رسمی هنوز تأیید نشده‌اند. جزئیات و شواهد: [Issue 33](https://github.com/mehrdadbahrainy/api-studio/issues/33).
