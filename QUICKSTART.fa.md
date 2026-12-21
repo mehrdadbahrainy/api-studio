@@ -1,4 +1,4 @@
-# راهنمای API Studio
+# راهنمای API Studio — نسخه 0.4.0
 
 **API Studio** یک ابزار سبک و محلی برای ساخت، ارسال و مدیریت درخواست‌های REST API است. برای استفاده از برنامه نیازی به ایجاد حساب کاربری یا سرویس ابری ندارید.
 
@@ -14,7 +14,22 @@
 
 فایل‌های نصب هنوز امضای دیجیتال ندارند و ممکن است ویندوز هشدار ناشر ناشناس نمایش دهد. نسخه قدیمی Preview یعنی v0.1.1 برای نصب جدید توصیه نمی‌شود.
 
-## سناریوهای تست در نسخه 0.3.0
+## امکانات نسخه 0.4.0 — پروژه‌های Git و اجرای مستقل
+
+- پروژه‌های قابل نسخه‌بندی با Git؛ اطلاعات محرمانه را در Git ذخیره نکنید و از متغیرهای محیطی استفاده کنید.
+- برای اجرای مستقل در ویندوز ۶۴ بیتی، Node.js 22 را در PATH قرار دهید و فایل `api-studio-cli-windows-x64.zip` را از [صفحه انتشار 0.4.0](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.0) دریافت و استخراج کنید.
+- از پوشه استخراج‌شده اجرا کنید:
+
+```bash
+node cli/api-studio.cjs validate project.json
+node cli/api-studio.cjs run project.json --scenario SCENARIO_ID --env ENV_ID --json report.json --junit report.xml
+```
+
+شناسه‌ها را با شناسه‌های واقعی پروژه جایگزین کنید. اعتبارسنجی درخواست HTTP ارسال نمی‌کند، اما run درخواست واقعی می‌فرستد. فایل‌های مقصد گزارش نباید از قبل وجود داشته باشند. کد خروج ۰ موفقیت، ۱ شکست یا رد شدن مرحله، ۲ ورودی یا تنظیمات نامعتبر و ۱۳۰ لغو اجرا است. همین دستورات در CI نیز قابل استفاده‌اند؛ اسرار را به‌صورت امن تأمین کنید.
+
+[CI نسخه 0.4.0](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50527362212) موفق بوده است. در QA محلی RC3، تعداد ۳۳ مورد موفق، ۳۷ مورد مسدود و یک مورد آزمایش‌نشده ثبت شده است. آزمون‌های تکمیلی رابط کاربری، دوام داده، امنیت و مسیر کامل Git تا CLI و Actions در [مسئله ۳۳](https://github.com/mehrdadbahrainy/api-studio/issues/33) پیگیری می‌شوند.
+
+## سناریوهای تست (از نسخه 0.3.0)
 
 ۱. Requestها را ذخیره کنید و در زبانه **Scenarios** روی **Create scenario** بزنید.
 ۲. مراحل را مرتب کنید؛ با **Extraction** مقدار JSON، Header یا Status را در متغیر موقت بگیرید و با **Assertion** نتیجه را بررسی کنید.
@@ -105,6 +120,7 @@ HTTP واقعی روی localhost، آزمون‌های مرورگر و موار�
 npm install --no-audit --no-fund
 npm run desktop:dev
 npm run test:core
+npm run test:cli
 npm run typecheck
 npm run build
 npm run test:e2e
@@ -117,6 +133,6 @@ npm run desktop:build
 
 ## وضعیت قابلیت‌ها و نقشه راه
 
-Scenario Runner بدون اسکریپت و انتقال متغیرهای موقت بین درخواست‌ها در دامنه v0.3.0 قرار دارد. فایل‌های قابل Version Control، اجرای CLI، گزارش JUnit و اجرای تست‌ها در GitHub Actions برای v0.4.0 و MCP Server و Connector برای v0.5.0 برنامه‌ریزی شده‌اند.
+Scenario Runner بدون اسکریپت از v0.3.0 در دسترس است. پروژه‌های قابل نسخه‌بندی، اجرای مستقل CLI و گزارش‌های JSON و JUnit در v0.4.0 منتشر شده‌اند و CLI در GitHub Actions قابل استفاده است. MCP Server و Connector برای v0.5.0 برنامه‌ریزی شده‌اند.
 
 برای پیگیری تغییرات [CHANGELOG](CHANGELOG.md)، [README انگلیسی](README.md) و [نقشه راه](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit) را ببینید. برای گزارش باگ یا پیشنهاد، از [GitHub Issues](https://github.com/mehrdadbahrainy/api-studio/issues) استفاده کنید.
