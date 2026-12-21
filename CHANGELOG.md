@@ -86,3 +86,11 @@ Patch release of the local Windows QA corrections. The previously published v0.2
 ## Roadmap (not released)
 
 v0.4.0 is released. v0.5.0 plans the MCP Server and Connector. See the [product roadmap](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit).
+
+
+### Post-release acceptance evidence (2026-12-19)
+
+- Official native install acceptance passed for both MSI and NSIS installers.
+- Actual in-place upgrades from published v0.3.1 MSI/NSIS to v0.4.0 succeeded 2/2; protected synthetic request identity, name and URL survived upgrade and restart ([run](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50540303139)).
+- Focused GUI/CLI reports were identical per installer: 11 PASS, 1 FAIL, 2 BLOCKED, 1 PARTIAL, 2 NOT TESTED. The failure was the absent dedicated CLI-guide link in native Help/About; Copy CLI Command was not reached. Folder-picker cases were blocked by UI Automation not exposing the Select Folder button, not by a demonstrated product failure. Persian response worked; full RTL UI, exact mid-write interruption and official-release CLI Ctrl+C PTY remain unverified ([run and evidence](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50540155205)).
+- These focused subtest counts are separate from the historical 71-case RC3 inventory above. Issue [#33](https://github.com/mehrdadbahrainy/api-studio/issues/33) remains open; do not describe full acceptance as complete.
