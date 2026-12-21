@@ -123,7 +123,7 @@ Every stable release is gated on full unit/typecheck/Angular build, Chromium HTT
 
 ## What's next?
 
-The v0.3.0 Scenario Runner provides the shared execution engine. Git-friendly projects, headless CLI and JUnit XML are in v0.4.0; CI automation can use the CLI. MCP Server and Connector remain planned for v0.5.0.
+The v0.3.0 Scenario Runner provides the shared execution engine. Git-friendly projects, the standalone Windows x64 CLI, and JSON/JUnit reports shipped in v0.4.0; CI workflows can invoke the CLI. MCP Server and Connector remain planned for v0.5.0.
 
 See the [product roadmap](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit), [CHANGELOG](CHANGELOG.md), and [CONTRIBUTING](CONTRIBUTING.md). Suggestions and bug reports are welcome via [GitHub Issues](https://github.com/mehrdadbahrainy/api-studio/issues).
 
