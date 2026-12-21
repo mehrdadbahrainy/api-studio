@@ -2,7 +2,15 @@
 
 Installer files and SHA-256 checksums remain on [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases). Unreleased fixes below do not modify previously published installers.
 
-## v0.3.1 (unreleased)
+## [v0.4.0](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.0) — Git projects and headless automation
+
+- Portable versioned projects for Git workflows; supply secrets through environment variables rather than committing them.
+- Standalone Windows x64 CLI with Node.js 22, project validation and scenario execution, JSON and JUnit reports, and CI integration.
+- Performance and stability improvements; see the [exact-source CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/50527362212).
+- Local RC3 QA recorded 33 passed, 37 blocked and one not tested. Further GUI, durability, security and end-to-end Git/CLI/Actions acceptance remains tracked in [#33](https://github.com/mehrdadbahrainy/api-studio/issues/33).
+- Windows installers remain unsigned; verify checksums and back up your workspace.
+
+## v0.3.1 — previous development changes
 
 - Clarify that the update check compares stable version numbers (#30).
 - Include the source commit and SHA-256 checksums with Windows CI installers (#30).
@@ -75,4 +83,4 @@ Patch release of the local Windows QA corrections. The previously published v0.2
 
 ## Roadmap (not released)
 
-v0.4.0 plans version-controlled scenario and Collection files, a headless CLI, JUnit reports and GitHub Actions integration. v0.5.0 plans the MCP Server and Connector. See the [product roadmap](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit).
+v0.4.0 is released. v0.5.0 plans the MCP Server and Connector. See the [product roadmap](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit).
