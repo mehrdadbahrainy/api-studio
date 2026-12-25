@@ -49,13 +49,12 @@ fn write_encrypted_workspace(app: tauri::AppHandle, payload: String) -> Result<(
     workspace_file::replace_with_backup(&primary,&backup,payload.as_bytes(),MAX_VAULT_BYTES)
 }
 
-/** Only approved GitHub project resources may open in the user's default browser. */
-#[tauri::command]
-fn open_project_link(app: tauri::AppHandle, url: String) -> Result<(), String> {
+fn is_allowed_project_link(url: &str) -> bool {
     const BASE: &str = "https://github.com/mehrdadbahrainy/api-studio";
     let fixed = [
         BASE.to_string(),
         format!("{BASE}/blob/main/README.md"),
+        format!("{BASE}/blob/main/docs/windows-cli.md"),
         format!("{BASE}/blob/main/QUICKSTART.fa.md"),
         format!("{BASE}/blob/main/CHANGELOG.md"),
         format!("{BASE}/blob/main/LICENSE"),
@@ -68,11 +67,31 @@ fn open_project_link(app: tauri::AppHandle, url: String) -> Result<(), String> {
                 && tag.split('.').count() == 3
                 && tag.split('.').all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
         });
-    if !fixed.iter().any(|known| known == &url) && !release {
+    fixed.iter().any(|known| known == url) || release
+}
+
+/** Only approved GitHub project resources may open in the user's default browser. */
+#[tauri::command]
+fn open_project_link(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    if !is_allowed_project_link(&url) {
         return Err("Unsupported external URL. Only official API Studio project links are allowed.".into());
     }
     app.opener().open_url(url, None::<&str>)
         .map_err(|_| "Could not open the link in the default browser.".to_string())
+}
+
+#[cfg(test)]
+mod project_link_tests {
+    use super::is_allowed_project_link;
+
+    #[test]
+    fn allows_exact_cli_guide_without_other_external_destinations() {
+        let guide = "https://github.com/mehrdadbahrainy/api-studio/blob/main/docs/windows-cli.md";
+        assert!(is_allowed_project_link(guide));
+        assert!(!is_allowed_project_link(&format!("{guide}?redirect=unsafe")));
+        assert!(!is_allowed_project_link("https://example.com/docs/windows-cli.md"));
+        assert!(!is_allowed_project_link("https://github.com/mehrdadbahrainy/api-studio/blob/main/docs/unknown.md"));
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
