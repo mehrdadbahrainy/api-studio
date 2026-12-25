@@ -13,6 +13,7 @@ test('Help/About exposes source, documentation, license, shortcuts and a working
   await expect(modal).toContainText('Installed version');
   await expect(modal.getByRole('link',{name:'Source code on GitHub'})).toHaveAttribute('href','https://github.com/mehrdadbahrainy/api-studio');
   await expect(modal.getByRole('link',{name:'README documentation'})).toHaveAttribute('href',/README\.md$/);
+  await expect(modal.getByRole('link',{name:'Windows CLI guide'})).toHaveAttribute('href','https://github.com/mehrdadbahrainy/api-studio/blob/main/docs/windows-cli.md');
   await expect(modal.getByRole('link',{name:'Persian quickstart guide'})).toHaveAttribute('href',/QUICKSTART\.fa\.md$/);
   await expect(modal.getByRole('link',{name:'Report an issue'})).toHaveAttribute('href',/issues$/);
   await modal.getByRole('button',{name:'Check for updates'}).click();
