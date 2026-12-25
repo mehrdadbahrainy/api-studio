@@ -2,6 +2,7 @@ import { isNewerRelease } from './version-utils';
 /** GitHub release metadata is untrusted. Only this repository's strict stable version tags are linked. */
 export const SOURCE_REPOSITORY = 'https://github.com/mehrdadbahrainy/api-studio';
 export const DOCUMENTATION_URL = SOURCE_REPOSITORY + '/blob/main/README.md';
+export const CLI_GUIDE_URL = SOURCE_REPOSITORY + '/blob/main/docs/windows-cli.md';
 export const PERSIAN_GUIDE_URL = SOURCE_REPOSITORY + '/blob/main/QUICKSTART.fa.md';
 export const CHANGELOG_URL = SOURCE_REPOSITORY + '/blob/main/CHANGELOG.md';
 export const ISSUES_URL = SOURCE_REPOSITORY + '/issues';

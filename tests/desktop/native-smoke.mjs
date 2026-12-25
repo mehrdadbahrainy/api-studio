@@ -304,6 +304,7 @@ async function main() {
   const help=page.getByRole('dialog',{name:'API Studio'});
   await expect(help).toBeVisible();
   await expect(help.getByRole('link',{name:'Source code on GitHub'})).toHaveAttribute('href','https://github.com/mehrdadbahrainy/api-studio');
+  await expect(help.getByRole('link',{name:'Windows CLI guide'})).toHaveAttribute('href','https://github.com/mehrdadbahrainy/api-studio/blob/main/docs/windows-cli.md');
   await expect(help.getByRole('link',{name:'Persian quickstart guide'})).toHaveAttribute('href',/QUICKSTART\.fa\.md$/);
   await help.getByRole('button',{name:'Close Help and About'}).click();
   await expect(help).toBeHidden();

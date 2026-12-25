@@ -18,7 +18,7 @@ import { ResponseMode } from './core/response-viewer';
 import { Folder } from './core/models';
 import {indexWorkspace} from './core/workspace-index';
 import { collectionNavigation, ensureFolderPath, folderBreadcrumb, NavigationItem } from './core/folder-utils';
-import { CHANGELOG_URL, DOCUMENTATION_URL, ISSUES_URL, LICENSE_URL, PERSIAN_GUIDE_URL, SOURCE_REPOSITORY, UpdateStatus } from './core/release-catalog';
+import { CHANGELOG_URL, CLI_GUIDE_URL, DOCUMENTATION_URL, ISSUES_URL, LICENSE_URL, PERSIAN_GUIDE_URL, SOURCE_REPOSITORY, UpdateStatus } from './core/release-catalog';
 import {DialogService} from './shared/dialog/dialog.service';
 import {SharedDialogComponent} from './shared/dialog/shared-dialog.component';
 import {PortableProjectComponent} from './features/portable-project/portable-project.component';
@@ -46,6 +46,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   readonly releasesPage=RELEASES_PAGE;
   readonly sourcePage=SOURCE_REPOSITORY;
   readonly docsPage=DOCUMENTATION_URL;
+  readonly cliGuidePage=CLI_GUIDE_URL;
   readonly persianGuidePage=PERSIAN_GUIDE_URL;
   readonly changelogPage=CHANGELOG_URL;
   readonly issuesPage=ISSUES_URL;
