@@ -50,13 +50,22 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/pulls/38" | jq -e --arg sha "$RUN_SHA" '.merged == true and .base.ref == "main" and .merge_commit_sha == $sha'
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$RUN_SHA" || { echo 'Main advanced; refusing stale release'; exit 1; }
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e --arg sha "$RUN_SHA" --arg repo "$GITHUB_REPOSITORY" --arg attempt "$RUN_ATTEMPT" '.head_sha == $sha and .head_branch == "main" and .head_repository.full_name == $repo and .event == "push" and .path == ".github/workflows/validate.yml" and .status == "completed" and .conclusion == "success" and (.run_attempt | tostring) == $attempt'
-          jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100")"
+          # A runner-only retry may preserve successful jobs from earlier
+          # attempts of this same exact-SHA run. Verify every latest result;
+          # pin package provenance to the successful Windows build's attempt.
+          jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100")"
           for name in 'Fresh install, unit tests, Angular build' 'Real HTTP E2E in Chromium' 'Production Chromium memory baseline' 'Portable Rust storage (ubuntu-latest)' 'Portable Rust storage (macos-latest)' 'Fresh Windows desktop installer build' 'Download installer and native acceptance (msi)' 'Download installer and native acceptance (nsis)'; do
-            echo "$jobs" | jq -e --arg name "$name" '.jobs | any(.name == $name and .conclusion == "success")' >/dev/null
+            echo "$jobs" | jq -e --arg name "$name" '.jobs | map(select(.name == $name)) | length == 1 and .[0].conclusion == "success"' >/dev/null
+          done
+          package_attempt="$(echo "$jobs" | jq -r '.jobs[] | select(.name == "Fresh Windows desktop installer build") | .run_attempt')"
+          [[ "$package_attempt" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid Windows build attempt"; exit 1; }
+          [ "$package_attempt" -le "$RUN_ATTEMPT" ]
+          for name in 'Download installer and native acceptance (msi)' 'Download installer and native acceptance (nsis)'; do
+            echo "$jobs" | jq -e --arg name "$name" --argjson attempt "$package_attempt" '.jobs | any(.name == $name and .conclusion == "success" and .run_attempt >= $attempt)' >/dev/null
           done
           echo "PUBLISH_SHA=$RUN_SHA" >> "$GITHUB_ENV"
           echo "PUBLISH_RUN_ID=$RUN_ID" >> "$GITHUB_ENV"
-          echo "PUBLISH_RUN_ATTEMPT=$RUN_ATTEMPT" >> "$GITHUB_ENV"
+          echo "PUBLISH_PACKAGE_ATTEMPT=$package_attempt" >> "$GITHUB_ENV"
 
       - name: Download and verify exact main CI assets
         if: env.PUBLISH_RUN_ID != ''
@@ -68,7 +77,7 @@ jobs:
           cd release-assets
           test "$(find . -maxdepth 1 -type f | wc -l)" -eq 5
           for file in API.Studio_0.4.1_x64_en-US.msi API.Studio_0.4.1_x64-setup.exe api-studio-cli-windows-x64.zip BUILD-INFO.json SHA256SUMS.txt; do test -f "$file"; done
-          jq -e --arg sha "$PUBLISH_SHA" --arg run "$PUBLISH_RUN_ID" --arg attempt "$PUBLISH_RUN_ATTEMPT" '.schemaVersion == 2 and .version == "0.4.1" and .commit == $sha and (.runId | tostring) == $run and (.runAttempt | tostring) == $attempt and .payloads.msi.installer == "API.Studio_0.4.1_x64_en-US.msi" and .payloads.nsis.installer == "API.Studio_0.4.1_x64-setup.exe" and .payloads.msi.fileVersion == "0.4.1" and .payloads.msi.productVersion == "0.4.1" and .payloads.nsis.fileVersion == "0.4.1" and .payloads.nsis.productVersion == "0.4.1"' BUILD-INFO.json
+          jq -e --arg sha "$PUBLISH_SHA" --arg run "$PUBLISH_RUN_ID" --arg attempt "$PUBLISH_PACKAGE_ATTEMPT" '.schemaVersion == 2 and .version == "0.4.1" and .commit == $sha and (.runId | tostring) == $run and (.runAttempt | tostring) == $attempt and .payloads.msi.installer == "API.Studio_0.4.1_x64_en-US.msi" and .payloads.nsis.installer == "API.Studio_0.4.1_x64-setup.exe" and .payloads.msi.fileVersion == "0.4.1" and .payloads.msi.productVersion == "0.4.1" and .payloads.nsis.fileVersion == "0.4.1" and .payloads.nsis.productVersion == "0.4.1"' BUILD-INFO.json
           sed -i 's/\r$//' SHA256SUMS.txt
           test "$(wc -l < SHA256SUMS.txt)" -eq 3
           for file in API.Studio_0.4.1_x64_en-US.msi API.Studio_0.4.1_x64-setup.exe api-studio-cli-windows-x64.zip; do awk -v file="$file" '$2 == file {n++} END {exit !(n == 1)}' SHA256SUMS.txt; done
