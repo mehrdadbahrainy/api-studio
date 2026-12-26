@@ -168,7 +168,8 @@ export class PortableProjectComponent implements OnDestroy {
       // Validate required external values before asking for execution approval.
       // Do not retain a second runtime workspace while the dialog is open.
       projectRuntime(project,environmentId,name=>this.projectSecretValues[name]);
-      if(!await this.dialogs.confirm('Execute the selected project scenario? Review every endpoint and request first. Requests may modify remote data.','Confirm action','Confirm','Cancel',this.scope.signal) || this.destroyed || !this.projectReviewed || this.projectText!==reviewedText || this.projectRunEnvironment!==environmentId || this.projectRunScenario!==scenarioId)return;
+      const insecure=scenario.steps.some(s=>project.collections.some(c=>c.requests.some(r=>r.id===s.requestId && r.skipTlsVerification===true)));
+      if(!await this.dialogs.confirm('Execute the selected project scenario? Review every endpoint and request first. Requests may modify remote data.'+(insecure?' Warning: at least one request disables SSL certificate verification. Server identity is not verified.':'' ),'Confirm action','Confirm','Cancel',this.scope.signal) || this.destroyed || !this.projectReviewed || this.projectText!==reviewedText || this.projectRunEnvironment!==environmentId || this.projectRunScenario!==scenarioId)return;
       const workspace=projectRuntime(project,environmentId,name=>this.projectSecretValues[name]);
       this.projectRunBusy=true;
       const {controller,release}=this.scope.operation();this.projectRunController=controller;

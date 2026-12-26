@@ -2,6 +2,13 @@
 
 Installer files and SHA-256 checksums remain on [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases). Unreleased fixes below do not modify previously published installers.
 
+## v0.4.1 — Unreleased
+
+- Request-specific SSL certificate verification, enabled by default, with a clear warning when disabled. Saved requests and scenarios retain an explicit opt-out; duplicates, history replays and generated portable templates do not inherit it.
+- Native HTTPS opt-out uses request-local client settings and blocks redirects. CLI requires explicit `--allow-insecure-tls` consent and a per-request isolated connection pool. Browser preview remains secure-only.
+- Add synthetic HTTPS regression coverage for isolation, trusted/untrusted certificates, consent, parsing/persistence and native installed application. See [acceptance details](docs/v0.4.1-tls-verification.md).
+- Includes the post-v0.4.0 native Help/About CLI guide fix from PR #37. No earlier release assets were changed.
+
 ## [v0.4.0](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.0) — Git projects and headless automation
 
 - Portable versioned projects for Git workflows; supply secrets through environment variables rather than committing them.

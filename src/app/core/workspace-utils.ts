@@ -47,6 +47,7 @@ export function parseWorkspace(raw: unknown): Workspace {
     d.bodyMode=bodyModes.has(r.bodyMode)?r.bodyMode:'none';d.body=boundedText(r.body,2_000_000,'Request body');d.formData=cleanRows(r.formData);
     d.authMode=authModes.has(r.authMode)?r.authMode:'none';d.bearerToken=boundedText(r.bearerToken,10000,'Bearer token');
     d.basicUsername=boundedText(r.basicUsername,1000,'Basic username');d.basicPassword=boundedText(r.basicPassword,10000,'Basic password');
+    if (collectionId!==null && r.skipTlsVerification===true) d.skipTlsVerification=true;
     return d;
   };
   // Optional additive folder data keeps all v0.1.x version:1 workspace backups valid.
@@ -125,6 +126,7 @@ function cleanHistoryUrl(input: string): string {
 }
 export function redactHistoryRequest(request: RequestDraft): RequestDraft {
   const safe = copyRequest(request);
+  delete safe.skipTlsVerification; // Replaying history never inherits an insecure opt-out.
   safe.url = cleanHistoryUrl(safe.url);
   safe.bearerToken=''; safe.basicUsername=''; safe.basicPassword=''; safe.authMode='none';
   safe.headers = safe.headers.filter(item => !PRIVATE_FIELD.test(item.key) && !PRIVATE_FIELD.test(item.value));

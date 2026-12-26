@@ -169,3 +169,23 @@ test('stable editor hosts preserve exact method body auth and rows across repeat
  expect(await page.evaluate(()=>{const same=window.qaHosts[0]===document.querySelector('app-request-editor')&&window.qaHosts[1]===document.querySelector('app-response-viewer');delete window.qaHosts;return same;})).toBe(true);
  await expect(page.getByRole('textbox',{name:'Bearer token'})).toHaveValue('fixture-A');
 });
+
+test('browser preview keeps certificate verification secure and exposes an imported opt-out without executing it',async({page})=>{
+  await page.goto('/');
+  const verify=page.getByRole('checkbox',{name:'Verify SSL certificate'});
+  await expect(verify).toBeChecked();await expect(verify).toBeDisabled();
+  await expect(page.getByText('Browser preview always verifies HTTPS certificates.')).toBeVisible();
+  await page.getByRole('button',{name:/Save request/}).click();
+  await expect(page.locator('.toast')).toContainText('Request saved');
+  await page.evaluate(()=>{
+    const key='api-studio.workspace.v1';
+    const raw=JSON.parse(localStorage.getItem(key));raw.collections[0].requests[0].skipTlsVerification=true;
+    localStorage.setItem(key,JSON.stringify(raw));
+  });
+  await page.reload();
+  await expect(verify).not.toBeChecked();
+  await expect(page.getByText('SSL certificate verification disabled for this request.',{exact:false})).toBeVisible();
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('SSL verification can only be disabled in the desktop app or CLI.');
+  await verify.check();await expect(verify).toBeChecked();await expect(verify).toBeDisabled();
+});

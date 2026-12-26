@@ -13,6 +13,7 @@ import {performance} from 'node:perf_hooks';
  */
 import { chromium, expect } from '@playwright/test';
 import { spawn, execFileSync } from 'node:child_process';
+import {createServer as createHttpsServer} from 'node:https';
 import { mkdtempSync, rmSync, mkdirSync, existsSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
@@ -96,6 +97,40 @@ async function realHttpAcceptance(page) {
   await page.getByRole('button',{name:/Save request/}).click();
   await expect(page.locator('.toast')).toContainText('Request saved');
   console.log('PASS: real native HTTP seven methods, full response timing, inert HTML, oversized body and cancellation');
+}
+
+// Exercise the actual Tauri HTTPS path on a loopback-only self-signed fixture.
+async function nativeTlsAcceptance(page) {
+  const calls=[];
+  const server=createHttpsServer({cert:readFileSync(resolve('tests/fixtures/tls/loopback-test-cert.pem')),key:readFileSync(resolve('tests/fixtures/tls/loopback-test-key.pem'))},(req,res)=>{
+    calls.push(req.url);if(req.url==='/redirect'){res.writeHead(302,{location:'/target'});return res.end();}res.end('native-tls-ok');
+  });
+  await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
+  try {
+    const verify=page.getByRole('checkbox',{name:'Verify SSL certificate'});
+    const url=page.getByRole('textbox',{name:'Request URL'});
+    const send=page.getByRole('button',{name:'Send',exact:true});
+    const base='https://127.0.0.1:'+server.address().port;
+    await page.getByRole('combobox',{name:'HTTP method'}).selectOption('GET');
+    await url.fill(base+'/strict');await expect(verify).toBeChecked();await send.click();
+    await expect(page.getByRole('alert')).toBeVisible();if(calls.length)throw Error('Untrusted certificate was accepted by default');
+    await verify.uncheck();await expect(page.locator('.tls-warning')).toBeVisible();
+    await url.fill(base+'/skip');await send.click();
+    await expect(page.locator('.response-code')).toHaveText('native-tls-ok');
+    await url.fill(base+'/redirect');await send.click();
+    await expect(page.locator('.response-metrics')).toContainText('302');
+    if(calls.join(',')!=='/skip,/redirect')throw Error('Insecure TLS redirect was followed');
+    await url.fill(base+'/skip');await page.getByRole('button',{name:/Save request/}).click();
+    await expect(page.locator('.toast')).toContainText('Request saved');
+    await page.reload();await expect(page.locator('.vault-backdrop')).toBeHidden({timeout:30000});
+    await expect(verify).not.toBeChecked();await expect(url).toHaveValue(base+'/skip');
+    await verify.check();await url.fill(base+'/strict');await send.click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    if(calls.join(',')!=='/skip,/redirect')throw Error('TLS opt-out leaked into secure request');
+    await url.fill('http://127.0.0.1:4311/echo');await page.getByRole('button',{name:/Save request/}).click();
+    await expect(page.locator('.toast')).toContainText('Request saved');
+    console.log('PASS: real native HTTPS rejects untrusted certificate, opt-out succeeds, no redirect, save/reopen and re-enable');
+  } finally {server.closeAllConnections();await new Promise(ok=>server.close(ok));}
 }
 
 async function nativeScenarioAcceptance(page) {
@@ -344,6 +379,7 @@ async function main() {
   await expect(page.getByRole('button',{name:'Help and About'})).toBeFocused();
   console.log('PASS: installed dialog owns keyboard focus and blocks hidden HTTP request shortcut');
   await realHttpAcceptance(page);
+  await nativeTlsAcceptance(page);
   await nativeFieldIntegrityAcceptance(page);
   await nativeImportAcceptance(page);
   await nativeScenarioAcceptance(page);

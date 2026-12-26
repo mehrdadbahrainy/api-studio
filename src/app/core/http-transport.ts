@@ -2,13 +2,15 @@ import { isTauri } from '@tauri-apps/api/core';
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
 import { Environment, HttpResult, RequestDraft } from './models';
 import { prepareRequest } from './request-utils';
-import { describeNetworkError } from './network-errors';
+import { describeNetworkError, RequestTransportError } from './network-errors';
 import { executeHeadlessRequest } from './headless-http';
 
 import {readBoundedResponse} from './bounded-response';
 export interface SendOptions { signal?: AbortSignal; timeoutMs?: number; }
 export async function executeRequest(draft: RequestDraft, environment?: Environment, options: SendOptions = {}): Promise<HttpResult> {
   const {url,init} = prepareRequest(draft,environment);
+  const skipTls = draft.skipTlsVerification===true && new URL(url).protocol==='https:';
+  if(skipTls && !isTauri())throw new RequestTransportError('tls','SSL verification can only be disabled in the desktop app or CLI.');
   const start = performance.now();
   const controller = new AbortController();
   const timeoutMs = options.timeoutMs ?? 30_000;
@@ -18,7 +20,7 @@ export async function executeRequest(draft: RequestDraft, environment?: Environm
   if (options.signal?.aborted) controller.abort();
   const timeout = setTimeout(() => {timedOut=true;controller.abort();}, timeoutMs);
   try {
-    return await sendWithController(url, init, controller.signal, start);
+    return await sendWithController(url, init, controller.signal, start, skipTls);
   } catch (error) {
     throw describeNetworkError(error, {cancelled:!!options.signal?.aborted, timedOut, browser:!isTauri()});
   } finally {
@@ -26,15 +28,19 @@ export async function executeRequest(draft: RequestDraft, environment?: Environm
     options.signal?.removeEventListener('abort', onCancel);
   }
 }
-async function sendWithController(url: string, init: RequestInit, signal: AbortSignal, start: number): Promise<HttpResult> {
-  const response = await (isTauri() ? nativeFetch : window.fetch)(url, {...init, signal});
+async function sendWithController(url: string, init: RequestInit, signal: AbortSignal, start: number, skipTls: boolean): Promise<HttpResult> {
+  // Each native fetch creates its own client. Never relax verification globally or follow redirects with this policy.
+  const response = await (isTauri()
+    ? nativeFetch(url, {...init, signal, ...(skipTls ? {danger:{acceptInvalidCerts:true,acceptInvalidHostnames:true},maxRedirections:0} : {})})
+    : window.fetch(url, {...init,signal}));
   return readBoundedResponse(response,signal,start);
 }
 
 /** Portable projects never follow redirects or use ambient browser credentials. */
 export function executePortableRequest(draft: RequestDraft, environment?: Environment, options: SendOptions = {}): Promise<HttpResult> {
-  const sender: typeof fetch = isTauri()
-    ? (input, init) => nativeFetch(input, {...init, maxRedirections: 0})
+  const desktop=isTauri();
+  const sender: typeof fetch = desktop
+    ? (input, init) => nativeFetch(input, {...init, maxRedirections: 0, ...(draft.skipTlsVerification===true && new URL(String(input)).protocol==='https:' ? {danger:{acceptInvalidCerts:true,acceptInvalidHostnames:true}} : {})})
     : (input, init) => window.fetch(input, init);
-  return executeHeadlessRequest(draft, environment, options, sender);
+  return executeHeadlessRequest(draft, environment, options, sender, desktop);
 }

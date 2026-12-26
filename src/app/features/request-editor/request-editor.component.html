@@ -7,6 +7,14 @@
           @if(running){<button type="button" class="send-button stop" (click)="cancel.emit()">Cancel <span aria-hidden="true">■</span></button>}
           @else {<button type="button" class="send-button" (click)="requestSend()">Send <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-arrow-right"></use></svg></button>}
         </div>
+        <div class="tls-settings">
+          <label><input type="checkbox" aria-label="Verify SSL certificate" [checked]="draft.skipTlsVerification!==true"
+            [disabled]="running || (!isDesktop && draft.skipTlsVerification!==true)"
+            (change)="changeTlsVerification($any($event.target).checked)"> Verify SSL certificate</label>
+          @if(draft.skipTlsVerification===true){
+            <p role="status" class="tls-warning">SSL certificate verification disabled for this request. Server identity is not verified. Use only on trusted test systems. Redirects are disabled.</p>
+          } @else if(!isDesktop){<span>Browser preview always verifies HTTPS certificates.</span>}
+        </div>
         <div class="request-toolbar">
           <div class="editor-tabs" role="tablist" aria-label="Request settings">
             <button type="button" (click)="selectTab('params')" [class.active]="editorTab==='params'">Params <span>{{draft.params.length}}</span></button>

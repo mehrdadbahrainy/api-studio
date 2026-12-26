@@ -121,6 +121,8 @@ jobs:
           $stage = New-Item -ItemType Directory -Path cli-package
           Copy-Item cli -Destination $stage.FullName -Recurse
           Copy-Item .cli-dist -Destination $stage.FullName -Recurse
+          New-Item -ItemType Directory -Path (Join-Path $stage.FullName "node_modules") | Out-Null
+          Copy-Item node_modules/undici -Destination (Join-Path $stage.FullName "node_modules") -Recurse
           Copy-Item LICENSE -Destination $stage.FullName
           Copy-Item docs/windows-cli.md -Destination $stage.FullName
           Copy-Item scripts/api-studio.cmd -Destination $stage.FullName

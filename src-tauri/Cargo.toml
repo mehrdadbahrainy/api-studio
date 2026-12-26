@@ -1,6 +1,6 @@
 [package]
 name = "api_studio"
-version = "0.4.0"
+version = "0.4.1"
 description = "Local-first REST API client"
 authors = ["Community contributors"]
 license = "MIT"
@@ -16,7 +16,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-tauri-plugin-http = { version = "2", features = ["unsafe-headers"] }
+tauri-plugin-http = { version = "2", features = ["unsafe-headers", "dangerous-settings"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 serde_json = "1"
