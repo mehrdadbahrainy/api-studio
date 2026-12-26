@@ -63,7 +63,7 @@ function rows(v: unknown, checkPrivate = true): KeyValue[] {
 }
 function request(raw: unknown, collectionId: string): RequestDraft {
   const o = object(raw, ['id','name','method','url','params','headers','bodyMode','body','formData',
-    'authMode','bearerToken','basicUsername','basicPassword'], ['collectionId']);
+    'authMode','bearerToken','basicUsername','basicPassword'], ['collectionId','skipTlsVerification']);
   if ('collectionId' in o && o.collectionId !== collectionId) invalid();
   const url = str(o.url, 16000, true);
   // Reject literal URL userinfo, including in templated hosts. Other arbitrary
@@ -74,7 +74,8 @@ function request(raw: unknown, collectionId: string): RequestDraft {
   credential(bearerToken); credential(basicUsername); credential(basicPassword);
   const authMode = choice(o.authMode, ['none','bearer','basic'] as const);
   if (authMode === 'bearer' && !bearerToken || authMode === 'basic' && (!basicUsername || !basicPassword)) invalid();
-  return { id: id(o.id), collectionId, name: str(o.name,160,true),
+  const skipTlsVerification = 'skipTlsVerification' in o && bool(o.skipTlsVerification);
+  return { ...(skipTlsVerification?{skipTlsVerification:true}:{}), id: id(o.id), collectionId, name: str(o.name,160,true),
     method: choice(o.method,['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS'] as const),
     url, params: rows(o.params), headers: rows(o.headers),
     bodyMode: choice(o.bodyMode,['none','json','text','urlencoded','formdata'] as const),

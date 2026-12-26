@@ -59,3 +59,13 @@ test('broken references, duplicates and folder cycles fail closed',()=>{
     x=>x.folders=[{id:'a',name:'A',parentId:'b'},{id:'b',name:'B',parentId:'a'}]
   ]) {const x=fixture();mutate(x);assert.throws(()=>parse(x));}
 });
+
+test('portable TLS policy defaults to secure, accepts only booleans, and preserves explicit opt-out',()=>{
+  const x=fixture(),r=x.collections[0].requests[0];
+  assert.equal(parse(x).collections[0].requests[0].skipTlsVerification,undefined);
+  r.skipTlsVerification='true';assert.throws(()=>parse(x));
+  r.skipTlsVerification=false;assert.equal(parse(x).collections[0].requests[0].skipTlsVerification,undefined);
+  r.skipTlsVerification=true;const canonical=parse(x);
+  assert.equal(parseProject(serializeProject(canonical)).collections[0].requests[0].skipTlsVerification,true);
+  assert.equal(projectRuntime(canonical,'local',()=> 'synthetic').collections[0].requests[0].skipTlsVerification,true);
+});

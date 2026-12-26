@@ -39,6 +39,7 @@ export function resolveSavedTabIds(workspace:Workspace,prefs:TabPreferences):str
 export function requestIsDirty(draft:RequestDraft,saved:RequestDraft|null,destinationId:string|null):boolean {
   if(!saved)return true;
   if(destinationId!==saved.collectionId)return true;
+  if((draft.skipTlsVerification===true)!==(saved.skipTlsVerification===true))return true;
   for(const key of REQUEST_FIELDS)if(draft[key]!==saved[key])return true;
   return !sameRows(draft.params,saved.params)||!sameRows(draft.headers,saved.headers)||!sameRows(draft.formData,saved.formData);
 }

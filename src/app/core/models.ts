@@ -21,6 +21,8 @@ export interface RequestDraft {
   bearerToken: string;
   basicUsername: string;
   basicPassword: string;
+  /** Missing or false verifies TLS. Only literal true opts out. */
+  skipTlsVerification?: boolean;
 }
 export interface Folder { id:string; name:string; parentId:string|null; }
 export interface Collection { id: string; name: string; requests: RequestDraft[]; folderId?:string|null; }

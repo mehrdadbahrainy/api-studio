@@ -24,3 +24,9 @@ test('template rejects literal credentials and missing scenarios without changin
   assert.throws(()=>scenarioProjectTemplate(w,'missing'),/Select/);
   assert.equal(JSON.stringify(w),before);
 });
+
+test('portable scenario templates never silently inherit an insecure saved TLS policy',()=>{
+  const w=fixture();w.collections[0].requests[0].skipTlsVerification=true;
+  assert.equal(scenarioProjectTemplate(w,'s').collections[0].requests[0].skipTlsVerification,undefined);
+  assert.equal(w.collections[0].requests[0].skipTlsVerification,true);
+});

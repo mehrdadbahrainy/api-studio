@@ -20,6 +20,11 @@ export class RequestEditorComponent {
   changeMethod(method:HttpMethod):void{if(this.methods.includes(method))this.draft.method=method;}
   changeBodyMode(mode:BodyMode):void{if(this.canHaveBody)this.draft.bodyMode=mode;}
   changeAuthMode(mode:AuthMode):void{if(mode==='none'||mode==='bearer'||mode==='basic')this.draft.authMode=mode;}
+  changeTlsVerification(verify:boolean):void{
+    if(this.running)return;
+    if(verify){delete this.draft.skipTlsVerification;return;}
+    if(this.isDesktop)this.draft.skipTlsVerification=true;
+  }
   selectTab(tab:EditorTab):void{this.tabChange.emit(tab);}
   requestSend():void{if(!this.running)this.sendRequested.emit();}
   createRow(items:KeyValue[]):void{if(!addEditableRow(items))this.notice.emit('Row limit reached (200).');}

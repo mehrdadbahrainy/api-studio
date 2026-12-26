@@ -119,7 +119,8 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
     const definition=parseScenarios([this.scenarioDraft!])[0];
     const steps=definition.steps.length;
     const environment=this.activeEnvironment?.name??'No environment';
-    if(!await this.dialogs.confirm('Execute '+steps+' API requests in sequence using '+environment+'? Requests can change server data. Use a safe test environment.','Confirm action','Confirm','Cancel',this.scope.signal) || this.destroyed)return;
+    const insecure=definition.steps.some(s=>this.workspace.collections.some(c=>c.requests.some(r=>r.id===s.requestId && r.skipTlsVerification===true)));
+    if(!await this.dialogs.confirm('Execute '+steps+' API requests in sequence using '+environment+'? Requests can change server data. Use a safe test environment.'+(insecure?' Warning: at least one request disables SSL certificate verification. Server identity is not verified.':'' ),'Confirm action','Confirm','Cancel',this.scope.signal) || this.destroyed)return;
     this.scenarioError='';
     this.scenarioReport=null;
     this.scenarioBusy=true;

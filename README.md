@@ -18,6 +18,12 @@
 
 API Studio is built with **Angular 21 + Tauri 2** and licensed under **MIT**. The verified public installers are **Windows x64 only**; the browser development preview has different storage and network restrictions.
 
+## v0.4.1 — request-specific SSL/TLS verification
+
+In the desktop request editor, **Verify SSL certificate** is enabled by default. Uncheck only for a specific trusted test endpoint with an invalid certificate. This disables server identity verification and shows a persistent warning. Redirects are disabled for insecure HTTPS requests. Saved requests and desktop scenarios retain the explicit setting; new requests, duplicated requests, history replays and generated portable templates verify certificates. Browser preview cannot disable verification.
+
+Portable projects may deliberately specify `"skipTlsVerification": true` on an individual request. CLI execution additionally requires `--allow-insecure-tls` for any selected scenario containing such a request. See [SSL/TLS acceptance and policy](docs/v0.4.1-tls-verification.md). Check [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases) for public installer availability. The v0.4.0 assets remain unchanged.
+
 ## v0.4.0 — Git projects and headless automation
 
 - Portable versioned projects for Git workflows; keep secrets out of Git and supply them through environment variables.

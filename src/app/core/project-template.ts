@@ -10,7 +10,7 @@ export function scenarioProjectTemplate(workspace: Workspace, scenarioId: string
   if (!scenario) throw new Error('Select a saved scenario.');
   const ids = new Set(scenario.steps.map(s => s.requestId));
   const collections = workspace.collections
-    .map(c => ({id:c.id,name:c.name,requests:c.requests.filter(r=>ids.has(r.id))}))
+    .map(c => ({id:c.id,name:c.name,requests:c.requests.filter(r=>ids.has(r.id)).map(r=>{const safe={...r};delete safe.skipTlsVerification;return safe;})}))
     .filter(c => c.requests.length > 0);
   const selected = workspace.environments.find(e=>e.id===workspace.selectedEnvironmentId);
   const variables = (selected?.variables ?? []).filter(v=>v.key.trim()).map((v,index)=>({

@@ -11,8 +11,10 @@ export interface HeadlessOptions { signal?: AbortSignal; timeoutMs?: number; }
  * arbitrary headers or bodies, which must not be forwarded to another origin.
  */
 export async function executeHeadlessRequest(draft: RequestDraft, environment?: Environment,
-  options: HeadlessOptions = {}, fetcher: typeof fetch = globalThis.fetch): Promise<HttpResult> {
+  options: HeadlessOptions = {}, fetcher: typeof fetch = globalThis.fetch, supportsPerRequestTlsOptOut = false): Promise<HttpResult> {
   const {url, init} = prepareRequest(draft, environment);
+  if(draft.skipTlsVerification===true && new URL(url).protocol==='https:' && !supportsPerRequestTlsOptOut)
+    throw new RequestTransportError('tls','SSL verification opt-out is unavailable in this transport.');
   const timeoutMs = options.timeoutMs ?? 30000;
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600000)
     throw new Error('Invalid request timeout.');

@@ -51,7 +51,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   readonly changelogPage=CHANGELOG_URL;
   readonly issuesPage=ISSUES_URL;
   readonly licensePage=LICENSE_URL;
-  readonly version='0.4.0';
+  readonly version='0.4.1';
   readonly collapsedSidebarWidth=COLLAPSED_SIDEBAR_WIDTH;
   vaultLocked=false;
   vaultStarting=false;
@@ -776,6 +776,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   duplicateRequest():void {
     const copy=copyRequest(this.draft);
+    delete copy.skipTlsVerification; // A new request must explicitly opt out.
     copy.id=makeId();copy.name=`${copy.name} copy`;
     this.openDraftTab(copy,null,this.activeCollectionId);
     this.inform('Save this copy to a collection');
@@ -850,7 +851,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   async exportWorkspace():Promise<void> {
     if(this.backgroundBlocked)return;
     this.closePopup();
-    if(!await this.confirmOwned('The backup may include passwords, tokens and API keys in saved requests and environments. Export to a private location?') || this.scope.closed)return;
+    const insecure=this.workspace.collections.some(c=>c.requests.some(r=>r.skipTlsVerification===true));
+    if(!await this.confirmOwned('The backup may include passwords, tokens and API keys in saved requests and environments. Export to a private location?'+(insecure?' Warning: this private backup also preserves requests with SSL certificate verification disabled.':'')) || this.scope.closed)return;
     if(this.scope.closed)return;
     try{exportFile(()=>jsonPayload(this.workspace,'api-studio-workspace.json'));}
     catch(error){this.inform(error instanceof ExportPreparationError?'Could not prepare workspace backup. No workspace data changed.':'Could not start workspace download. No workspace data changed.');}
@@ -879,7 +881,8 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
           : 'Add this Postman environment to your existing workspace? The imported environment will become active. Imported JSON may contain secrets.';
       const original=this.workspace;
       const snapshot=JSON.stringify(original);
-      if(!await this.confirmOwned(prompt,'Confirm workspace import','Confirm import','Cancel import') || this.scope.closed)return;
+      const tlsWarning=native && result.workspace.collections.some(c=>c.requests.some(r=>r.skipTlsVerification===true))?' Warning: this backup contains requests with SSL certificate verification disabled. Continue only if you trust those test endpoints.':'';
+      if(!await this.confirmOwned(prompt+tlsWarning,'Confirm workspace import','Confirm import','Cancel import') || this.scope.closed)return;
       if(this.vaultLocked || this.running || this.scenarioBusy || this.scenarioSaving || original!==this.workspace || snapshot!==JSON.stringify(this.workspace)){
         this.error='Workspace changed during import. Select the file again.';return;
       }
