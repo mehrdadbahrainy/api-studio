@@ -124,12 +124,33 @@ async function nativeTlsAcceptance(page) {
     await expect(page.locator('.toast')).toContainText('Request saved');
     await page.reload();await expect(page.locator('.vault-backdrop')).toBeHidden({timeout:30000});
     await expect(verify).not.toBeChecked();await expect(url).toHaveValue(base+'/skip');
+    // Exercise saved TLS policy through the actual installed Scenario Builder.
+    const requestId=await page.evaluate(async endpoint=>{
+      const raw=await window.__TAURI_INTERNALS__.invoke('read_protected_workspace');
+      return JSON.parse(raw).collections.flatMap(c=>c.requests).find(r=>r.url===endpoint&&r.skipTlsVerification===true)?.id??null;
+    },base+'/skip');
+    if(!requestId)throw Error('Native TLS preference not persisted in the saved request');
+    await page.getByRole('tab',{name:'Scenarios'}).click();
+    await page.getByRole('button',{name:'Create scenario'}).click();
+    const scenario=page.getByRole('dialog',{name:'Scenario Builder'});
+    await scenario.getByRole('textbox',{name:'Scenario name'}).fill('Native TLS smoke');
+    await scenario.getByRole('combobox',{name:'Saved request for step 1'}).selectOption(requestId);
+    await scenario.getByRole('button',{name:'Run scenario'}).click();
+    await expect(page.getByText('Warning: at least one request disables SSL certificate verification.',{exact:false})).toBeVisible();
+    await answerDialog(page);
+    await expect(scenario.getByRole('status',{name:'Scenario test results'})).toContainText('1 Passed',{timeout:30000});
+    await scenario.getByRole('button',{name:'Close',exact:true}).click();
+    await page.getByRole('button',{name:'Delete scenario Native TLS smoke'}).click();
+    await answerDialog(page);
+    await expect(page.getByRole('button',{name:'Open scenario Native TLS smoke'})).toHaveCount(0);
+    await page.getByRole('tab',{name:'Collections'}).click();
+    await expect(url).toHaveValue(base+'/skip');
     await verify.check();await url.fill(base+'/strict');await send.click();
     await expect(page.getByRole('alert')).toBeVisible();
-    if(calls.join(',')!=='/skip,/redirect')throw Error('TLS opt-out leaked into secure request');
+    if(calls.join(',')!=='/skip,/redirect,/skip')throw Error('TLS opt-out leaked into secure request or scenario');
     await url.fill('http://127.0.0.1:4311/echo');await page.getByRole('button',{name:/Save request/}).click();
     await expect(page.locator('.toast')).toContainText('Request saved');
-    console.log('PASS: real native HTTPS rejects untrusted certificate, opt-out succeeds, no redirect, save/reopen and re-enable');
+    console.log('PASS: real native HTTPS rejects untrusted certificate, opt-out succeeds, no redirect, save/reopen, scenario run and re-enable');
   } finally {server.closeAllConnections();await new Promise(ok=>server.close(ok));}
 }
 
