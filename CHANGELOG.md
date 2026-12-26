@@ -2,7 +2,7 @@
 
 Installer files and SHA-256 checksums remain on [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases). Unreleased fixes below do not modify previously published installers.
 
-## v0.4.1 — Unreleased
+## v0.4.1 — request-specific SSL/TLS verification
 
 - Request-specific SSL certificate verification, enabled by default, with a clear warning when disabled. Saved requests and scenarios retain an explicit opt-out; duplicates, history replays and generated portable templates do not inherit it.
 - Native HTTPS opt-out uses request-local client settings and blocks redirects. CLI requires explicit `--allow-insecure-tls` consent and a per-request isolated connection pool. Browser preview remains secure-only.

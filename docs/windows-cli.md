@@ -2,7 +2,7 @@
 
 The Windows installer artifact includes `api-studio-cli-windows-x64.zip` separately from the desktop installers. Verify its SHA256 against SHA256SUMS.txt before extracting. Requires Node.js 22.22 or a compatible supported Node 22 release on PATH; no npm install or source checkout is required. Extract the entire ZIP into a new directory. Run `api-studio.cmd --help` from that directory, or invoke its absolute path. Use `api-studio.cmd validate PROJECT` and `api-studio.cmd run PROJECT --scenario ID --env ID --json REPORT.json --junit REPORT.xml`. Exit codes: 0 success, 1 scenario failure, 2 configuration/input error, 130 cancellation. Windows Ctrl+C acceptance remains pending. Never use real credentials for QA.
 
-## v0.4.1 candidate: request-specific SSL certificate verification
+## v0.4.1: request-specific SSL certificate verification
 
 Requests verify HTTPS certificates by default. To intentionally use a trusted test endpoint whose certificate is invalid, set `"skipTlsVerification": true` in that individual request in a reviewed project file, and run:
 
@@ -10,7 +10,7 @@ Requests verify HTTPS certificates by default. To intentionally use a trusted te
 api-studio.cmd run PROJECT --scenario ID --env ID --allow-insecure-tls
 ```
 
-A warning is printed. The CLI exits 2 without sending a request if a selected scenario has an insecure request and the flag is absent. The flag alone never disables verification. The CLI uses an isolated connection pool for each opted-out request, and redirects remain disallowed. The full ZIP includes the required undici runtime and its license, so do not extract only the command file. Avoid real credentials in this mode. The v0.4.1 candidate is not yet released.
+A warning is printed. The CLI exits 2 without sending a request if a selected scenario has an insecure request and the flag is absent. The flag alone never disables verification. The CLI uses an isolated connection pool for each opted-out request, and redirects remain disallowed. The full ZIP includes the required undici runtime and its license, so do not extract only the command file. Avoid real credentials in this mode. Check [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases) for the public package.
 
 For native desktop acceptance use a disposable Windows VM or separate Windows user with no existing API Studio data. Do not redirect or modify the protected storage implementation. For BUILD-INFO.json schemaVersion 2, select `payloads.msi` or `payloads.nsis` according to the actual installer, verify its `installer` filename against SHA256SUMS.txt, then compare the installed `api_studio.exe` SHA256, size and version to that entry. `buildTreeExecutableSha256` is only the build-tree executable identity, not an installed-file checksum. The build job obtains payload hashes from the actual shipped packages before upload; separate clean Windows install jobs must verify the installed executable before native acceptance. Older schema manifests without independent payload hashes do not establish installed executable identity. Investigate discrepancies rather than assuming equivalence. Keep existing user data untouched. The CLI ZIP is a separate supported distribution, not an installed desktop command.
 

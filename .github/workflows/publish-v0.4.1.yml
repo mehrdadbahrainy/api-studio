@@ -1,0 +1,111 @@
+name: Publish verified API Studio v0.4.1
+on:
+  workflow_run:
+    workflows: ['CI - install, test, build and desktop packaging']
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: publish-v0.4.1
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  publish:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.event == 'push' }}
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verify exact approved PR merge and successful main CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          version="$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$RUN_SHA" --jq '.content' | base64 -d | jq -r '.version')"
+          if [ "$version" != '0.4.1' ]; then echo "Not v0.4.1 source ($version); skipping"; exit 0; fi
+          # Never replace an existing release or tag. A draft means a previous
+          # publication needs review, not permission to replace uploaded assets.
+          existing="$(gh release view v0.4.1 --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease 2>/dev/null || true)"
+          if [ -n "$existing" ]; then
+            if jq -e '.isDraft == false and .isPrerelease == false' <<< "$existing" >/dev/null; then
+              echo 'Stable v0.4.1 already exists; no replacement'; exit 0
+            fi
+            echo 'Existing draft or prerelease requires review'; exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.4.1" >/dev/null 2>&1; then
+            echo 'Unexpected existing v0.4.1 tag'; exit 1
+          fi
+          # PR #38 is the explicitly approved v0.4.1 source. A later main
+          # commit may have the same version string but is not this release.
+          gh api "repos/$GITHUB_REPOSITORY/pulls/38" | jq -e --arg sha "$RUN_SHA" '.merged == true and .base.ref == "main" and .merge_commit_sha == $sha'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$RUN_SHA" || { echo 'Main advanced; refusing stale release'; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e --arg sha "$RUN_SHA" --arg repo "$GITHUB_REPOSITORY" --arg attempt "$RUN_ATTEMPT" '.head_sha == $sha and .head_branch == "main" and .head_repository.full_name == $repo and .event == "push" and .path == ".github/workflows/validate.yml" and .status == "completed" and .conclusion == "success" and (.run_attempt | tostring) == $attempt'
+          jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100")"
+          for name in 'Fresh install, unit tests, Angular build' 'Real HTTP E2E in Chromium' 'Production Chromium memory baseline' 'Portable Rust storage (ubuntu-latest)' 'Portable Rust storage (macos-latest)' 'Fresh Windows desktop installer build' 'Download installer and native acceptance (msi)' 'Download installer and native acceptance (nsis)'; do
+            echo "$jobs" | jq -e --arg name "$name" '.jobs | any(.name == $name and .conclusion == "success")' >/dev/null
+          done
+          echo "PUBLISH_SHA=$RUN_SHA" >> "$GITHUB_ENV"
+          echo "PUBLISH_RUN_ID=$RUN_ID" >> "$GITHUB_ENV"
+          echo "PUBLISH_RUN_ATTEMPT=$RUN_ATTEMPT" >> "$GITHUB_ENV"
+
+      - name: Download and verify exact main CI assets
+        if: env.PUBLISH_RUN_ID != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$PUBLISH_RUN_ID" --repo "$GITHUB_REPOSITORY" --name api-studio-windows-installers --dir release-assets
+          cd release-assets
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 5
+          for file in API.Studio_0.4.1_x64_en-US.msi API.Studio_0.4.1_x64-setup.exe api-studio-cli-windows-x64.zip BUILD-INFO.json SHA256SUMS.txt; do test -f "$file"; done
+          jq -e --arg sha "$PUBLISH_SHA" --arg run "$PUBLISH_RUN_ID" --arg attempt "$PUBLISH_RUN_ATTEMPT" '.schemaVersion == 2 and .version == "0.4.1" and .commit == $sha and (.runId | tostring) == $run and (.runAttempt | tostring) == $attempt and .payloads.msi.installer == "API.Studio_0.4.1_x64_en-US.msi" and .payloads.nsis.installer == "API.Studio_0.4.1_x64-setup.exe" and .payloads.msi.fileVersion == "0.4.1" and .payloads.msi.productVersion == "0.4.1" and .payloads.nsis.fileVersion == "0.4.1" and .payloads.nsis.productVersion == "0.4.1"' BUILD-INFO.json
+          sed -i 's/\r$//' SHA256SUMS.txt
+          test "$(wc -l < SHA256SUMS.txt)" -eq 3
+          for file in API.Studio_0.4.1_x64_en-US.msi API.Studio_0.4.1_x64-setup.exe api-studio-cli-windows-x64.zip; do awk -v file="$file" '$2 == file {n++} END {exit !(n == 1)}' SHA256SUMS.txt; done
+          sha256sum --strict -c SHA256SUMS.txt
+
+      - name: Stage v0.4.1 as draft and verify uploaded assets
+        if: env.PUBLISH_RUN_ID != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$PUBLISH_SHA" || { echo 'Main advanced; refusing stale publication'; exit 1; }
+          cat > RELEASE_NOTES.md <<'NOTES'
+          # API Studio v0.4.1
+
+          - Request-specific SSL/TLS certificate verification, enabled by default.
+          - Explicit opt-out and warning for trusted test endpoints with invalid certificates; no insecure redirects or global TLS bypass.
+          - Saved requests and desktop scenarios retain their explicit policy. New requests, duplicates, history replays and generated portable project templates use secure defaults.
+          - Portable CLI requires explicit per-request opt-out and the --allow-insecure-tls flag; each insecure request uses an isolated connection pool.
+          - Includes native Help/About CLI guide discovery correction and additional regression coverage.
+
+          The Windows x64 MSI and NSIS installers and standalone CLI are unsigned. Verify SHA256SUMS.txt and back up your workspace before upgrading. All eight CI jobs, including both real installed Windows package acceptance gates, passed on the exact released main commit. Browser preview does not support the insecure setting. This is for controlled test systems only, not production credentials. Separate owner/personal-profile acceptance and older issue #33 remain tracked independently.
+          NOTES
+          gh release create v0.4.1 release-assets/API.Studio_0.4.1_x64_en-US.msi release-assets/API.Studio_0.4.1_x64-setup.exe release-assets/api-studio-cli-windows-x64.zip release-assets/BUILD-INFO.json release-assets/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$PUBLISH_SHA" --title 'API Studio v0.4.1' --notes-file RELEASE_NOTES.md --draft
+          gh release view v0.4.1 --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName,assets | jq -e '.isDraft == true and .isPrerelease == false and .tagName == "v0.4.1" and ([.assets[].name] | sort) == (["API.Studio_0.4.1_x64_en-US.msi","API.Studio_0.4.1_x64-setup.exe","api-studio-cli-windows-x64.zip","BUILD-INFO.json","SHA256SUMS.txt"] | sort)'
+          gh release download v0.4.1 --repo "$GITHUB_REPOSITORY" --dir uploaded-assets
+          for file in API.Studio_0.4.1_x64_en-US.msi API.Studio_0.4.1_x64-setup.exe api-studio-cli-windows-x64.zip BUILD-INFO.json SHA256SUMS.txt; do cmp "release-assets/$file" "uploaded-assets/$file"; done
+          (cd uploaded-assets && sha256sum --strict -c SHA256SUMS.txt)
+
+      - name: Publish only the fully verified draft
+        if: env.PUBLISH_RUN_ID != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$PUBLISH_SHA" || { echo 'Main advanced; draft preserved without public publication'; exit 1; }
+          gh release edit v0.4.1 --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view v0.4.1 --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName,assets,url | jq -e '.isDraft == false and .isPrerelease == false and .tagName == "v0.4.1" and ([.assets[].name] | sort) == (["API.Studio_0.4.1_x64_en-US.msi","API.Studio_0.4.1_x64-setup.exe","api-studio-cli-windows-x64.zip","BUILD-INFO.json","SHA256SUMS.txt"] | sort)'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.4.1" --jq '.object.sha')" = "$PUBLISH_SHA"
+          echo "Published v0.4.1 from exact verified main SHA $PUBLISH_SHA"

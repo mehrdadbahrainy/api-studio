@@ -26,14 +26,15 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
-          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
-          test "$main_sha" = "$RUN_SHA" || { echo "Not publishing stale main commit"; exit 1; }
+          # Version-specific historical publisher: a different patch is not an error.
           file="$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$RUN_SHA" --jq '.content' | base64 -d)"
           version="$(echo "$file" | jq -r '.version')"
           if [ "$version" != '0.3.0' ]; then
-            echo "Not the v0.3.0 source commit ($version)"
-            exit 1
+            echo "Not the v0.3.0 source commit ($version); skipping"
+            exit 0
           fi
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
+          test "$main_sha" = "$RUN_SHA" || { echo "Not publishing stale main commit"; exit 1; }
           if gh release view v0.3.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'v0.3.0 was already published; no replacement will be attempted'
             exit 0
