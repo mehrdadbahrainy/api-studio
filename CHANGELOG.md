@@ -2,12 +2,13 @@
 
 Installer files and SHA-256 checksums remain on [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases). Unreleased fixes below do not modify previously published installers.
 
-## v0.4.1 — request-specific SSL/TLS verification
+## [v0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1) — request-specific SSL/TLS verification — 2026-12-27
 
 - Request-specific SSL certificate verification, enabled by default, with a clear warning when disabled. Saved requests and scenarios retain an explicit opt-out; duplicates, history replays and generated portable templates do not inherit it.
 - Native HTTPS opt-out uses request-local client settings and blocks redirects. CLI requires explicit `--allow-insecure-tls` consent and a per-request isolated connection pool. Browser preview remains secure-only.
 - Add synthetic HTTPS regression coverage for isolation, trusted/untrusted certificates, consent, parsing/persistence and native installed application. See [acceptance details](docs/v0.4.1-tls-verification.md).
 - Includes the post-v0.4.0 native Help/About CLI guide fix from PR #37. No earlier release assets were changed.
+- Stable release from exact main source `880b37626fc1daf905a613e0b001f25b7080bd35`. [CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52025703079) passed all 8 jobs; real MSI and NSIS TLS acceptance and [verified publication](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52030447030) succeeded. All five public release asset digests match the independently verified main build.
 
 ## [v0.4.0](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.0) — Git projects and headless automation
 
@@ -92,7 +93,7 @@ Patch release of the local Windows QA corrections. The previously published v0.2
 
 ## Roadmap (not released)
 
-v0.4.0 is released. v0.5.0 plans the MCP Server and Connector. See the [product roadmap](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit).
+v0.4.1 is released. v0.4.2 plans bidirectional cURL conversion; v0.5.0 plans the MCP Server and Connector. See the [product roadmap](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit).
 
 
 ### Post-release acceptance evidence (2026-12-19)
