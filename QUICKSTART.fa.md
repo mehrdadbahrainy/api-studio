@@ -6,12 +6,16 @@
 
 نسخه 0.4.1 در ۲۷ دسامبر ۲۰۲۶ منتشر شد. اعتبارسنجی گواهی SSL/TLS به صورت پیش‌فرض فعال است و در صورت نیاز فقط برای یک درخواست مشخص در محیط آزمایشی با هشدار می‌توان آن را غیرفعال کرد. [هر ۸ مرحله CI نسخه منتشرشده](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52025703079) و [فرایند انتشار و بررسی checksum](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52030447030) موفق بودند.
 
+[فهرست مستندات](docs/README.md) | [راهنمای جامع فارسی (نصب، کار با رابط، امنیت و رفع اشکال)](docs/user-guide.fa.md) | [فرمت پروژه و نمونه CI](docs/project-format.md#fa) | [راهنمای CLI](docs/windows-cli.md#fa) | [نقشه راه](docs/roadmap.md)
+
 ## دانلود و نصب
 
 در صفحه [آخرین نسخه منتشرشده](https://github.com/mehrdadbahrainy/api-studio/releases/latest) فایل‌های زیر را دریافت کنید:
 
 - فایل `*_x64-setup.exe` — نصب‌کننده EXE
 - فایل `*_x64_en-US.msi` — نصب‌کننده MSI
+- `api-studio-cli-windows-x64.zip` — اجرای مستقل CLI بدون نصب دسکتاپ
+- `BUILD-INFO.json` — مشخصات ساخت، نسخه و SHA
 - `SHA256SUMS.txt` — بررسی صحت فایل دانلودشده
 
 فایل‌های نصب هنوز امضای دیجیتال ندارند و ممکن است ویندوز هشدار ناشر ناشناس نمایش دهد. نسخه قدیمی Preview یعنی v0.1.1 برای نصب جدید توصیه نمی‌شود.
@@ -119,13 +123,15 @@ HTTP واقعی روی localhost، آزمون‌های مرورگر و موار�
 پیش‌نیازها: Node.js 22.12 به بالا، Rust پایدار و پیش‌نیازهای Tauri 2.
 
 ```bash
-npm install --no-audit --no-fund
+npm ci --no-audit --no-fund
 npm run desktop:dev
 npm run test:core
 npm run test:cli
 npm run typecheck
 npm run build
+npx playwright install chromium
 npm run test:e2e
+npm run test:memory
 npm run desktop:build
 ```
 
@@ -141,7 +147,7 @@ npm run desktop:build
 
 در فایل پروژه قابل انتقال می‌توان به صورت آگاهانه `"skipTlsVerification": true` را فقط در درخواست مورد نظر درج کرد. برای اجرای CLI سناریوی حاوی چنین درخواستی، گزینه `--allow-insecure-tls` نیز لازم است. این گزینه تنظیم سایر درخواست‌ها را تغییر نمی‌دهد. برای راهنمای کامل فایل [SSL/TLS](docs/v0.4.1-tls-verification.md) را ببینید. بسته‌های رسمی [نسخه 0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1) با SHA256 منتشر شده‌اند. آزمون نصب واقعی هر دو نصاب و تنظیم TLS در [CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52025703079) تایید شده است.
 
-Scenario Runner بدون اسکریپت از v0.3.0 در دسترس است. پروژه‌های قابل نسخه‌بندی، اجرای مستقل CLI و گزارش‌های JSON و JUnit در v0.4.0 منتشر شده‌اند و CLI در GitHub Actions قابل استفاده است. MCP Server و Connector برای v0.5.0 برنامه‌ریزی شده‌اند.
+Scenario Runner بدون اسکریپت از v0.3.0 در دسترس است. پروژه‌های قابل نسخه‌بندی، اجرای مستقل CLI و گزارش‌های JSON و JUnit در v0.4.0 منتشر شده‌اند و CLI در GitHub Actions قابل استفاده است. تبدیل دوطرفه cURL برای v0.4.2 و MCP Server و Connector برای v0.5.0 برنامه‌ریزی شده‌اند و هنوز در نسخه فعلی پیاده‌سازی نشده‌اند.
 
 برای پیگیری تغییرات [CHANGELOG](CHANGELOG.md)، [README انگلیسی](README.md) و [نقشه راه](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit) را ببینید. برای گزارش باگ یا پیشنهاد، از [GitHub Issues](https://github.com/mehrdadbahrainy/api-studio/issues) استفاده کنید.
 

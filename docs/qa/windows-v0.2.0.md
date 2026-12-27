@@ -1,5 +1,8 @@
 # Windows v0.2.0 QA — 2026-11-20
 
+> **Historical record.** Dates, proposed work, pending gates and failures below describe the named checkpoint, not the current stable release. See the [documentation index](../README.md) and [v0.4.1 release evidence](../v0.4.1-tls-verification.md). Original outcomes are preserved.
+
+
 ## Test Summary
 
 Published source/tag: `5995c32ee00415fd8b23f43146784ff6b87cf67a` / `v0.2.0`.

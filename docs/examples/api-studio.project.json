@@ -1,0 +1,169 @@
+{
+  "format": "api-studio-project",
+  "version": 1,
+  "collections": [
+    {
+      "id": "orders",
+      "name": "Synthetic order flow",
+      "requests": [
+        {
+          "id": "login",
+          "name": "Login",
+          "method": "POST",
+          "url": "{{baseUrl}}/scenario/login",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "none",
+          "bearerToken": "",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "create",
+          "name": "Create order",
+          "method": "POST",
+          "url": "{{baseUrl}}/scenario/orders",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "bearer",
+          "bearerToken": "{{token}}",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "read",
+          "name": "Read order",
+          "method": "GET",
+          "url": "{{baseUrl}}/scenario/orders/{{orderId}}",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "bearer",
+          "bearerToken": "{{token}}",
+          "basicUsername": "",
+          "basicPassword": ""
+        },
+        {
+          "id": "patch",
+          "name": "Ship order",
+          "method": "PATCH",
+          "url": "{{baseUrl}}/scenario/orders/{{orderId}}",
+          "params": [],
+          "headers": [],
+          "bodyMode": "none",
+          "body": "",
+          "formData": [],
+          "authMode": "bearer",
+          "bearerToken": "{{token}}",
+          "basicUsername": "",
+          "basicPassword": ""
+        }
+      ]
+    }
+  ],
+  "folders": [],
+  "environments": [
+    {
+      "id": "local",
+      "name": "Local fixture",
+      "variables": [
+        {
+          "id": "base",
+          "enabled": true,
+          "key": "baseUrl",
+          "source": "public",
+          "value": "http://127.0.0.1:4311"
+        }
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "flow",
+      "name": "Synthetic 4-step order flow",
+      "stopOnFailure": true,
+      "steps": [
+        {
+          "id": "step-login",
+          "requestId": "login",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 200
+            }
+          ],
+          "extractions": [
+            {
+              "source": "json",
+              "path": "$.token",
+              "variable": "token",
+              "secret": true
+            }
+          ]
+        },
+        {
+          "id": "step-create",
+          "requestId": "create",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 201
+            }
+          ],
+          "extractions": [
+            {
+              "source": "json",
+              "path": "$.id",
+              "variable": "orderId"
+            }
+          ]
+        },
+        {
+          "id": "step-read",
+          "requestId": "read",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 200
+            },
+            {
+              "kind": "json-equals",
+              "path": "$.state",
+              "expected": "placed"
+            },
+            {
+              "kind": "header-contains",
+              "name": "x-test-server",
+              "expected": "api-studio"
+            }
+          ],
+          "extractions": []
+        },
+        {
+          "id": "step-patch",
+          "requestId": "patch",
+          "assertions": [
+            {
+              "kind": "status-equals",
+              "expected": 200
+            },
+            {
+              "kind": "json-equals",
+              "path": "$.state",
+              "expected": "shipped"
+            }
+          ],
+          "extractions": []
+        }
+      ]
+    }
+  ]
+}

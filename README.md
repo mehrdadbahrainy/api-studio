@@ -6,6 +6,10 @@
 
 **[Download latest Windows x64 release](https://github.com/mehrdadbahrainy/api-studio/releases/latest)** · **[راهنمای فارسی](QUICKSTART.fa.md)** · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/mehrdadbahrainy/api-studio/issues)
 
+## Documentation
+
+[Full documentation index](docs/README.md) · [Desktop user guide](docs/user-guide.md) · [راهنمای جامع فارسی](docs/user-guide.fa.md) · [Portable project contract and runnable example](docs/project-format.md) · [Windows CLI](docs/windows-cli.md) · [Security](SECURITY.md) · [Roadmap](docs/roadmap.md).
+
 ## What you can do
 
 - **Send REST requests:** GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS; headers, query parameters, JSON, plain text, URL-encoded and text-only multipart bodies.
@@ -75,18 +79,18 @@ These changes are a backwards-compatible corrective release, not a change to the
 - **Multiple request tabs:** keep several requests open, with independent drafts and response views, unsaved change indicators, Save/Discard/Cancel on close and recovery of saved tabs after restart.
 - **Collection folders:** create nested folders, move Collections without changing their requests, and move a saved request to another Collection using **Save to / Move**. Imported Postman folders are represented as navigable folders without changing the original JSON backup version.
 - **Response inspection:** choose Formatted or Raw for JSON, XML, HTML or text, with inert text-only markup, a large-response preview limit, Copy and Save Response. Raw downloads are plaintext and may contain secrets.
-- **Help & About:** in-app quickstart, links to GitHub source, README, Persian guide, changelog, issues and MIT license.
+- **Help & About:** in-app quickstart, links to GitHub source, README, Windows CLI guide, Persian guide, changelog, issues and MIT license.
 - **Update notifications:** checks GitHub Releases on desktop startup and on demand, shows the installed and latest stable version, and opens the official release in your browser. **No automatic installer download or silent update.**
 
 ## Install and get started
 
-1. Download the **EXE** or **MSI** from [the latest stable release](https://github.com/mehrdadbahrainy/api-studio/releases/latest). Compare the installer hash with `SHA256SUMS.txt` if needed.
+1. Download the **EXE** or **MSI** from [the latest stable release](https://github.com/mehrdadbahrainy/api-studio/releases/latest). Verify the installer hash against `SHA256SUMS.txt` before installing; [installation and troubleshooting details](docs/user-guide.md#install-update-and-uninstall).
 2. Open API Studio. A new installation on Windows starts without a separate app password.
 3. Open the **Getting started** collection and send the sample request, or choose a method and URL of your own.
 4. Save a request to a collection. Use the chevron on the collection heading to collapse/expand; drag the splitter at the sidebar edge to resize, or use the panel toggle to compact it.
 5. From **Workspace actions**, import a Postman Collection/Environment JSON or export a private API Studio backup.
 
-Shortcuts: `Ctrl+Enter` to send, `Ctrl+S` to save, `Ctrl+N` for a new request. The sidebar splitter also supports Arrow, Home and End keys.
+Shortcuts: `Ctrl+Enter` to send, `Ctrl+S` to save, `Ctrl+N` for a new request, and `Ctrl+W` to close a tab. The sidebar splitter also supports Arrow, Home and End keys.
 
 **Older installations:** upgrading from the encrypted v0.1.2 workspace requires the previous passphrase once for migration. Keep a private backup before upgrades. The v0.1.1 Stronghold preview is not automatically migrated.
 
@@ -104,14 +108,16 @@ Shortcuts: `Ctrl+Enter` to send, `Ctrl+S` to save, `Ctrl+N` for a new request. T
 Requirements: Node.js 22.12+ (22.22+ recommended), Rust stable, and [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ```bash
-npm install --no-audit --no-fund
+npm ci --no-audit --no-fund
 npm run desktop:dev      # Native desktop development
 npm start                # Browser preview (CORS + localStorage limitations)
 npm run test:core
 npm run test:cli
 npm run typecheck
 npm run build
+npx playwright install chromium
 npm run test:e2e
+npm run test:memory      # Run after npm run build
 npm run desktop:build    # Build target-platform installers
 ```
 
@@ -125,13 +131,13 @@ storage simulations and outstanding native acceptance. Unreleased source fixes
 do not change the existing v0.2.0 installer. Requests currently run one at a time;
 finish or cancel an active request before switching tabs.
 
-Every stable release is gated on full unit/typecheck/Angular build, Chromium HTTP and UI E2E, a real Windows installer build and installed MSI/WebView2 startup, migration, restart and uninstall acceptance. The publisher reuses **the exact passing main commit's installers**, generates SHA256SUMS and never overwrites an existing release. [v0.1.4 release evidence](https://github.com/mehrdadbahrainy/api-studio/actions/runs/44063915754) is retained as history. Automated tests cannot prove compatibility on every Windows machine.
+The v0.4.1 gate has eight jobs: fresh locked dependencies/core/CLI/typecheck/Angular build, real Chromium HTTP E2E, Chromium memory, portable Rust storage Linux and macOS, Windows installer build, and both actual MSI and NSIS install/WebView2/storage/restart/uninstall acceptance. The version-specific publisher reuses **the exact passing main commit's installers and CLI**, verifies BUILD-INFO.json and SHA256SUMS.txt, stages a draft, byte-compares uploaded assets, then publishes only verified public assets. Existing releases/tags are never overwritten. [v0.4.1 CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52025703079), [publisher](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52030447030). [v0.1.4 release evidence](https://github.com/mehrdadbahrainy/api-studio/actions/runs/44063915754) is retained as history. Automated tests cannot prove compatibility on every Windows machine.
 
 ## What's next?
 
-The v0.3.0 Scenario Runner provides the shared execution engine. Git-friendly projects, the standalone Windows x64 CLI, and JSON/JUnit reports shipped in v0.4.0; CI workflows can invoke the CLI. MCP Server and Connector remain planned for v0.5.0.
+The v0.3.0 Scenario Runner provides the shared execution engine. Git-friendly projects, the standalone Windows x64 CLI, and JSON/JUnit reports shipped in v0.4.0; CI workflows can invoke the CLI. Bidirectional cURL conversion is planned for v0.4.2; MCP Server and Connector remain planned for v0.5.0. Neither is implemented in v0.4.1.
 
-See the [product roadmap](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit), [CHANGELOG](CHANGELOG.md), and [CONTRIBUTING](CONTRIBUTING.md). Suggestions and bug reports are welcome via [GitHub Issues](https://github.com/mehrdadbahrainy/api-studio/issues).
+See the [repository roadmap](docs/roadmap.md), [owner planning document](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit), [CHANGELOG](CHANGELOG.md), and [CONTRIBUTING](CONTRIBUTING.md). Suggestions and bug reports are welcome via [GitHub Issues](https://github.com/mehrdadbahrainy/api-studio/issues).
 
 ## License
 

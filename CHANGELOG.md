@@ -1,6 +1,6 @@
 # Changelog
 
-Installer files and SHA-256 checksums remain on [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases). Unreleased fixes below do not modify previously published installers.
+Installer files and SHA-256 checksums remain on [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases). Source/documentation changes never modify previously published installers. [Documentation index](docs/README.md) · [Roadmap](docs/roadmap.md).
 
 ## [v0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1) — request-specific SSL/TLS verification — 2026-12-27
 

@@ -1,5 +1,8 @@
 # Native process ancestry census recovery
 
+> **Historical record.** Dates, proposed work, pending gates and failures below describe the named checkpoint, not the current stable release. See the [documentation index](README.md) and [v0.4.1 release evidence](v0.4.1-tls-verification.md). Original outcomes are preserved.
+
+
 Commit 65 CI #198 failed at the first native process sample after startup passed. The previous validator emitted only "Invalid native process ancestry", so the exact missing-parent/cycle/newer-parent condition is unknown. No valid native sample or memory artifact was produced. Performance #10 was still executing at the time of review.
 
 Preserve all ownership and metric checks. Add structured diagnostics for missing parent, cycle and newer-parent failures; only the last case may warrant a second fresh census (possible PID reuse or non-atomic observation). A retry must pass the complete original validation; never accept an invalid ancestry, exclude processes silently, alter timestamp comparison, substitute missing metrics, or retry arbitrary exceptions. Existing two-attempt total budget applies to both timeout and unstable ancestry. Missing parent, cycle, invalid metrics, malformed JSON and other failures remain immediate failures. Log only PID, parent PID, kind and process start time for implicated nodes, never command lines. Two new unit tests verify recovery, exhaustion, and fail-closed paths. Root cause remains unconfirmed. Persistent stale ancestry may still fail and require a more precise owned-process identity model. No production changes. Do not select an offscreen candidate until geometry and performance reports are available.
