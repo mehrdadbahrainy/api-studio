@@ -33,6 +33,7 @@ import { exportFile,jsonPayload,ExportPreparationError } from './core/download';
 import { addHistory, parseWorkspace, MAX_COLLECTIONS, MAX_REQUESTS, MAX_ENVIRONMENTS } from './core/workspace-utils';
 import { parseImportedJson } from './core/import-json';
 import { addEditableRow, removeEditableRow, RequestValidationError } from './core/request-utils';
+import { captureCurlSource, CurlConversionError, CurlImportResult, CurlSource, draftCurlSource, importCurl, MAX_CURL_CHARS, renderCurl } from './core/curl';
 import { RequestTransportError } from './core/network-errors';
 import { AuthMode, BodyMode, Collection, EditorTab, Environment, HistoryEntry, HttpMethod, HttpResult, KeyValue, RequestDraft, ResponseTab, Workspace, copyRequest, freshRequest, initialWorkspace, makeId, row } from './core/models';
 
@@ -51,7 +52,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   readonly changelogPage=CHANGELOG_URL;
   readonly issuesPage=ISSUES_URL;
   readonly licensePage=LICENSE_URL;
-  readonly version='0.4.1';
+  readonly version='0.4.2';
   readonly collapsedSidebarWidth=COLLAPSED_SIDEBAR_WIDTH;
   vaultLocked=false;
   vaultStarting=false;
@@ -114,6 +115,102 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     if(this.running||this.backgroundBlocked)return;
     if(await this.confirmOwned('Clear responses from all open tabs? Saved requests and drafts will not change.') && !this.scope.closed)this.tabStore.clearResponses();
   }
+  curlDialog:'import'|'export'|null=null;
+  curlInput='';
+  curlParsed:CurlImportResult|null=null;
+  curlError='';
+  curlPreview='';
+  curlIncludeValues=false;
+  curlSourceChoice:'current'|'last'='current';
+  private curlSource:CurlSource|null=null;
+  curlCopying=false;
+  get hasLastCurl():boolean{return this.tabStore.current.lastCurl!==null;}
+  get curlInsecure():boolean{return this.curlSource?.skipTlsVerification===true;}
+  get canCopyCurl():boolean{return !!this.curlSource&&this.curlIncludeValues&&!!this.curlPreview&&!this.curlCopying;}
+  openCurlImport():void{
+    if(this.scope.closed||this.backgroundBlocked||this.running)return;
+    this.closeCurlDialog();this.curlDialog='import';
+  }
+  private rejectCurlOverflow(field:HTMLTextAreaElement):void{
+    // Reject the whole edit, not a valid command prefix. Native maxlength
+    // truncation would hide a forbidden suffix before the parser can see it.
+    field.value='';this.curlInput='';this.curlParsed=null;
+    this.curlError='cURL text exceeds the 100,000 character limit. Nothing was imported.';
+  }
+  editCurlInput(event:Event):void{
+    if(this.curlDialog!=='import')return;
+    const field=event.target as HTMLTextAreaElement;
+    if(field.value.length>MAX_CURL_CHARS){this.rejectCurlOverflow(field);return;}
+    this.curlInput=field.value;this.curlParsed=null;this.curlError='';
+  }
+  pasteCurlInput(event:ClipboardEvent):void{
+    if(this.curlDialog!=='import'||!event.clipboardData)return;
+    const field=event.target as HTMLTextAreaElement;
+    const added=event.clipboardData.getData('text/plain').length;
+    if(field.value.length-(field.selectionEnd-field.selectionStart)+added>MAX_CURL_CHARS){
+      event.preventDefault();this.rejectCurlOverflow(field);
+    }
+  }
+  dropCurlInput(event:DragEvent):void{
+    if(this.curlDialog!=='import'||!event.dataTransfer)return;
+    const field=event.target as HTMLTextAreaElement;
+    if(event.dataTransfer.files.length){
+      event.preventDefault();field.value='';this.curlInput='';this.curlParsed=null;
+      this.curlError='Drop literal cURL text only; files are not read.';return;
+    }
+    // A native drop can insert at a different cursor location. Conservatively
+    // bound the entire possible insertion; the input handler also checks the
+    // actual resulting field without any browser truncation.
+    const added=event.dataTransfer.getData('text/plain').length;
+    if(field.value.length+added>MAX_CURL_CHARS){
+      event.preventDefault();this.rejectCurlOverflow(field);
+    }
+  }
+  parseCurlInput():void{
+    if(this.curlDialog!=='import')return;
+    this.curlParsed=null;this.curlError='';
+    try{this.curlParsed=importCurl(this.curlInput);}
+    catch(e){this.curlError=e instanceof CurlConversionError?e.message:'Could not parse the cURL text.';}
+  }
+  applyCurlImport():void{
+    if(this.curlDialog!=='import'||!this.curlParsed||this.scope.closed||this.running||this.vaultLocked)return;
+    if(this.requestTabs.length>=MAX_EDITOR_TABS){this.curlError='Close a request tab before importing (12 tab limit).';return;}
+    const draft=this.curlParsed.draft;
+    this.closeCurlDialog();
+    this.openDraftTab(draft,null,this.workspace.collections[0]?.id??null);
+    this.inform('Imported into a new unsaved request. Nothing was sent.');
+  }
+  openCurlExport():void{
+    if(this.scope.closed||this.backgroundBlocked||this.running)return;
+    this.closeCurlDialog();this.curlDialog='export';
+    this.chooseCurlSource('current');
+  }
+  chooseCurlSource(choice:'current'|'last'):void{
+    if(this.curlDialog!=='export'||this.curlCopying)return;
+    this.curlSourceChoice=choice;this.curlError='';this.curlPreview='';this.curlIncludeValues=false;this.curlSource=null;
+    try{
+      this.curlSource=choice==='last'?this.tabStore.current.lastCurl:draftCurlSource(this.draft,this.activeEnvironment);
+      if(!this.curlSource){this.curlError='No bounded completed HTTP request is available in this tab.';return;}
+      this.curlPreview=renderCurl(this.curlSource);
+    }catch(e){this.curlSource=null;this.curlError=e instanceof CurlConversionError?e.message:'Could not prepare cURL preview.';}
+  }
+  revealCurlValues(include:boolean):void{
+    if(this.curlDialog!=='export'||!this.curlSource||this.curlCopying)return;
+    this.curlError='';this.curlPreview='';this.curlIncludeValues=false;
+    try{this.curlPreview=renderCurl(this.curlSource,include);this.curlIncludeValues=include;}
+    catch(e){this.curlError=e instanceof CurlConversionError?e.message:'Could not prepare cURL preview.';}
+  }
+  async copyCurl():Promise<void>{
+    if(this.curlDialog!=='export'||!this.canCopyCurl||this.scope.closed)return;
+    this.curlCopying=true;this.curlError='';
+    const preview=this.curlPreview;
+    try{await navigator.clipboard.writeText(preview);if(!this.scope.closed){this.closeCurlDialog();this.inform('cURL command copied. Keep request values private.');}}
+    catch{if(!this.scope.closed)this.curlError='Clipboard access failed. Review and copy the displayed command manually.';}
+    finally{this.curlCopying=false;}
+  }
+  closeCurlDialog():void{
+    this.curlDialog=null;this.curlInput='';this.curlParsed=null;this.curlError='';this.curlPreview='';this.curlSource=null;this.curlIncludeValues=false;this.curlSourceChoice='current';
+  }
   running=false;
   savingRequest=false;
   closingTab=false;
@@ -124,7 +221,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     try{await action();}finally{this.scope.publish(()=>{this.mutationBusy=false;});}
   }
   get workspaceBusy():boolean{return this.mutationBusy || this.savingRequest || this.closingTab || this.importBusy || this.securityWorking || this.scenarioSaving || this.scenarioBusy;}
-  get backgroundBlocked():boolean{return this.workspaceBusy || !!this.dialogs.request || !!this.pendingCloseTabKey || this.showHelp || this.showEnvironments || this.showSecurityDialog || this.showScenarioDialog || this.showProjectDialog || this.vaultLocked;}
+  get backgroundBlocked():boolean{return this.workspaceBusy || !!this.dialogs.request || !!this.pendingCloseTabKey || this.showHelp || this.showEnvironments || this.showSecurityDialog || this.showScenarioDialog || this.showProjectDialog || !!this.curlDialog || this.vaultLocked;}
   get error():string{return this.tabStore.current.error;}
   set error(value:string){this.tabStore.current.error=value;}
   warning='';
@@ -228,7 +325,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       void this.checkUpdates(true);
     }
   }
-  ngOnDestroy():void {this.scope.close();this.persistence.close();this.dialogs.dispose();this.controller?.abort();this.controller=null;this.tabStore.dispose();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.notificationTimer=null;this.isResizingSidebar=false;this.lastBackgroundFocus=null;this.focusBeforeDialog=null;this.focusedDialog=null;this.vaultPassphrase='';this.newVaultPassphrase='';this.secureWorkspace=null;}
+  ngOnDestroy():void {this.closeCurlDialog();this.scope.close();this.persistence.close();this.dialogs.dispose();this.controller?.abort();this.controller=null;this.tabStore.dispose();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.notificationTimer=null;this.isResizingSidebar=false;this.lastBackgroundFocus=null;this.focusBeforeDialog=null;this.focusedDialog=null;this.vaultPassphrase='';this.newVaultPassphrase='';this.secureWorkspace=null;}
   private openWorkspace(workspace:Workspace, vault:SecureWorkspace|SystemWorkspace, mode:'system'|'password'):void {
     if(this.scope.closed)return;
     this.secureWorkspace=vault;
@@ -827,10 +924,15 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     const origin=this.tabStore.current;
     this.error='';this.tabStore.clearResponse(origin);this.responseTab='body';this.responseMode='formatted';this.running=true;
     const {controller,release}=this.scope.operation();this.controller=controller;
+    let sentCurl:CurlSource|null=null;
     try {
-      const result=await executeRequest(sentDraft,this.activeEnvironment,{signal:controller.signal});
+      const result=await executeRequest(sentDraft,this.activeEnvironment,{signal:controller.signal,onPrepared:(prepared,skipTls)=>{
+        // Capture is optional, bounded and never changes send behavior.
+        try{sentCurl=captureCurlSource(prepared,sentDraft.method,skipTls);}catch{sentCurl=null;}
+      }});
       if(this.scope.closed)return;
       this.tabStore.setResponse(origin,result);
+      origin.lastCurl=sentCurl;
       this.workspace.history=addHistory(this.workspace.history,sentDraft,result.status,result.durationMs);
       this.requestAutosave();
     }catch(err:unknown){
@@ -918,11 +1020,12 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   }
   @HostListener('document:keydown',['$event']) onShortcut(event:KeyboardEvent):void {
     const dialog=(document.querySelector<HTMLElement>('.shared-dialog') ?? document.querySelector<HTMLElement>('section[aria-modal="true"]'));
-    if(dialog || this.dialogs.request || this.workspaceBusy || this.showHelp || this.showEnvironments || this.showSecurityDialog || this.showScenarioDialog || this.showProjectDialog || this.pendingCloseTabKey){
+    if(dialog || this.dialogs.request || this.workspaceBusy || this.showHelp || this.showEnvironments || this.showSecurityDialog || this.showScenarioDialog || this.showProjectDialog || this.curlDialog || this.pendingCloseTabKey){
       if(event.key==='Escape'){
         event.preventDefault();
         if(this.closingTab || this.savingRequest || this.securityWorking)return;
         if(this.dialogs.request){this.dialogs.cancel();return;}
+        if(this.curlDialog){if(!this.curlCopying)this.closeCurlDialog();return;}
         this.showHelp=false;this.showEnvironments=false;this.pendingCloseTabKey=null;
         if(!this.securityWorking)this.showSecurityDialog=false;
         if(this.showScenarioDialog)void this.scenarioBuilder?.closeScenario();

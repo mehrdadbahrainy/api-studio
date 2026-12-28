@@ -13,6 +13,7 @@ Current stable release: [v0.4.1](https://github.com/mehrdadbahrainy/api-studio/r
 | Script-free scenarios | [Scenario Runner guide](v0.3.0-scenario-runner.md) and [current user guide](user-guide.md#scenarios) | [سناریوها](user-guide.fa.md) |
 | Portable projects / schema / Git / CI example | [Portable project contract and example](project-format.md) | [راهنمای پروژه قابل انتقال](project-format.md#fa) |
 | Standalone Windows CLI | [Windows CLI guide](windows-cli.md) | [دستورات CLI](windows-cli.md#fa) |
+| cURL conversion (unreleased candidate) | [v0.4.2 guide](v0.4.2-curl.md) | [راهنمای فارسی نامزد](v0.4.2-curl.md#فارسی) |
 | Per-request SSL/TLS policy and evidence | [v0.4.1 TLS guide](v0.4.1-tls-verification.md) | [توضیح فارسی TLS](user-guide.fa.md) |
 | Security and responsible reporting | [Security policy](../SECURITY.md) | [امنیت](user-guide.fa.md) |
 | Current status and roadmap | [Roadmap](roadmap.md) | [نقشه راه](roadmap.md) |

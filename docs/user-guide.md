@@ -1,5 +1,7 @@
 # API Studio v0.4.1 user guide
 
+> **Unreleased v0.4.2 candidate:** import literal cURL and preview/copy configured or last completed requests. [Candidate guide and supported options](v0.4.2-curl.md). These controls are not in stable v0.4.1.
+
 [Documentation index](README.md) · [Persian guide](user-guide.fa.md) · [Download](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1)
 
 API Studio is a local-first Windows x64 REST API client. No account, cloud workspace or subscription is required. The desktop runs native HTTP requests from your machine; traffic reaches the endpoints you choose. The browser development preview is not the installed application: it uses browser networking/CORS and unencrypted localStorage.

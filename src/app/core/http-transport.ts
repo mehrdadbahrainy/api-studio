@@ -1,16 +1,18 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
 import { Environment, HttpResult, RequestDraft } from './models';
-import { prepareRequest } from './request-utils';
+import { PreparedRequest, prepareRequest } from './request-utils';
 import { describeNetworkError, RequestTransportError } from './network-errors';
 import { executeHeadlessRequest } from './headless-http';
 
 import {readBoundedResponse} from './bounded-response';
-export interface SendOptions { signal?: AbortSignal; timeoutMs?: number; }
+export interface SendOptions { signal?: AbortSignal; timeoutMs?: number; onPrepared?: (request:PreparedRequest,skipTls:boolean)=>void; }
 export async function executeRequest(draft: RequestDraft, environment?: Environment, options: SendOptions = {}): Promise<HttpResult> {
-  const {url,init} = prepareRequest(draft,environment);
+  const prepared = prepareRequest(draft,environment);
+  const {url,init}=prepared;
   const skipTls = draft.skipTlsVerification===true && new URL(url).protocol==='https:';
   if(skipTls && !isTauri())throw new RequestTransportError('tls','SSL verification can only be disabled in the desktop app or CLI.');
+  options.onPrepared?.(prepared,skipTls);
   const start = performance.now();
   const controller = new AbortController();
   const timeoutMs = options.timeoutMs ?? 30_000;

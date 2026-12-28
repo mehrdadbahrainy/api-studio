@@ -163,19 +163,34 @@ test('compact rail restores scroll and does not duplicate navigation after repea
  const scroll=page.locator('.sidebar-scroll'),toggle=page.locator('.sidebar-toggle');
  await scroll.evaluate(el=>{el.scrollTop=1800;});
  const offset=await scroll.evaluate(el=>el.scrollTop);expect(offset).toBeGreaterThan(1000);
+ // The sidebar grid transition moves the toggle's hit target. A prior
+ // settled state assertion does not imply the 150ms CSS transition has
+ // finished: a pointer press can hit the moving button but release on the
+ // branding area. Observe the actual transition instead of sleeping or
+ // retrying a lost click; the rapid keyboard transition test below stays intact.
+ const settled=()=>page.evaluate(async()=>{
+  const shell=document.querySelector('.app-shell');
+  // Force the transition's style computation, then observe its animation.
+  getComputedStyle(shell).gridTemplateColumns;
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+  await Promise.all(shell.getAnimations().map(animation=>animation.finished));
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+  if(shell.getAnimations().some(animation=>animation.pending||animation.playState==='running'))
+   throw new Error('Sidebar grid transition did not settle');
+ });
  for(let i=0;i<10;i++){
-  await toggle.click();await expect(scroll.locator('*')).toHaveCount(0);
-  await toggle.click();await expect(page.locator('.request-nav')).toHaveCount(150);
+  await settled();await toggle.click();await expect(scroll.locator('*')).toHaveCount(0);
+  await settled();await toggle.click();await expect(page.locator('.request-nav')).toHaveCount(150);
   await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBe(offset);
  }
- await toggle.click();
- await page.getByRole('tab',{name:'History'}).click();
+ await settled();await toggle.click();
+ await settled();await page.getByRole('tab',{name:'History'}).click();
  await expect(scroll).toBeVisible();await expect(scroll).toContainText('Your recent requests will appear here.');
  await expect(page.locator('.request-nav')).toHaveCount(0);
- await page.getByRole('tab',{name:'Collections'}).click();await expect(page.locator('.request-nav')).toHaveCount(150);
- await toggle.click();await page.reload();
+ await settled();await page.getByRole('tab',{name:'Collections'}).click();await expect(page.locator('.request-nav')).toHaveCount(150);
+ await settled();await toggle.click();await page.reload();
  await expect(toggle).toHaveAttribute('aria-expanded','false');await expect(scroll.locator('*')).toHaveCount(0);
- await toggle.click();await expect(page.locator('.request-nav')).toHaveCount(150);
+ await settled();await toggle.click();await expect(page.locator('.request-nav')).toHaveCount(150);
 });
 
 test('sidebar scroll restoration survives width transition and reduced motion',async({page})=>{
