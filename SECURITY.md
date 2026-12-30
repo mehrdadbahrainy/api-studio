@@ -1,6 +1,6 @@
 # Security and supported expectations
 
-Current verified stable Windows x64 release: [v0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1). Prefer the current official release; older binaries and tags remain historical and are not retroactively patched. No independent security audit or universal platform-compatibility claim is made.
+Current verified stable Windows x64 release: [v0.4.2](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2). Prefer the current official release; older binaries and tags remain historical and are not retroactively patched. No independent security audit or universal platform-compatibility claim is made.
 
 ## Report a concern
 
@@ -17,6 +17,6 @@ For a potential vulnerability, use the repository's [Security tab](https://githu
 
 ## Downloads and release integrity
 
-Use [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases) and verify the SHA256SUMS.txt digest before installing. Installers are unsigned. The exact passing main source is identified in BUILD-INFO.json; stable v0.4.1 release evidence is [CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52025703079) and [publisher](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52030447030). All eight automated gates, both real installed Windows TLS acceptance tests, and five public asset digest checks passed. These do not prove security in every target API, Windows configuration or personal workspace. Further QA is tracked in [#33](https://github.com/mehrdadbahrainy/api-studio/issues/33).
+Use [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases) and verify the SHA256SUMS.txt digest before installing. Installers are unsigned. The exact passing main source is identified in BUILD-INFO.json; stable v0.4.2 release evidence is [CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52762429846) and [publisher](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52771165621). All eight automated gates, both real installed Windows TLS acceptance tests, and five public asset digest checks passed. These do not prove security in every target API, Windows configuration or personal workspace. Further QA is tracked in [#33](https://github.com/mehrdadbahrainy/api-studio/issues/33).
 
 [More user guidance](docs/user-guide.md#security-and-troubleshooting) · [راهنمای فارسی امنیت و رفع اشکال](docs/user-guide.fa.md)

@@ -2,12 +2,12 @@
 
 Installer files and SHA-256 checksums remain on [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases). Source/documentation changes never modify previously published installers. [Documentation index](docs/README.md) · [Roadmap](docs/roadmap.md).
 
-## v0.4.2 — unreleased candidate
+## [v0.4.2](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2) — bidirectional cURL conversion — 2026-12-30
 
 - Import literal cURL into a new, unsaved Request; non-executing POSIX parser, canonical query rows, supported header/body/authentication, clear atomic rejection for unsupported or malformed input.
 - Preview a current or most recently completed HTTP request as POSIX cURL; redacted, non-executable template until explicit all-value disclosure, reviewed clipboard copy and bounded volatile snapshot lifecycle.
 - Refuse TLS-insecure imports, retain secure defaults and explicitly warn on export of a deliberately insecure HTTPS request. No CLI, workspace schema, MCP, or previous published artifact changes.
-- Add synthetic wire equivalence, browser and installed WebView2 acceptance, repeated production-renderer lifecycle diagnostics. See [candidate limitations and acceptance](docs/v0.4.2-curl.md). Hosted exact-source qualification and owner release decision are separate.
+- Add synthetic wire equivalence, browser and installed WebView2 acceptance, repeated production-renderer lifecycle diagnostics. See [release limitations and acceptance](docs/v0.4.2-curl.md). Exact released main `ba0d9ed96a358ad0c712b546f62cdacf8338ddea`: [8/8 CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52762429846) and [verified publisher](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52771165621), all five release assets re-downloaded and byte-checked. Unsigned Windows x64 installers; separate personal-profile QA remains open. No real file uploads or MCP in this release.
 
 ## [v0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1) — request-specific SSL/TLS verification — 2026-12-27
 
@@ -100,7 +100,7 @@ Patch release of the local Windows QA corrections. The previously published v0.2
 
 ## Roadmap (not released)
 
-v0.4.1 is released. v0.4.2 plans bidirectional cURL conversion; v0.5.0 plans the MCP Server and Connector. See the [product roadmap](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit).
+v0.4.2 is released. [v0.4.3](https://github.com/mehrdadbahrainy/api-studio/issues/42) plans actual multipart file attachments and raw binary request bodies; v0.5.0 plans the MCP Server and Connector. See the [product roadmap](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit).
 
 
 ### Post-release acceptance evidence (2026-12-19)

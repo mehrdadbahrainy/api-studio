@@ -14,6 +14,7 @@
 
 - **Send REST requests:** GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS; headers, query parameters, JSON, plain text, URL-encoded and text-only multipart bodies.
 - **Organize work:** collections, saved requests, local request history and environments with `{{baseUrl}}` / `{{token}}` variables.
+- **Convert cURL:** import one literal POSIX command into a new unsaved request, or preview and copy the current/last completed request. No command execution; intentional opt-in is required before revealing exact values.
 - **Import from Postman:** Collection JSON v2.0/v2.1 and Environment JSON, added to the current workspace without overwriting existing collections. Review warnings for unsupported items.
 - **Navigate comfortably:** expand/collapse individual collections or all at once; filter requests; drag the sidebar edge to resize it (228–480 px), or collapse it into a 68 px navigation rail. Layout preferences survive restart.
 - **Read responses:** status, elapsed time, headers and JSON/plain-text response body; cancel requests and use keyboard shortcuts.
@@ -22,9 +23,9 @@
 
 API Studio is built with **Angular 21 + Tauri 2** and licensed under **MIT**. The verified public installers are **Windows x64 only**; the browser development preview has different storage and network restrictions.
 
-## v0.4.2 candidate (not released)
+## [v0.4.2](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2) — bidirectional cURL conversion (2026-12-30)
 
-Import one literal cURL command into a new unsaved Request tab and preview/copy the current or last completed HTTP request as POSIX cURL. No command execution; all values are redacted until explicit disclosure, unsupported options block import and TLS verification remains secure by default. See the [candidate guide (English / فارسی)](docs/v0.4.2-curl.md). Stable downloads remain v0.4.1 until exact-source qualification and owner approval.
+Import one literal cURL command into a new unsaved Request tab and preview/copy the current or last completed HTTP request as POSIX cURL. No command execution; all values are redacted until explicit disclosure, unsupported options block import and TLS verification remains secure by default. See the [current guide (English / فارسی)](docs/v0.4.2-curl.md). [Exact-source CI (8/8)](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52762429846) and [verified publication](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52771165621) passed; five public assets are byte-verified. File upload remains planned for [v0.4.3](https://github.com/mehrdadbahrainy/api-studio/issues/42), not included.
 
 ## [v0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1) — request-specific SSL/TLS verification (2026-12-27)
 
@@ -35,7 +36,7 @@ Portable projects may deliberately specify `"skipTlsVerification": true` on an i
 ## v0.4.0 — Git projects and headless automation
 
 - Portable versioned projects for Git workflows; keep secrets out of Git and supply them through environment variables.
-- Standalone Windows x64 CLI (Node.js 22 on PATH): extract `api-studio-cli-windows-x64.zip` from the [current v0.4.1 release](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1). From the extracted package, use:
+- Standalone Windows x64 CLI (Node.js 22 on PATH): extract `api-studio-cli-windows-x64.zip` from the [current v0.4.2 release](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2). From the extracted package, use:
 
 ```bash
 node cli/api-studio.cjs validate project.json
@@ -135,11 +136,11 @@ storage simulations and outstanding native acceptance. Unreleased source fixes
 do not change the existing v0.2.0 installer. Requests currently run one at a time;
 finish or cancel an active request before switching tabs.
 
-The v0.4.1 gate has eight jobs: fresh locked dependencies/core/CLI/typecheck/Angular build, real Chromium HTTP E2E, Chromium memory, portable Rust storage Linux and macOS, Windows installer build, and both actual MSI and NSIS install/WebView2/storage/restart/uninstall acceptance. The version-specific publisher reuses **the exact passing main commit's installers and CLI**, verifies BUILD-INFO.json and SHA256SUMS.txt, stages a draft, byte-compares uploaded assets, then publishes only verified public assets. Existing releases/tags are never overwritten. [v0.4.1 CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52025703079), [publisher](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52030447030). [v0.1.4 release evidence](https://github.com/mehrdadbahrainy/api-studio/actions/runs/44063915754) is retained as history. Automated tests cannot prove compatibility on every Windows machine.
+The v0.4.1 and v0.4.2 release gates have eight jobs: fresh locked dependencies/core/CLI/typecheck/Angular build, real Chromium HTTP E2E, Chromium memory, portable Rust storage Linux and macOS, Windows installer build, and both actual MSI and NSIS install/WebView2/storage/restart/uninstall acceptance. The version-specific publisher reuses **the exact passing main commit's installers and CLI**, verifies BUILD-INFO.json and SHA256SUMS.txt, stages a draft, byte-compares uploaded assets, then publishes only verified public assets. Existing releases/tags are never overwritten. [v0.4.2 CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52762429846), [publisher](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52771165621); [historical v0.4.1 CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52025703079), [publisher](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52030447030). [v0.1.4 release evidence](https://github.com/mehrdadbahrainy/api-studio/actions/runs/44063915754) is retained as history. Automated tests cannot prove compatibility on every Windows machine.
 
 ## What's next?
 
-The v0.3.0 Scenario Runner provides the shared execution engine. Git-friendly projects, the standalone Windows x64 CLI, and JSON/JUnit reports shipped in v0.4.0; CI workflows can invoke the CLI. Bidirectional cURL conversion is implemented in the unpublished v0.4.2 candidate; MCP Server and Connector remain planned for v0.5.0. Neither is implemented in the published v0.4.1.
+The v0.3.0 Scenario Runner provides the shared execution engine. Git-friendly projects, the standalone Windows x64 CLI, and JSON/JUnit reports shipped in v0.4.0; CI workflows can invoke the CLI. Bidirectional cURL conversion shipped in v0.4.2. Request file uploads (multipart and raw binary) are [planned for v0.4.3](https://github.com/mehrdadbahrainy/api-studio/issues/42); MCP Server and Connector remain planned for v0.5.0. Neither planned feature is present in v0.4.2.
 
 See the [repository roadmap](docs/roadmap.md), [owner planning document](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit), [CHANGELOG](CHANGELOG.md), and [CONTRIBUTING](CONTRIBUTING.md). Suggestions and bug reports are welcome via [GitHub Issues](https://github.com/mehrdadbahrainy/api-studio/issues).
 

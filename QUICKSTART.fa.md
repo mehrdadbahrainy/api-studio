@@ -1,10 +1,10 @@
-# راهنمای API Studio — نسخه 0.4.1
+# راهنمای API Studio — نسخه 0.4.2
 
 **API Studio** یک ابزار سبک و محلی برای ساخت، ارسال و مدیریت درخواست‌های REST API است. برای استفاده از برنامه نیازی به ایجاد حساب کاربری یا سرویس ابری ندارید.
 
-**[دریافت نسخه پایدار 0.4.1 برای ویندوز ۶۴ بیتی](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1)**
+**[دریافت نسخه پایدار 0.4.2 برای ویندوز ۶۴ بیتی](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2)**
 
-نسخه 0.4.1 در ۲۷ دسامبر ۲۰۲۶ منتشر شد. اعتبارسنجی گواهی SSL/TLS به صورت پیش‌فرض فعال است و در صورت نیاز فقط برای یک درخواست مشخص در محیط آزمایشی با هشدار می‌توان آن را غیرفعال کرد. [هر ۸ مرحله CI نسخه منتشرشده](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52025703079) و [فرایند انتشار و بررسی checksum](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52030447030) موفق بودند.
+نسخه 0.4.2 در ۳۰ دسامبر ۲۰۲۶ منتشر شد. ورود دستور cURL به فرم تازه و پیش‌نمایش/کپی درخواست با مخفی‌بودن مقادیر حساس تا تأیید آگاهانه، اضافه شدند. اعتبارسنجی SSL/TLS همچنان به صورت پیش‌فرض فعال است. [هر ۸ مرحله CI نسخه منتشرشده](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52762429846) و [فرایند انتشار و بررسی checksum](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52771165621) موفق بودند.
 
 [فهرست مستندات](docs/README.md) | [راهنمای جامع فارسی (نصب، کار با رابط، امنیت و رفع اشکال)](docs/user-guide.fa.md) | [فرمت پروژه و نمونه CI](docs/project-format.md#fa) | [راهنمای CLI](docs/windows-cli.md#fa) | [نقشه راه](docs/roadmap.md)
 
@@ -23,7 +23,7 @@
 ## امکانات نسخه 0.4.0 — پروژه‌های Git و اجرای مستقل
 
 - پروژه‌های قابل نسخه‌بندی با Git؛ اطلاعات محرمانه را در Git ذخیره نکنید و از متغیرهای محیطی استفاده کنید.
-- برای اجرای مستقل در ویندوز ۶۴ بیتی، Node.js 22 را در PATH قرار دهید و فایل `api-studio-cli-windows-x64.zip` را از [صفحه انتشار 0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1) دریافت و استخراج کنید.
+- برای اجرای مستقل در ویندوز ۶۴ بیتی، Node.js 22 را در PATH قرار دهید و فایل `api-studio-cli-windows-x64.zip` را از [صفحه انتشار 0.4.2](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2) دریافت و استخراج کنید.
 - از پوشه استخراج‌شده اجرا کنید:
 
 ```bash
@@ -147,7 +147,7 @@ npm run desktop:build
 
 در فایل پروژه قابل انتقال می‌توان به صورت آگاهانه `"skipTlsVerification": true` را فقط در درخواست مورد نظر درج کرد. برای اجرای CLI سناریوی حاوی چنین درخواستی، گزینه `--allow-insecure-tls` نیز لازم است. این گزینه تنظیم سایر درخواست‌ها را تغییر نمی‌دهد. برای راهنمای کامل فایل [SSL/TLS](docs/v0.4.1-tls-verification.md) را ببینید. بسته‌های رسمی [نسخه 0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1) با SHA256 منتشر شده‌اند. آزمون نصب واقعی هر دو نصاب و تنظیم TLS در [CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52025703079) تایید شده است.
 
-Scenario Runner بدون اسکریپت از v0.3.0 در دسترس است. پروژه‌های قابل نسخه‌بندی، اجرای مستقل CLI و گزارش‌های JSON و JUnit در v0.4.0 منتشر شده‌اند و CLI در GitHub Actions قابل استفاده است. تبدیل دوطرفه cURL در نامزد منتشرنشدهٔ v0.4.2 پیاده‌سازی شده است؛ [راهنمای فارسی و انگلیسی نامزد](docs/v0.4.2-curl.md). در نسخه پایدار عمومی v0.4.1 وجود ندارد. MCP Server و Connector همچنان برای v0.5.0 برنامه‌ریزی شده‌اند.
+Scenario Runner بدون اسکریپت از v0.3.0 در دسترس است. پروژه‌های قابل نسخه‌بندی، اجرای مستقل CLI و گزارش‌های JSON و JUnit در v0.4.0 منتشر شده‌اند و CLI در GitHub Actions قابل استفاده است. تبدیل دوطرفه cURL در نسخه پایدار 0.4.2 منتشر شد؛ [راهنمای فارسی و انگلیسی](docs/v0.4.2-curl.md). ارسال فایل در Request فقط [برای v0.4.3 برنامه‌ریزی شده](https://github.com/mehrdadbahrainy/api-studio/issues/42) و MCP Server و Connector همچنان برای v0.5.0 در برنامه‌اند.
 
 برای پیگیری تغییرات [CHANGELOG](CHANGELOG.md)، [README انگلیسی](README.md) و [نقشه راه](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit) را ببینید. برای گزارش باگ یا پیشنهاد، از [GitHub Issues](https://github.com/mehrdadbahrainy/api-studio/issues) استفاده کنید.
 

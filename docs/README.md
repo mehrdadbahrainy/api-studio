@@ -1,8 +1,8 @@
 # API Studio documentation | فهرست مستندات
 
-Current stable release: [v0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1), Windows x64, published 2026-12-27. Release source `880b37626fc1daf905a613e0b001f25b7080bd35`. [Exact main CI (8/8)](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52025703079) and [verified publisher](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52030447030).
+Current stable release: [v0.4.2](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2), Windows x64, published 2026-12-30. Release source `ba0d9ed96a358ad0c712b546f62cdacf8338ddea`. [Exact main CI (8/8)](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52762429846) and [verified publisher](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52771165621).
 
-نسخه پایدار فعلی 0.4.1 است. راهنماهای کاربردی زیر برای امکانات منتشرشده نوشته شده‌اند. گزارش‌های تاریخی فقط شواهد همان نسخه یا آزمایش را بیان می‌کنند، نه وضعیت فعلی همه قابلیت‌ها.
+نسخه پایدار فعلی 0.4.2 است. راهنماهای کاربردی زیر برای امکانات منتشرشده نوشته شده‌اند. گزارش‌های تاریخی فقط شواهد همان نسخه یا آزمایش را بیان می‌کنند، نه وضعیت فعلی همه قابلیت‌ها.
 
 ## User and integration guides | راهنماهای کاربردی
 
@@ -13,7 +13,7 @@ Current stable release: [v0.4.1](https://github.com/mehrdadbahrainy/api-studio/r
 | Script-free scenarios | [Scenario Runner guide](v0.3.0-scenario-runner.md) and [current user guide](user-guide.md#scenarios) | [سناریوها](user-guide.fa.md) |
 | Portable projects / schema / Git / CI example | [Portable project contract and example](project-format.md) | [راهنمای پروژه قابل انتقال](project-format.md#fa) |
 | Standalone Windows CLI | [Windows CLI guide](windows-cli.md) | [دستورات CLI](windows-cli.md#fa) |
-| cURL conversion (unreleased candidate) | [v0.4.2 guide](v0.4.2-curl.md) | [راهنمای فارسی نامزد](v0.4.2-curl.md#فارسی) |
+| cURL conversion | [v0.4.2 guide](v0.4.2-curl.md) | [راهنمای فارسی](v0.4.2-curl.md#فارسی) |
 | Per-request SSL/TLS policy and evidence | [v0.4.1 TLS guide](v0.4.1-tls-verification.md) | [توضیح فارسی TLS](user-guide.fa.md) |
 | Security and responsible reporting | [Security policy](../SECURITY.md) | [امنیت](user-guide.fa.md) |
 | Current status and roadmap | [Roadmap](roadmap.md) | [نقشه راه](roadmap.md) |
