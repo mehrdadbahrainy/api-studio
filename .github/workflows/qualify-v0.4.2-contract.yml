@@ -1,0 +1,31 @@
+name: API Studio v0.4.2 publication contract
+on:
+  push:
+    branches: [ci/v0.4.2-release-marker-review]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 ops/release/test-qualify-v0.4.2.py
+      - name: Confirm exact previous qualified installer ZIP transport (GET only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --max-time 180 --max-filesize 524288000 --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' --output previous.zip https://api.github.com/repos/mehrdadbahrainy/api-studio/actions/artifacts/18029216210/zip
+          printf '%s  %s\n' 4a473f294555a0dffdadc3ce3c18ce23a4146c8eb863587d3e1c0a105da0fbbf previous.zip | sha256sum --strict -c -
+          test "$(stat -c %s previous.zip)" -eq 9710626
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('previous.zip') as f:
+              assert f.testzip() is None
+              assert sorted(f.namelist()) == sorted(['API.Studio_0.4.2_x64_en-US.msi','API.Studio_0.4.2_x64-setup.exe','api-studio-cli-windows-x64.zip','BUILD-INFO.json','SHA256SUMS.txt'])
+          print('PASS genuine previously qualified ZIP download, exact expected digest and file set; no mutation')
+          PY
