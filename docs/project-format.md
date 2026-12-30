@@ -2,7 +2,7 @@
 
 [Documentation index](README.md) · [Windows CLI guide](windows-cli.md) · [فارسی](#fa)
 
-Released in v0.4.0. The current v0.4.1 parser retains schema version 1 and supports the optional request-local TLS policy. This document describes the implemented contract, not the [historical design proposal](v0.4.0-project-design.md). The source of truth is [project-format.ts](../src/app/core/project-format.ts), [scenario-storage.ts](../src/app/core/scenario-storage.ts) and [scenario-runner.ts](../src/app/core/scenario-runner.ts).
+Released in v0.4.0. The current v0.4.2 parser retains schema version 1 and supports the optional request-local TLS policy. This document describes the implemented contract, not the [historical design proposal](v0.4.0-project-design.md). The source of truth is [project-format.ts](../src/app/core/project-format.ts), [scenario-storage.ts](../src/app/core/scenario-storage.ts) and [scenario-runner.ts](../src/app/core/scenario-runner.ts).
 
 ## Workspace vs project
 
@@ -62,7 +62,7 @@ Terminal A from repository root (Node.js 22 installed):
 ```bash
 node tests/e2e/mock-api.mjs
 ```
-Wait for port 4311 readiness. In Terminal B, using the official v0.4.1 CLI ZIP extracted in a separate directory, run (replace path to your source checkout):
+Wait for port 4311 readiness. In Terminal B, using the official v0.4.2 CLI ZIP extracted in a separate directory, run (replace path to your source checkout):
 ```powershell
 .\api-studio.cmd validate C:\path\to\api-studio\docs\examples\api-studio.project.json
 .\api-studio.cmd run C:\path\to\api-studio\docs\examples\api-studio.project.json --scenario flow --env local --json report.json --junit report.xml

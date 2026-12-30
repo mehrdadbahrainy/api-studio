@@ -1,19 +1,19 @@
-# راهنمای کاربر API Studio نسخه 0.4.1
+# راهنمای کاربر API Studio نسخه 0.4.2
 
-> **نامزد منتشرنشدهٔ 0.4.2:** ورود و خروج دوطرفهٔ cURL. [راهنمای نامزد و محدودیت‌ها](v0.4.2-curl.md#فارسی). این قابلیت هنوز در نسخهٔ پایدار 0.4.1 موجود نیست.
+> **نسخه 0.4.2:** ورود و خروج دوطرفهٔ cURL، بدون اجرای دستور و با پیش‌نمایش مخفی. [راهنما و محدودیت‌ها](v0.4.2-curl.md#فارسی). فایل و stdin پشتیبانی نمی‌شوند.
 
-[فهرست مستندات](README.md) | [راهنمای انگلیسی](user-guide.md) | [دانلود نسخه پایدار](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1)
+[فهرست مستندات](README.md) | [راهنمای انگلیسی](user-guide.md) | [دانلود نسخه پایدار](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2)
 
 API Studio یک ابزار محلی برای ساخت، ارسال و مدیریت REST API است. برای استفاده نیازی به حساب کاربری، اشتراک یا فضای ابری ندارید. درخواست‌ها از دستگاه شما به API مقصد ارسال می‌شوند. بسته رسمی فقط برای Windows x64 است. نسخه مرورگر توسعه محدودیت CORS دارد و داده‌ها را در localStorage بدون رمز ذخیره می‌کند.
 
 ## نصب، ارتقا و حذف
 
-۱. از [صفحه نسخه 0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1) یکی از نصب‌کننده‌های EXE یا MSI را همراه با SHA256SUMS.txt دریافت کنید. CLI فایل ZIP جداگانه دارد.
+۱. از [صفحه نسخه 0.4.2](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2) یکی از نصب‌کننده‌های EXE یا MSI را همراه با SHA256SUMS.txt دریافت کنید. CLI فایل ZIP جداگانه دارد.
 
 ۲. هش نصب‌کننده را با فایل SHA256SUMS.txt تطبیق دهید. در PowerShell از مسیر دانلود:
 
 ```powershell
-Get-FileHash .\API.Studio_0.4.1_x64_en-US.msi -Algorithm SHA256
+Get-FileHash .\API.Studio_0.4.2_x64_en-US.msi -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
@@ -77,7 +77,7 @@ Get-Content .\SHA256SUMS.txt
 
 برای اجرا در GUI از **Prepare project run**، انتخاب Scenario و Environment، ورود مقادیر خارجی همان اجرا و تایید **Run portable scenario** استفاده کنید. گزارش JSON و JUnit قابل دریافت است.
 
-برای CLI، ZIP رسمی نسخه 0.4.1 را استخراج کنید. Node.js 22.22 یا نسخه سازگار Node 22 باید روی PATH باشد. این دستورات در CMD یا PowerShell از مسیر استخراج اجرا می‌شوند:
+برای CLI، ZIP رسمی نسخه 0.4.2 را استخراج کنید. Node.js 22.22 یا نسخه سازگار Node 22 باید روی PATH باشد. این دستورات در CMD یا PowerShell از مسیر استخراج اجرا می‌شوند:
 
 ```powershell
 .\api-studio.cmd validate api-studio.project.json
@@ -111,4 +111,4 @@ Get-Content .\SHA256SUMS.txt
 
 برای گزارش مشکل نسخه نصب‌شده، Windows و نوع نصاب، مراحل تکرار، نتیجه مورد انتظار و واقعی و خطای پاک‌سازی‌شده را ثبت کنید. فایل Workspace واقعی، Token، Cookie یا بدنه محرمانه را ارسال نکنید. آزمون‌های قبلی انتخاب File Picker، مهاجرت Vault واقعی 0.1.2، قطع دقیق هنگام نوشتن، RTL و دسترس‌پذیری و پذیرش دستگاه شخصی همچنان جداگانه پیگیری می‌شوند: [Issue 9](https://github.com/mehrdadbahrainy/api-studio/issues/9) و [Issue 33](https://github.com/mehrdadbahrainy/api-studio/issues/33).
 
-[شواهد واقعی نسخه 0.4.1](v0.4.1-tls-verification.md) | [نقشه راه](roadmap.md)
+[شواهد واقعی نسخه 0.4.2](v0.4.2-curl.md) | [نقشه راه](roadmap.md)

@@ -1,8 +1,8 @@
-# Windows CLI distribution — v0.4.1
+# Windows CLI distribution — v0.4.2
 
 [Documentation index](README.md) · [Project schema and reproducible example](project-format.md) · [فارسی](#fa)
 
-Download [api-studio-cli-windows-x64.zip](https://github.com/mehrdadbahrainy/api-studio/releases/download/v0.4.1/api-studio-cli-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/mehrdadbahrainy/api-studio/releases/download/v0.4.1/SHA256SUMS.txt) from the official [v0.4.1 release](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1). Verify the archive hash, then extract the entire ZIP (including .cli-dist, cli, node_modules/undici and license). Requires Node.js 22.22 or a compatible supported Node 22 release on PATH; no npm install, desktop installation or source checkout is required. The official package targets Windows x64; CLI source/integration is also tested on Linux CI.
+Download [api-studio-cli-windows-x64.zip](https://github.com/mehrdadbahrainy/api-studio/releases/download/v0.4.2/api-studio-cli-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/mehrdadbahrainy/api-studio/releases/download/v0.4.2/SHA256SUMS.txt) from the official [v0.4.2 release](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2). Verify the archive hash, then extract the entire ZIP (including .cli-dist, cli, node_modules/undici and license). Requires Node.js 22.22 or a compatible supported Node 22 release on PATH; no npm install, desktop installation or source checkout is required. The official package targets Windows x64; CLI source/integration is also tested on Linux CI.
 
 ```powershell
 node --version
@@ -46,7 +46,7 @@ $LASTEXITCODE
 | 2 | Invalid arguments, input, missing external secrets or report destination |
 | 130 | Cancellation |
 
-SIGINT/SIGTERM and real CLI integration are covered in v0.4.1 CI (including Windows). Full personal terminal/official-release Ctrl+C PTY smoke is independently tracked. Avoid real credentials in QA.
+SIGINT/SIGTERM and real CLI integration are covered in v0.4.1 and v0.4.2 CI (including Windows). Full personal terminal/official-release Ctrl+C PTY smoke is independently tracked. Avoid real credentials in QA.
 
 ## External values and TLS
 
@@ -62,7 +62,7 @@ The released archive includes undici 7.30.1 with its license. [Exact released CI
 
 ## فارسی
 
-[فایل ZIP رسمی CLI نسخه 0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/download/v0.4.1/api-studio-cli-windows-x64.zip) را بعد از بررسی SHA256 کامل استخراج کنید. Node.js 22.22 یا نسخه سازگار Node 22 روی PATH لازم است؛ نصب برنامه دسکتاپ یا npm install نیاز نیست. فایل CMD به همراه پوشه‌های cli، .cli-dist و node_modules/undici استخراج شود.
+[فایل ZIP رسمی CLI نسخه 0.4.2](https://github.com/mehrdadbahrainy/api-studio/releases/download/v0.4.2/api-studio-cli-windows-x64.zip) را بعد از بررسی SHA256 کامل استخراج کنید. Node.js 22.22 یا نسخه سازگار Node 22 روی PATH لازم است؛ نصب برنامه دسکتاپ یا npm install نیاز نیست. فایل CMD به همراه پوشه‌های cli، .cli-dist و node_modules/undici استخراج شود.
 
 در PowerShell از پوشه استخراج:
 
@@ -75,4 +75,4 @@ $LASTEXITCODE
 
 Validate هیچ درخواست HTTP ارسال نمی‌کند. Run سناریو و محیط را طبق ID واقعی داخل فایل اجرا و مقادیر خارجی اجباری را از محیط فرایند می‌گیرد. اطلاعات محرمانه را در پروژه یا Git ذخیره نکنید. خروجی گزارش نباید از قبل وجود داشته باشد و کد خروج 0 موفق، 1 شکست/مرحله ردشده، 2 پیکربندی/ورودی نامعتبر و 130 لغو است. Timeout از 1 تا 600000 میلی‌ثانیه و پیش‌فرض 30000 است. Redirect در CLI/Portable دنبال نمی‌شود. برای Request خاص آزمایشی دارای skipTlsVerification برابر true، --allow-insecure-tls نیز ضروری است. سایر درخواست‌ها همچنان اعتبارسنجی می‌شوند.
 
-CI دقیق نسخه منتشرشده شامل تست واقعی TLS و 10/10 تست CLI روی Windows و Linux است. پذیرش کامل Ctrl+C در ترمینال شخصی/PTY بسته رسمی جدا از آزمون خودکار است. [فرمت پروژه، نمونه و CI](project-format.md#fa) | [دانلود رسمی](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1)
+CI دقیق نسخه منتشرشده شامل تست واقعی TLS و 10/10 تست CLI روی Windows و Linux است. پذیرش کامل Ctrl+C در ترمینال شخصی/PTY بسته رسمی جدا از آزمون خودکار است. [فرمت پروژه، نمونه و CI](project-format.md#fa) | [دانلود رسمی](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2)

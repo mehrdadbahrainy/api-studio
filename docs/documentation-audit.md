@@ -1,4 +1,4 @@
-# Documentation audit — v0.4.1
+# Documentation audit — v0.4.1 (historical)
 
 This maintenance review covers the repository’s user-facing and historical Markdown documentation. It does not change the published binaries, tag or test results, or implement future roadmap features.
 
@@ -20,7 +20,7 @@ This maintenance review covers the repository’s user-facing and historical Mar
 
 - Windows x64 is the current installer distribution; cross-platform source tests are not evidence of packaged Linux/macOS releases.
 - [Issue #33](https://github.com/mehrdadbahrainy/api-studio/issues/33) tracks additional real-environment acceptance. Simulated installer tests are not equivalent to every user’s actual Windows profile, legacy data, native folder selection or workload.
-- The current release does not include cURL import/export or MCP tooling. Browser preview cannot use insecure TLS; the request-local desktop/CLI opt-out is restricted to trusted testing, and no independent security audit is claimed.
+- The v0.4.1 release did not include cURL import/export or MCP tooling. cURL shipped later in v0.4.2; MCP remains planned. See the [current documentation index](README.md). Browser preview cannot use insecure TLS; the request-local desktop/CLI opt-out is restricted to trusted testing, and no independent security audit is claimed.
 
 ## خلاصه فارسی
 
