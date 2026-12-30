@@ -26,7 +26,7 @@ NOTES = """# API Studio v0.4.2
 - Supported method, URL, headers, query, authentication, and literal text/JSON/URL-encoded/text multipart data; conservative initial-request parity. Unsupported or ambiguous input fails without modifying the existing request.
 - Secure TLS defaults remain; importing insecure cURL is refused. Literal-only input: file/stdin references and real multipart files are not included. Shell-specific PowerShell and cmd syntax are not supported.
 
-[English and Persian guide](https://github.com/mehrdadbahrainy/api-studio/blob/ba0d9ed96a358ad0c712b546f62cdacf8338ddea/docs/v0.4.2-curl.md). [Exact-source CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52762429846).
+[English and Persian guide](https://github.com/mehrdadbahrainy/api-studio/blob/main/docs/v0.4.2-curl.md). [Exact-source CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52762429846).
 
 The Windows x64 MSI/NSIS installers and standalone CLI are unsigned. Verify SHA256SUMS.txt and back up your workspace before upgrading. All eight exact-main CI jobs, including both actual installed Windows package validators, passed. Separate owner/personal-profile QA and issue #33 remain independent. Existing diagnostic report suffix limitation is documented in PR #40; no zero-leak claim. File upload is planned separately in v0.4.3, not included; MCP v0.5.0 remains planned.
 """
