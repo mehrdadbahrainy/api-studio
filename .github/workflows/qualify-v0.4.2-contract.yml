@@ -41,3 +41,24 @@ jobs:
           assert b'PASS: msi installed application matches independently extracted package payload SHA256=' in data
           print('PASS genuine fixed native job log captured privately; no raw output or mutation')
           PY
+      - name: Verify actual main installer artifact (read only, not native release qualification)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import importlib.util, pathlib, tempfile, json
+          spec=importlib.util.spec_from_file_location('q','ops/release/qualify-v0.4.2.py')
+          q=importlib.util.module_from_spec(spec);spec.loader.exec_module(q)
+          a=q.get('repos/'+q.REPO+'/actions/artifacts/18246446470')
+          assert a['id']==18246446470 and a['name']==q.ARTIFACT and not a['expired']
+          assert a['size_in_bytes']==9728676 and a['digest']=='sha256:e68916d569d45e4cf92137cf7f71739a02b6707e6226b3a839a69f0d1a12efa0'
+          assert a['workflow_run']['id']==q.RUN and a['workflow_run']['head_sha']==q.SOURCE
+          with tempfile.TemporaryDirectory() as tmp:
+              dest=pathlib.Path(tmp)/'source'
+              hashes=q.download(a,1,dest)
+              b=json.loads((dest/'BUILD-INFO.json').read_text(encoding='utf-8-sig'))
+              assert b['payloads']['msi']['executableSha256']=='bb28185dbc84e7f687e2d617ad8d8c3482d2e49f58a6dc9a496568d9c005ea17'
+              assert b['payloads']['nsis']['executableSha256']=='4fac92297626733d09b0324dd88b923d19d946cfe4230071cfe73a331750d1e1'
+              print('PASS actual main installer ZIP, schema2, exact source/run/attempt, payload identities, package checksums (no mutation)')
+              print(json.dumps(hashes,sort_keys=True))
+          PY
