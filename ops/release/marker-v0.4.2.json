@@ -5,6 +5,6 @@
   "run": 52762429846,
   "artifact_id": 18246446470,
   "artifact_sha256": "e68916d569d45e4cf92137cf7f71739a02b6707e6226b3a839a69f0d1a12efa0",
-  "phase": "stage",
-  "draft_id": 0
+  "phase": "publish",
+  "draft_id": 504055587
 }
