@@ -29,3 +29,15 @@ jobs:
               assert sorted(f.namelist()) == sorted(['API.Studio_0.4.2_x64_en-US.msi','API.Studio_0.4.2_x64-setup.exe','api-studio-cli-windows-x64.zip','BUILD-INFO.json','SHA256SUMS.txt'])
           print('PASS genuine previously qualified ZIP download, exact expected digest and file set; no mutation')
           PY
+      - name: Confirm fixed numeric actual native job log capture (GET only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import importlib.util
+          spec=importlib.util.spec_from_file_location('q','ops/release/qualify-v0.4.2.py')
+          q=importlib.util.module_from_spec(spec);spec.loader.exec_module(q)
+          data=q.job_log(161557653220)
+          assert b'PASS: msi installed application matches independently extracted package payload SHA256=' in data
+          print('PASS genuine fixed native job log captured privately; no raw output or mutation')
+          PY

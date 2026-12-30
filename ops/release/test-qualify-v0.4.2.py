@@ -100,6 +100,19 @@ class Contracts(unittest.TestCase):
         r["assets"]=[dict(name=n,digest='sha256:'+'a'*64,size=1,state='uploaded') for n in q.NAMES]
         q.validate_assets(r,h);r["assets"][0]["digest"]='sha256:'+'b'*64
         with self.assertRaises(q.Refused):q.validate_assets(r,h)
+    def test_proven_numeric_draft(self):
+        q.proven_draft(b'2026-12-30T12:01:02.345Z PASS exact complete draft left unpublished, numeric release ID 42\n',42)
+    def test_wrong_numeric_draft(self):
+        with self.assertRaises(q.Refused):q.proven_draft(b'2026-12-30T12:01:02.345Z PASS exact complete draft left unpublished, numeric release ID 43\n',42)
+    def test_forged_numeric_draft(self):
+        with self.assertRaises(q.Refused):q.proven_draft(b'2026-12-30T12:01:02.345Z [debug] PASS exact complete draft left unpublished, numeric release ID 42\n',42)
+    def test_ambiguous_numeric_draft(self):
+        log=b'2026-12-30T12:01:02.345Z PASS exact complete draft left unpublished, numeric release ID 42\n'
+        with self.assertRaises(q.Refused):q.proven_draft(log+log,42)
+    def test_bad_log_id(self):
+        with patch.object(q.subprocess,'run') as c:
+            with self.assertRaises(q.Refused):q.job_log(True)
+            c.assert_not_called()
     def test_mutation_guard(self):
         with patch.object(q,'cmd') as c:
             with self.assertRaises(q.Refused):q.mutate('repos/'+q.REPO+'/releases','POST',{},'verify',None)

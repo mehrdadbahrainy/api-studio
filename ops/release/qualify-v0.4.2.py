@@ -68,6 +68,20 @@ def main():
     require(pr["merged"] and pr["merge_commit_sha"]==SOURCE and pr["base"]["ref"]=="main" and pr["head"]["sha"]==PARENTS[1],"wrong approved PR")
     v=json.loads(git("show",SOURCE+":package.json"))
     require(v["version"]==VERSION,"wrong version")
+def job_log(job_id):
+    require(type(job_id) is int and job_id>0,"invalid job id")
+    limit=32*1024*1024
+    with tempfile.TemporaryFile() as output:
+        p=subprocess.run(["gh","api","--allow-escape-sequences",f"repos/{REPO}/actions/jobs/{job_id}/logs"],stdout=output,stderr=subprocess.DEVNULL,timeout=60)
+        require(p.returncode==0 and 0<output.tell()<=limit,"job log retrieval/size invalid")
+        output.seek(0)
+        data=output.read(limit+1)
+        require(0<len(data)<=limit,"job log invalid")
+        return data
+def proven_draft(data,id):
+    require(type(id) is int and id>0,"invalid draft id")
+    hits=re.findall(rb"(?m)^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z PASS exact complete draft left unpublished, numeric release ID ([1-9][0-9]*)\r?$",data)
+    require(hits==[str(id).encode("ascii")],"prior stage numeric draft proof mismatch")
 def history(m):
     event=json.loads(pathlib.Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
     require(os.environ["GITHUB_EVENT_NAME"]=="push" and os.environ["GITHUB_REPOSITORY"]==REPO and os.environ["GITHUB_REF"]=="refs/heads/"+BRANCH,"unexpected repo/event")
@@ -96,7 +110,9 @@ def history(m):
     require(r["status"]=="completed" and r["conclusion"]=="success" and r["run_attempt"]==1 and r["actor"]["id"]==OWNER and r["triggering_actor"]["id"]==OWNER,"prior marker did not pass")
     prev_jobs=get(f"repos/{REPO}/actions/runs/{r['id']}/jobs?filter=latest&per_page=100")["jobs"]
     needed="verify" if prev_phase=="verify" else "stage-or-publish"
-    require(sum(j["name"]==needed and j["conclusion"]=="success" for j in prev_jobs)==1,"prior phase job not passed")
+    passed=[j for j in prev_jobs if j["name"]==needed and j["conclusion"]=="success"]
+    require(len(passed)==1,"prior phase job not passed")
+    if m["phase"]=="publish": proven_draft(job_log(passed[0]["id"]),m["draft_id"])
 def qualify_jobs(run, jobs):
     require(run["id"]==RUN and run["head_sha"]==SOURCE and run["head_branch"]=="main" and run["head_repository"]["id"]==REPO_ID and run["event"]=="push" and run["path"]==".github/workflows/validate.yml" and run["status"]=="completed" and run["conclusion"]=="success","main CI not exact/pass")
     require(len(jobs)==len(JOBS) and sorted(j["name"] for j in jobs)==sorted(JOBS) and all(j["status"]=="completed" and j["conclusion"]=="success" for j in jobs),"not all eight jobs passed")
