@@ -147,7 +147,7 @@ npm run desktop:build
 
 در فایل پروژه قابل انتقال می‌توان به صورت آگاهانه `"skipTlsVerification": true` را فقط در درخواست مورد نظر درج کرد. برای اجرای CLI سناریوی حاوی چنین درخواستی، گزینه `--allow-insecure-tls` نیز لازم است. این گزینه تنظیم سایر درخواست‌ها را تغییر نمی‌دهد. برای راهنمای کامل فایل [SSL/TLS](docs/v0.4.1-tls-verification.md) را ببینید. بسته‌های رسمی [نسخه 0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1) با SHA256 منتشر شده‌اند. آزمون نصب واقعی هر دو نصاب و تنظیم TLS در [CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52025703079) تایید شده است.
 
-Scenario Runner بدون اسکریپت از v0.3.0 در دسترس است. پروژه‌های قابل نسخه‌بندی، اجرای مستقل CLI و گزارش‌های JSON و JUnit در v0.4.0 منتشر شده‌اند و CLI در GitHub Actions قابل استفاده است. تبدیل دوطرفه cURL برای v0.4.2 و MCP Server و Connector برای v0.5.0 برنامه‌ریزی شده‌اند و هنوز در نسخه فعلی پیاده‌سازی نشده‌اند.
+Scenario Runner بدون اسکریپت از v0.3.0 در دسترس است. پروژه‌های قابل نسخه‌بندی، اجرای مستقل CLI و گزارش‌های JSON و JUnit در v0.4.0 منتشر شده‌اند و CLI در GitHub Actions قابل استفاده است. تبدیل دوطرفه cURL در نامزد منتشرنشدهٔ v0.4.2 پیاده‌سازی شده است؛ [راهنمای فارسی و انگلیسی نامزد](docs/v0.4.2-curl.md). در نسخه پایدار عمومی v0.4.1 وجود ندارد. MCP Server و Connector همچنان برای v0.5.0 برنامه‌ریزی شده‌اند.
 
 برای پیگیری تغییرات [CHANGELOG](CHANGELOG.md)، [README انگلیسی](README.md) و [نقشه راه](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit) را ببینید. برای گزارش باگ یا پیشنهاد، از [GitHub Issues](https://github.com/mehrdadbahrainy/api-studio/issues) استفاده کنید.
 

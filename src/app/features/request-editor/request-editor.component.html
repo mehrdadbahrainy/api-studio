@@ -15,6 +15,7 @@
             <p role="status" class="tls-warning">SSL certificate verification disabled for this request. Server identity is not verified. Use only on trusted test systems. Redirects are disabled.</p>
           } @else if(!isDesktop){<span>Browser preview always verifies HTTPS certificates.</span>}
         </div>
+        <div class="curl-actions"><button type="button" class="button outline" [disabled]="running" (click)="importCurlRequested.emit()">Import cURL</button><button type="button" class="button outline" [disabled]="running" (click)="exportCurlRequested.emit()">Copy as cURL</button></div>
         <div class="request-toolbar">
           <div class="editor-tabs" role="tablist" aria-label="Request settings">
             <button type="button" (click)="selectTab('params')" [class.active]="editorTab==='params'">Params <span>{{draft.params.length}}</span></button>

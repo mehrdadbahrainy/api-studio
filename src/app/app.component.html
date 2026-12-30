@@ -150,7 +150,7 @@
       @if (updateInfo && !updateStatus?.updateAvailable) {<div class="alert info"><span>i</span><span>{{updateInfo}} <a [href]="releasesPage" (click)="openProjectLink($event,releasesPage)" target="_blank" rel="noopener noreferrer">GitHub Releases</a></span><button type="button" (click)="updateInfo=''" aria-label="Dismiss update status"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-x"></use></svg></button></div>}
       @if (error) {<div class="alert error" role="alert"><span>!</span><span>{{error}}</span><button type="button" (click)="error=''" aria-label="Dismiss error"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-x"></use></svg></button></div>}
 
-        <app-request-editor [draft]="draft" [editorTab]="editorTab" [running]="running" [isDesktop]="isDesktop" (tabChange)="editorTab=$event" (sendRequested)="send()" (cancel)="cancelRequest()" (notice)="inform($event)"/>
+        <app-request-editor [draft]="draft" [editorTab]="editorTab" [running]="running" [isDesktop]="isDesktop" (tabChange)="editorTab=$event" (sendRequested)="send()" (cancel)="cancelRequest()" (notice)="inform($event)" (importCurlRequested)="openCurlImport()" (exportCurlRequested)="openCurlExport()"/>
         <app-response-viewer [tabKey]="activeTabKey" [response]="response" [responseNotice]="responseNotice" [retainedBytes]="retainedResponseBytes" [budgetBytes]="maxResponseBytes" (clearResponse)="clearCurrentResponse()" (clearAll)="clearAllResponses()" [responseTab]="responseTab" [responseMode]="responseMode" [running]="running" [error]="error" (tabChange)="responseTab=$event" (modeChange)="responseMode=$event" (notice)="inform($event)"/>
       <footer class="status-footer"><span><span class="footer-indicator"></span>API Studio <span class="footer-divider">•</span> Local-first REST workspace</span><span>{{totalRequests}} saved requests <span class="footer-divider">•</span> {{workspace.history.length}} history entries</span></footer>
     </div>
@@ -275,4 +275,42 @@
 }
 
 @if(showProjectDialog){<app-portable-project [workspace]="workspace" (closed)="showProjectDialog=false"/>}
+@if(curlDialog){
+  <div class="modal-backdrop" (click)="!curlCopying && closeCurlDialog()">
+    <section class="modal curl-dialog" role="dialog" aria-modal="true" aria-labelledby="curl-heading" (click)="$event.stopPropagation()">
+      <header class="modal-heading"><div><p class="kicker">REQUEST BUILDER</p><h2 id="curl-heading">{{curlDialog==='import'?'Import cURL':'Copy as cURL'}}</h2><p>Literal POSIX shell syntax (for example Bash or Git Bash). API Studio does not execute commands.</p></div>
+        <button type="button" class="modal-close" aria-label="Close cURL dialog" [disabled]="curlCopying" (click)="closeCurlDialog()"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-x"></use></svg></button>
+      </header>
+      <div class="modal-body">
+        @if(curlDialog==='import'){
+          <label class="curl-field">Paste cURL command<textarea aria-label="cURL command" spellcheck="false" autocomplete="off" autocapitalize="off" [value]="curlInput" (paste)="pasteCurlInput($event)" (drop)="dropCurlInput($event)" (input)="editCurlInput($event)" rows="7"></textarea></label>
+          <p class="help-note">Supports a single literal HTTP(S) command, common method/header/data options, Basic auth and multipart text fields. No file reading or shell expansion. Credentials stay in the unsaved draft until you choose to save or send.</p>
+          @if(curlParsed;as parsed){
+            <div class="curl-summary" role="status"><strong>{{parsed.draft.method}} request ready</strong><span>{{parsed.draft.params.length}} query rows · {{parsed.draft.headers.length}} header rows · {{parsed.draft.bodyMode}} body · {{parsed.draft.authMode}} authentication</span></div>
+            @for(warning of parsed.warnings;track $index){<p class="modal-warning">{{warning}}</p>}
+          }
+        }@else{
+          <div class="curl-source" role="group" aria-label="cURL request source">
+            <label><input type="radio" name="curl-source" [checked]="curlSourceChoice==='current'" [disabled]="curlCopying" (change)="chooseCurlSource('current')"> Current request</label>
+            <label><input type="radio" name="curl-source" [checked]="curlSourceChoice==='last'" [disabled]="!hasLastCurl||curlCopying" (change)="chooseCurlSource('last')"> Last completed request in this tab</label>
+          </div>
+          <p class="help-note">The preview initially hides every request value, not just known credentials. The command describes the initial HTTP request; redirect handling, automatic headers and cookies can differ.</p>
+          @if(curlInsecure){<p class="modal-warning">TLS certificate verification is disabled for this request. The command includes --insecure. Only use it on a trusted test system.</p>}
+          @if(curlPreview){
+            <label class="curl-source"><input type="checkbox" aria-label="Include all request values" [checked]="curlIncludeValues" [disabled]="curlCopying" (change)="revealCurlValues($any($event.target).checked)"> Include all request values (may contain passwords, tokens, keys and private data)</label>
+            <label class="curl-field">{{curlIncludeValues?'Exact command (review before copying)':'Redacted template (not an equivalent request)'}}<textarea aria-label="cURL preview" readonly spellcheck="false" [value]="curlPreview" rows="8"></textarea></label>
+          }
+        }
+        @if(curlError){<div class="alert error" role="alert">{{curlError}}</div>}
+      </div>
+      <footer class="modal-footer curl-footer">
+        <button type="button" class="button outline" [disabled]="curlCopying" (click)="closeCurlDialog()">Cancel</button>
+        @if(curlDialog==='import'){
+          <button type="button" class="button outline" (click)="parseCurlInput()" [disabled]="!curlInput.trim()">Parse</button>
+          <button type="button" class="button primary" (click)="applyCurlImport()" [disabled]="!curlParsed">Import request</button>
+        }@else{<button type="button" class="button primary" [disabled]="!canCopyCurl" (click)="copyCurl()">Copy command</button>}
+      </footer>
+    </section>
+  </div>
+}
 <app-shared-dialog/>

@@ -2,6 +2,13 @@
 
 Installer files and SHA-256 checksums remain on [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases). Source/documentation changes never modify previously published installers. [Documentation index](docs/README.md) · [Roadmap](docs/roadmap.md).
 
+## v0.4.2 — unreleased candidate
+
+- Import literal cURL into a new, unsaved Request; non-executing POSIX parser, canonical query rows, supported header/body/authentication, clear atomic rejection for unsupported or malformed input.
+- Preview a current or most recently completed HTTP request as POSIX cURL; redacted, non-executable template until explicit all-value disclosure, reviewed clipboard copy and bounded volatile snapshot lifecycle.
+- Refuse TLS-insecure imports, retain secure defaults and explicitly warn on export of a deliberately insecure HTTPS request. No CLI, workspace schema, MCP, or previous published artifact changes.
+- Add synthetic wire equivalence, browser and installed WebView2 acceptance, repeated production-renderer lifecycle diagnostics. See [candidate limitations and acceptance](docs/v0.4.2-curl.md). Hosted exact-source qualification and owner release decision are separate.
+
 ## [v0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1) — request-specific SSL/TLS verification — 2026-12-27
 
 - Request-specific SSL certificate verification, enabled by default, with a clear warning when disabled. Saved requests and scenarios retain an explicit opt-out; duplicates, history replays and generated portable templates do not inherit it.

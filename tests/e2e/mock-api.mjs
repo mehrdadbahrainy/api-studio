@@ -6,6 +6,7 @@ const port = Number(process.env.API_STUDIO_TEST_PORT || '4311');
 // hold the first response until explicit release. No wall-clock race.
 let scenarioHold = false;
 let scenarioHits = 0;
+const curlHits = new Map();
 const heldResponses = new Set();
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${host}:${port}`);
@@ -41,6 +42,14 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ held: scenarioHold, hits: scenarioHits }));
     return;
+  }
+  // cURL test-only observation for real Tauri HTTP as well as browser HTTP.
+  if(url.pathname==='/qa/curl-count'){
+    res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({hits:curlHits.get(url.searchParams.get('case'))??0}));return;
+  }
+  if(url.pathname==='/qa/curl-echo'){
+    const id=url.searchParams.get('case');
+    if(id)curlHits.set(id,(curlHits.get(id)??0)+1);
   }
   // v0.3.0: synthetic multi-step order flow, no real credentials.
   if (url.pathname === '/scenario/login' && req.method === 'POST') {

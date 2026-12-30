@@ -314,3 +314,14 @@ app-root {
 .shared-dialog-backdrop{z-index:140}.shared-dialog{width:min(520px,100%)}.shared-dialog p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}.shared-dialog-input{display:grid;gap:8px;margin:16px 0}.shared-dialog-input input{padding:10px;border:1px solid #dfe5ee;border-radius:7px;min-width:0}
 
 }
+
+/* cURL workflow uses the existing modal and button system. */
+.curl-actions{display:flex;gap:8px;flex-wrap:wrap;padding:6px 16px 10px}
+.curl-actions .button{font-size:12px;padding:7px 10px}
+.curl-dialog{width:min(720px,calc(100vw - 32px));max-height:calc(100vh - 32px);display:flex;flex-direction:column}
+.curl-dialog .modal-body{overflow:auto;min-height:0}
+.curl-field{display:flex;flex-direction:column;gap:8px;font-size:13px;font-weight:650;margin:12px 0}
+.curl-field textarea{width:100%;min-height:116px;resize:vertical;max-height:310px;box-sizing:border-box;font:12px/1.5 monospace;padding:12px;border:1px solid #d5dce9;border-radius:8px;background:#f8fafc;color:#17233a;overflow:auto}
+.curl-source{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px;margin:12px 0}
+.curl-summary{display:flex;flex-direction:column;gap:6px;border:1px solid #cdd8ea;border-radius:8px;padding:12px;margin:12px 0}
+.curl-footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}

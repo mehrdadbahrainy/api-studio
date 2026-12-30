@@ -13,6 +13,8 @@ export class RequestEditorComponent {
   @Output() tabChange=new EventEmitter<EditorTab>();
   @Output() sendRequested=new EventEmitter<void>();
   @Output() cancel=new EventEmitter<void>();
+  @Output() importCurlRequested=new EventEmitter<void>();
+  @Output() exportCurlRequested=new EventEmitter<void>();
   @Output() notice=new EventEmitter<string>();
   readonly methods:HttpMethod[]=['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS'];
   get canHaveBody():boolean{return canSendBody(this.draft.method);}

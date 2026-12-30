@@ -1,3 +1,4 @@
+import type {CurlSource} from './curl';
 import {EditorTab,ResponseTab,RequestDraft,HttpResult,copyRequest,freshRequest,makeId} from './models';
 import {ResponseMode} from './response-viewer';
 export const MAX_RETAINED_RESPONSE_BYTES=32*1024*1024;
@@ -13,6 +14,7 @@ export interface OpenRequestTab {
   draft: RequestDraft;
   collectionId: string | null;
   response: HttpResult | null;
+  lastCurl: CurlSource | null;
   responseNotice:string;
   error: string;
   editorTab: EditorTab;
@@ -21,7 +23,7 @@ export interface OpenRequestTab {
 }
 
 export function createRequestTab(draft:RequestDraft,savedId:string|null,collectionId:string|null):OpenRequestTab{
-  return {key:makeId(),savedId,draft:copyRequest(draft),collectionId,response:null,responseNotice:'',error:'',editorTab:'params',responseTab:'body',responseMode:'formatted'};
+  return {key:makeId(),savedId,draft:copyRequest(draft),collectionId,response:null,lastCurl:null,responseNotice:'',error:'',editorTab:'params',responseTab:'body',responseMode:'formatted'};
 }
 /** Single owner of active editor state. The startup tab is never persisted as a saved tab. */
 export class RequestTabStore {
@@ -42,7 +44,7 @@ export class RequestTabStore {
   }
   clearResponse(tab:OpenRequestTab):void{
     if(!this.tabs.includes(tab))return;
-    tab.response=null;tab.responseNotice='';
+    tab.response=null;tab.lastCurl=null;tab.responseNotice='';
   }
   clearResponses():void{for(const tab of this.tabs)this.clearResponse(tab);}
   dispose():void{this.clearResponses();this.tabs=[];this.activeKey='';this.startup=null;}

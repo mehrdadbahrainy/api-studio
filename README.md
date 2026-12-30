@@ -22,6 +22,10 @@
 
 API Studio is built with **Angular 21 + Tauri 2** and licensed under **MIT**. The verified public installers are **Windows x64 only**; the browser development preview has different storage and network restrictions.
 
+## v0.4.2 candidate (not released)
+
+Import one literal cURL command into a new unsaved Request tab and preview/copy the current or last completed HTTP request as POSIX cURL. No command execution; all values are redacted until explicit disclosure, unsupported options block import and TLS verification remains secure by default. See the [candidate guide (English / فارسی)](docs/v0.4.2-curl.md). Stable downloads remain v0.4.1 until exact-source qualification and owner approval.
+
 ## [v0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1) — request-specific SSL/TLS verification (2026-12-27)
 
 In the desktop request editor, **Verify SSL certificate** is enabled by default. Uncheck only for a specific trusted test endpoint with an invalid certificate. This disables server identity verification and shows a persistent warning. Redirects are disabled for insecure HTTPS requests. Saved requests and desktop scenarios retain the explicit setting; new requests, duplicated requests, history replays and generated portable templates verify certificates. Browser preview cannot disable verification.
@@ -135,7 +139,7 @@ The v0.4.1 gate has eight jobs: fresh locked dependencies/core/CLI/typecheck/Ang
 
 ## What's next?
 
-The v0.3.0 Scenario Runner provides the shared execution engine. Git-friendly projects, the standalone Windows x64 CLI, and JSON/JUnit reports shipped in v0.4.0; CI workflows can invoke the CLI. Bidirectional cURL conversion is planned for v0.4.2; MCP Server and Connector remain planned for v0.5.0. Neither is implemented in v0.4.1.
+The v0.3.0 Scenario Runner provides the shared execution engine. Git-friendly projects, the standalone Windows x64 CLI, and JSON/JUnit reports shipped in v0.4.0; CI workflows can invoke the CLI. Bidirectional cURL conversion is implemented in the unpublished v0.4.2 candidate; MCP Server and Connector remain planned for v0.5.0. Neither is implemented in the published v0.4.1.
 
 See the [repository roadmap](docs/roadmap.md), [owner planning document](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit), [CHANGELOG](CHANGELOG.md), and [CONTRIBUTING](CONTRIBUTING.md). Suggestions and bug reports are welcome via [GitHub Issues](https://github.com/mehrdadbahrainy/api-studio/issues).
 
