@@ -1,0 +1,71 @@
+name: Qualified API Studio v0.4.2 release marker
+on:
+  push:
+    branches: [publication/qualified-v0.4.2]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: api-studio-qualified-v042-release
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      phase: ${{ steps.phase.outputs.phase }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: phase
+        name: Read marker and validate immutable phase history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          sys.path.insert(0, 'ops/release')
+          import importlib.util
+          spec=importlib.util.spec_from_file_location('verifier','ops/release/qualify-v0.4.2.py')
+          q=importlib.util.module_from_spec(spec);spec.loader.exec_module(q)
+          m=json.load(open(q.MARKER)); phase=m['phase']
+          q.marker(m,phase); q.history(m); q.main()
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f: f.write('phase='+phase+'\n')
+          print('PASS immutable exact marker preflight')
+          PY
+  verify:
+    needs: preflight
+    if: needs.preflight.outputs.phase == 'verify'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact release evidence (read only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ops/release/qualify-v0.4.2.py verify
+  stage-or-publish:
+    needs: preflight
+    if: needs.preflight.outputs.phase == 'stage' || needs.preflight.outputs.phase == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Execute only the reviewed release phase
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PHASE: ${{ needs.preflight.outputs.phase }}
+        run: python3 ops/release/qualify-v0.4.2.py "$RELEASE_PHASE"
