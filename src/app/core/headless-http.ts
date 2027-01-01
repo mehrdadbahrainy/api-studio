@@ -1,5 +1,5 @@
 import type {AttachmentResolver} from './attachments';
-import { Environment, HttpResult, RequestDraft } from './models';
+import { Environment, HttpResult, RequestDraft,copyRequest } from './models';
 import { prepareRequest,RequestValidationError,AttachmentValidationError } from './request-utils';
 import { RequestTransportError } from './network-errors';
 
@@ -13,6 +13,10 @@ export interface HeadlessOptions { attachments?:AttachmentResolver; materialize?
  */
 export async function executeHeadlessRequest(draft: RequestDraft, environment?: Environment,
   options: HeadlessOptions = {}, fetcher: typeof fetch = globalThis.fetch, supportsPerRequestTlsOptOut = false): Promise<HttpResult> {
+  // Capture the same inputs used to validate and materialize our files.
+  // An asynchronous read must not permit a later edit to change the target.
+  draft=copyRequest(draft);
+  environment=environment?{...environment,variables:environment.variables.map(v=>({...v}))}:undefined;
   const prepared = prepareRequest(draft, environment,options.attachments);
   const {url} = prepared;
   if(draft.skipTlsVerification===true && new URL(url).protocol==='https:' && !supportsPerRequestTlsOptOut)

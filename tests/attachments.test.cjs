@@ -40,7 +40,7 @@ test('file slots fail closed without file, no GET/HEAD body, TLS verified and co
  assert.throws(()=>prepareRequest(insecure,undefined,registry.snapshot()),/verified HTTPS/);
  const tooMany=draft();tooMany.formData=Array.from({length:17},(_,i)=>file('multi','id'+i));
  const tooLarge=new Blob([Buffer.alloc(MAX_ATTACHMENT_BYTES)]);
- assert.throws(()=>prepareRequest(tooMany,undefined,()=>({blob:new Blob([]),filename:'empty'})),/limits/);
+ assert.throws(()=>prepareRequest(tooMany,undefined,()=>({blob:new Blob([]),filename:'empty'})),/16 files/);
  assert.throws(()=>prepareRequest({...tooMany,formData:tooMany.formData.slice(0,3)},undefined,()=>({blob:tooLarge,filename:'x.bin'})),/limits/);
  assert.equal(validAttachmentName('C:\\private\\file.bin'),false);
  assert.equal(validAttachmentName('bad\r\nheader'),false);
@@ -74,4 +74,29 @@ test('workspace and portable exports preserve only empty file slots, history dro
  const bad=structuredClone(p);bad.collections[0].requests[0].formData[0].value='C:\\private\\secret.bin';
  assert.throws(()=>serializeProject(bad),/Invalid portable project/);
  assert.deepEqual(uploadSlots(draft('binary')),[BINARY_SLOT]);
+});
+test('upload slots reject virtual-host and proxy routing overrides independently of browser header stripping',()=>{
+ const r=draft(),registry=new AttachmentRegistry();registry.set(r,'part',blob(),sourceName);
+ const resolver=registry.snapshot();
+ for(const name of ['Host','Forwarded','X-Forwarded-Host','Proxy-Authorization','X-Original-URL','X-Rewrite-URL']){
+   const changed={...r,headers:[row(name,'other.example.test')]};
+   assert.throws(()=>prepareRequest(changed,undefined,resolver),/cannot override Host/);
+ }
+ const env={id:'e',name:'Local',variables:[row('virtual','Host'),row('domain','other.example.test')]};
+ assert.throws(()=>prepareRequest({...r,headers:[row('{{virtual}}','{{domain}}')]},env,resolver),/cannot override Host/);
+ // Text-only still permits existing native-header functionality.
+ assert.equal(prepareRequest({...r,bodyMode:'text',headers:[row('Host','other.example.test')]}).init.headers.get('host'),'other.example.test');
+});
+test('file selection bounds expanded target and rejects missing runtime field values',()=>{
+ const r=draft();r.url='http://127.0.0.1/{{large}}{{large}}';
+ const env={id:'e',name:'Local',variables:[row('large','x'.repeat(40_000))]},registry=new AttachmentRegistry();
+ assert.throws(()=>registry.set(r,'part',blob(),sourceName,env),/resolve all target/);
+ assert.throws(()=>prepareRequest(r,env,registry.snapshot()),/attachment is missing/);
+});
+test('legacy duplicate text-only multipart rows remain restorable; file-bearing duplicates fail closed',()=>{
+ const r=draft();r.formData=[row('a','one'),row('a','two')].map(x=>({...x,id:'legacy'}));
+ const w={version:1,collections:[{id:'c',name:'Collection',requests:[r]}],environments:[],selectedEnvironmentId:null,history:[]};
+ assert.equal(parseWorkspace(w).collections[0].requests[0].formData.length,2);
+ r.formData[1].file=true;r.formData[1].value='';
+ assert.throws(()=>parseWorkspace(w),/Invalid or duplicate/);
 });

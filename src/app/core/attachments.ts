@@ -20,11 +20,26 @@ function fingerprint(draft:RequestDraft,slot:string,environment?:Environment):st
   // Never silently reuse a selected file after changing destination/method/field.
   const vars:Record<string,string>=Object.create(null);
   for(const item of environment?.variables??[])if(item.enabled&&item.key.trim())vars[item.key.trim()]=item.value;
-  let valid=true;
-  const expand=(text:string)=>text.replace(/\{\{\s*([^{}]+?)\s*\}\}/g,(_full,name:string)=>{
-    const key=name.trim();if(!Object.hasOwn(vars,key)){valid=false;return '';}return vars[key];
-  });
-  const target=[draft.method,draft.url,expand(draft.url),draft.params.filter(r=>r.enabled).map(r=>[r.key,r.value,expand(r.key.trim()),expand(r.value)]),draft.bodyMode,field?.key??'',field?expand(field.key.trim()):''];
+  // Bound raw and expanded destination data before constructing the fingerprint.
+  // A large repeated interpolation could otherwise allocate unbounded strings
+  // per selection even though no file bytes have been read.
+  const limit=64*1024;
+  let used=0,valid=true;
+  const account=(text:string)=>{used+=text.length;if(used>limit)valid=false;return text;};
+  const expand=(text:string)=>{
+    account(text);if(!valid)return '';
+    let out='',last=0;
+    for(const match of text.matchAll(/\{\{\s*([^{}]+?)\s*\}\}/g)){
+      const key=match[1].trim(),index=match.index!;
+      if(!Object.hasOwn(vars,key)){valid=false;return '';}
+      const literal=account(text.slice(last,index)),value=account(vars[key]);
+      if(!valid)return '';
+      out+=literal+value;last=index+match[0].length;
+    }
+    const tail=account(text.slice(last));
+    return valid?out+tail:'';
+  };
+  const target=[draft.method,draft.url,expand(draft.url),draft.params.filter(r=>r.enabled&&r.key.trim()).map(r=>[r.key,r.value,expand(r.key.trim()),expand(r.value)]),draft.bodyMode,field?.key??'',field?expand(field.key.trim()):''];
   return valid?JSON.stringify(target):undefined;
 }
 interface BoundAttachment extends SelectedAttachment {readonly fingerprint:string;}
@@ -34,7 +49,7 @@ export class AttachmentRegistry {
   private key(draft:RequestDraft,slot:string):string{return JSON.stringify([draft.id,slot]);}
   set(draft:RequestDraft,slot:string,blob:Blob,filename:string,environment?:Environment):void {
     const fp=fingerprint(draft,slot,environment);
-    if(fp===undefined)throw new Error('Choose a body-bearing request and enter the form field name before selecting a file; resolve all target and field variables first.');
+    if(fp===undefined)throw new Error('Choose a body-bearing request and enter the form field name before selecting a file; resolve all target and field variables first (64 Ki-character binding limit).');
     if(!validAttachmentName(filename))throw new Error('Unsupported attachment filename.');
     if(blob.size>MAX_ATTACHMENT_BYTES)throw new Error('File exceeds the 8 MiB attachment limit.');
     const key=this.key(draft,slot),previous=this.entries.get(key);
@@ -94,5 +109,5 @@ export async function materializeAttachments(draft:RequestDraft,resolver:Attachm
     if(bytes.byteLength!==selected.blob.size)throw new Error('Attachment changed. Select it again.');
     ready.set(slot,{blob:new Blob([bytes],{type:selected.blob.type}),filename:selected.filename});
   }
-  return (request,slot)=>request.id===draft.id?ready.get(slot):undefined;
+  return (request,slot,currentEnvironment)=>request.id===draft.id&&resolver?.(request,slot,currentEnvironment)?ready.get(slot):undefined;
 }

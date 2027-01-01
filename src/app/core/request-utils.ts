@@ -1,4 +1,4 @@
-import { AttachmentResolver, BINARY_SLOT, MAX_ATTACHMENT_BYTES, MAX_REQUEST_ATTACHMENT_BYTES, MAX_REQUEST_ATTACHMENTS, validAttachmentName } from './attachments';
+import { AttachmentResolver, BINARY_SLOT, MAX_ATTACHMENT_BYTES, MAX_REQUEST_ATTACHMENT_BYTES, MAX_REQUEST_ATTACHMENTS, validAttachmentName,uploadSlots } from './attachments';
 import { AuthMode, Environment, HttpMethod, KeyValue, RequestDraft, row } from './models';
 
 export class RequestValidationError extends Error { override name = 'RequestValidationError'; }
@@ -43,6 +43,14 @@ function authHeader(mode: AuthMode, draft: RequestDraft, vars: Record<string,str
 }
 export interface PreparedRequest { url: string; init: RequestInit; fileUpload?:true; }
 export function prepareRequest(draft: RequestDraft, environment?: Environment, attachments?:AttachmentResolver): PreparedRequest {
+  const slots=uploadSlots(draft);
+  if(slots.length>MAX_REQUEST_ATTACHMENTS||new Set(slots).size!==slots.length)
+    throw new AttachmentValidationError('Attachment count or identifiers are invalid (16 files per request).');
+  const bindings=new Map(slots.map(slot=>{
+    const file=attachments?.(draft,slot,environment);
+    if(!file)throw new AttachmentValidationError('Required attachment is missing. Select the file again before sending.');
+    return [slot,file] as const;
+  }));
   const vars = activeVariables(environment);
   let url: URL;
   try { url = new URL(interpolate(draft.url.trim(), vars)); }
@@ -54,12 +62,16 @@ export function prepareRequest(draft: RequestDraft, environment?: Environment, a
   }
   const headers = new Headers();
   appendEntries(headers, draft.headers, vars);
+  // Tauri's native transport supports unsafe headers, unlike browser fetch.
+  // Never permit an upload to be rerouted to another virtual host/proxy.
+  if(slots.length&&[...headers.keys()].some(key=>/^(?:host|forwarded|x-forwarded(?:-.*)?|proxy-.*|x-original-(?:url|host)|x-rewrite-url)$/i.test(key)))
+    throw new AttachmentValidationError('Uploads cannot override Host or proxy routing headers. Use the intended endpoint URL.');
   const authorization = authHeader(draft.authMode, draft, vars);
   if (authorization) headers.set('Authorization', authorization);
   let body: BodyInit | undefined;
   let fileCount=0, fileBytes=0;
   const getFile=(slot:string)=>{
-    const selected=attachments?.(draft,slot,environment);
+    const selected=bindings.get(slot);
     if(!selected)throw new AttachmentValidationError('Required attachment is missing. Select the file again before sending.');
     if(!validAttachmentName(selected.filename) || selected.blob.size>MAX_ATTACHMENT_BYTES ||
        ++fileCount>MAX_REQUEST_ATTACHMENTS || (fileBytes+=selected.blob.size)>MAX_REQUEST_ATTACHMENT_BYTES)
@@ -86,8 +98,10 @@ export function prepareRequest(draft: RequestDraft, environment?: Environment, a
           if (!item.enabled) continue;
           if(item.file===true){
             if(!item.key.trim())throw new AttachmentValidationError('Enter a name for each enabled file field.');
+            const name=interpolate(item.key.trim(),vars);
+            if(!name.trim())throw new AttachmentValidationError('Enter a resolved name for each enabled file field.');
             const {blob,filename}=getFile(item.id);
-            form.append(interpolate(item.key.trim(),vars),blob,filename);
+            form.append(name,blob,filename);
           }else if(item.key.trim())form.append(interpolate(item.key.trim(), vars), interpolate(item.value, vars));
         }
         body = form;

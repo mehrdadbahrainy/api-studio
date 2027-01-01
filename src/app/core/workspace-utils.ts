@@ -45,7 +45,7 @@ export function parseWorkspace(raw: unknown): Workspace {
     d.method=methods.has(r.method)?r.method:'GET';d.url=boundedText(r.url,16000,'Request URL');
     d.params=cleanRows(r.params);d.headers=cleanRows(r.headers);
     d.bodyMode=bodyModes.has(r.bodyMode)?r.bodyMode:'none';d.body=boundedText(r.body,2_000_000,'Request body');d.formData=cleanRows(r.formData,true);
-    if(d.formData.some(x=>x.file===true&&(x.id==='binary'||!x.id))||new Set(d.formData.map(x=>x.id)).size!==d.formData.length)throw new Error('Invalid or duplicate form field identifiers.');
+    if(d.formData.some(x=>x.file===true)&&(d.formData.some(x=>x.file===true&&(x.id==='binary'||!x.id))||new Set(d.formData.map(x=>x.id)).size!==d.formData.length))throw new Error('Invalid or duplicate form field identifiers.');
     if(d.bodyMode==='binary')d.body='';
     d.authMode=authModes.has(r.authMode)?r.authMode:'none';d.bearerToken=boundedText(r.bearerToken,10000,'Bearer token');
     d.basicUsername=boundedText(r.basicUsername,1000,'Basic username');d.basicPassword=boundedText(r.basicPassword,10000,'Basic password');

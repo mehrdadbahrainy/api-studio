@@ -126,6 +126,7 @@ async function bindAttachments(projectPath,workspace,scenario,root,bindings,regi
       draft.formData.filter(r=>r.enabled&&r.file===true).map(r=>r.id):[];
     if(slots.length>MAX_REQUEST_ATTACHMENTS||new Set(slots).size!==slots.length)attachmentFail();
     if(slots.length&&draft.skipTlsVerification===true)attachmentFail();
+    if(slots.length&&draft.headers.some(h=>h.enabled&&/^(?:host|forwarded|x-forwarded(?:-.*)?|proxy-.*|x-original-(?:url|host)|x-rewrite-url)$/i.test(h.key.trim())))attachmentFail();
     for(const slot of slots)required.set(requestId+':'+slot,{draft,slot});
   }
   if(required.size===0){if(root!==undefined||bindings.length)attachmentFail();return;}

@@ -1,7 +1,7 @@
 import {AttachmentResolver,materializeAttachments} from './attachments';
 import { isTauri } from '@tauri-apps/api/core';
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
-import { Environment, HttpResult, RequestDraft } from './models';
+import { Environment, HttpResult, RequestDraft,copyRequest } from './models';
 import { PreparedRequest, prepareRequest,RequestValidationError,AttachmentValidationError } from './request-utils';
 import { describeNetworkError, RequestTransportError } from './network-errors';
 import { executeHeadlessRequest } from './headless-http';
@@ -9,6 +9,10 @@ import { executeHeadlessRequest } from './headless-http';
 import {readBoundedResponse} from './bounded-response';
 export interface SendOptions { attachments?:AttachmentResolver; signal?: AbortSignal; timeoutMs?: number; onPrepared?: (request:PreparedRequest,skipTls:boolean)=>void; }
 export async function executeRequest(draft: RequestDraft, environment?: Environment, options: SendOptions = {}): Promise<HttpResult> {
+  // Editor controls can remain interactive while an upload is being buffered.
+  // Keep the prepared endpoint and its variables immutable for this operation.
+  draft=copyRequest(draft);
+  environment=environment?{...environment,variables:environment.variables.map(v=>({...v}))}:undefined;
   const prepared = prepareRequest(draft,environment,options.attachments);
   const {url}=prepared;
   const skipTls = draft.skipTlsVerification===true && new URL(url).protocol==='https:';
@@ -32,7 +36,7 @@ export async function executeRequest(draft: RequestDraft, environment?: Environm
     options.onPrepared?.(effective,skipTls);
     return await sendWithController(url, effective.init, controller.signal, start, skipTls,effective.fileUpload===true);
   } catch (error) {
-    if(error instanceof RequestValidationError)throw error;
+    if(error instanceof RequestValidationError||error instanceof RequestTransportError)throw error;
     throw describeNetworkError(error, {cancelled:!!options.signal?.aborted, timedOut, browser:!isTauri()});
   } finally {
     clearTimeout(timeout);
@@ -53,9 +57,9 @@ async function sendWithController(url: string, init: RequestInit, signal: AbortS
 
 /** Portable projects never follow redirects or use ambient browser credentials. */
 export function executePortableRequest(draft: RequestDraft, environment?: Environment, options: SendOptions = {}): Promise<HttpResult> {
-  const desktop=isTauri();
+  const desktop=isTauri(),skipTls=draft.skipTlsVerification===true;
   const sender: typeof fetch = desktop
-    ? (input, init) => nativeFetch(input, {...init, maxRedirections: 0, ...(draft.skipTlsVerification===true && new URL(String(input)).protocol==='https:' ? {danger:{acceptInvalidCerts:true,acceptInvalidHostnames:true}} : {})})
+    ? (input, init) => nativeFetch(input, {...init, maxRedirections: 0, ...(skipTls && new URL(String(input)).protocol==='https:' ? {danger:{acceptInvalidCerts:true,acceptInvalidHostnames:true}} : {})})
     : (input, init) => window.fetch(input, init);
   return executeHeadlessRequest(draft, environment, {...options,materialize:materializeAttachments}, sender, desktop);
 }
