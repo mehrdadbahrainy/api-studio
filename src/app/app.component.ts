@@ -22,6 +22,7 @@ import { CHANGELOG_URL, CLI_GUIDE_URL, DOCUMENTATION_URL, ISSUES_URL, LICENSE_UR
 import {DialogService} from './shared/dialog/dialog.service';
 import {SharedDialogComponent} from './shared/dialog/shared-dialog.component';
 import {PortableProjectComponent} from './features/portable-project/portable-project.component';
+import {sessionAttachments} from './core/attachments';
 import { executeRequest } from './core/http-transport';
 import {ScenarioDefinition} from './core/scenario-runner';
 import {newScenario,persistScenarioChange} from './core/scenario-editor';
@@ -52,7 +53,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   readonly changelogPage=CHANGELOG_URL;
   readonly issuesPage=ISSUES_URL;
   readonly licensePage=LICENSE_URL;
-  readonly version='0.4.2';
+  readonly version='0.4.3';
   readonly collapsedSidebarWidth=COLLAPSED_SIDEBAR_WIDTH;
   vaultLocked=false;
   vaultStarting=false;
@@ -76,7 +77,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
   private readonly folderRevision=signal(0);
   private readonly filterState=signal('');
   get workspace():Workspace{return this.workspaceState()!;}
-  set workspace(value:Workspace){this.workspaceState.set(value);}
+  set workspace(value:Workspace){sessionAttachments.clear();this.workspaceState.set(value);}
   private structureChanged():void{this.structureRevision.update(v=>v+1);}
   private readonly savedIndex=computed(()=>{this.structureRevision();return indexWorkspace(this.workspace);});
   private readonly navigation=computed(()=>{this.structureRevision();this.folderRevision();return collectionNavigation(this.workspace,this.filterState(),this.collapsedFolderIds);});
@@ -325,7 +326,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       void this.checkUpdates(true);
     }
   }
-  ngOnDestroy():void {this.closeCurlDialog();this.scope.close();this.persistence.close();this.dialogs.dispose();this.controller?.abort();this.controller=null;this.tabStore.dispose();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.notificationTimer=null;this.isResizingSidebar=false;this.lastBackgroundFocus=null;this.focusBeforeDialog=null;this.focusedDialog=null;this.vaultPassphrase='';this.newVaultPassphrase='';this.secureWorkspace=null;}
+  ngOnDestroy():void {sessionAttachments.clear();this.closeCurlDialog();this.scope.close();this.persistence.close();this.dialogs.dispose();this.controller?.abort();this.controller=null;this.tabStore.dispose();if(this.notificationTimer)clearTimeout(this.notificationTimer);this.notificationTimer=null;this.isResizingSidebar=false;this.lastBackgroundFocus=null;this.focusBeforeDialog=null;this.focusedDialog=null;this.vaultPassphrase='';this.newVaultPassphrase='';this.secureWorkspace=null;}
   private openWorkspace(workspace:Workspace, vault:SecureWorkspace|SystemWorkspace, mode:'system'|'password'):void {
     if(this.scope.closed)return;
     this.secureWorkspace=vault;
@@ -601,6 +602,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     const index=this.requestTabs.findIndex(t=>t.key===key);
     if(index<0)return;
     const wasActive=this.activeTabKey===key;
+    if(!this.requestTabs[index].savedId)sessionAttachments.removeRequest(this.requestTabs[index].draft.id);
     this.tabStore.clearResponse(this.requestTabs[index]);
     this.requestTabs.splice(index,1);
     if(!this.requestTabs.length){
@@ -816,7 +818,9 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       if(previousPreferences===undefined)delete this.workspace.openTabState;else this.workspace.openTabState=previousPreferences;
       return false;
     }
-    for(const tab of previousTabs)if(!this.requestTabs.includes(tab)){tab.response=null;tab.responseNotice='';}
+    for(const tab of previousTabs)if(!this.requestTabs.includes(tab)){sessionAttachments.removeRequest(tab.draft.id);tab.response=null;tab.responseNotice='';}
+    const remaining=new Set(next.flatMap(c=>c.requests.map(r=>r.id)));
+    for(const c of previous)for(const r of c.requests)if(!remaining.has(r.id))sessionAttachments.removeRequest(r.id);
     if(!this.isDesktop)this.rememberOpenRequestTabs();
     return true;
   }
@@ -868,6 +872,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
       return false;
     }
     if(this.scope.closed)return false;
+    if(previousDraft.id!==copy.id)sessionAttachments.rekeyRequest(previousDraft.id,copy.id);
     if(!this.isDesktop)this.rememberOpenRequestTabs();
     tab.error='';this.inform('Request saved');return true;
   }
@@ -926,7 +931,7 @@ export class AppComponent implements OnDestroy, AfterViewChecked {
     const {controller,release}=this.scope.operation();this.controller=controller;
     let sentCurl:CurlSource|null=null;
     try {
-      const result=await executeRequest(sentDraft,this.activeEnvironment,{signal:controller.signal,onPrepared:(prepared,skipTls)=>{
+      const result=await executeRequest(sentDraft,this.activeEnvironment,{signal:controller.signal,attachments:sessionAttachments.snapshot(),onPrepared:(prepared,skipTls)=>{
         // Capture is optional, bounded and never changes send behavior.
         try{sentCurl=captureCurlSource(prepared,sentDraft.method,skipTls);}catch{sentCurl=null;}
       }});

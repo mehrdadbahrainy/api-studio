@@ -49,7 +49,7 @@ function sameRows(a:KeyValue[],b:KeyValue[]):boolean{
   if(a.length!==b.length)return false;
   for(let i=0;i<a.length;i++){
     const x=a[i],y=b[i];
-    if(x.id!==y.id||x.enabled!==y.enabled||x.key!==y.key||x.value!==y.value)return false;
+    if(x.id!==y.id||x.enabled!==y.enabled||x.key!==y.key||x.value!==y.value||x.file!==y.file)return false;
   }
   return true;
 }

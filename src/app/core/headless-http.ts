@@ -1,10 +1,11 @@
-import { Environment, HttpResult, RequestDraft } from './models';
-import { prepareRequest } from './request-utils';
+import type {AttachmentResolver} from './attachments';
+import { Environment, HttpResult, RequestDraft,copyRequest } from './models';
+import { prepareRequest,RequestValidationError,AttachmentValidationError } from './request-utils';
 import { RequestTransportError } from './network-errors';
 
 import {readBoundedResponse,MAX_RESPONSE_BYTES} from './bounded-response';
 export const MAX_HEADLESS_RESPONSE_BYTES = MAX_RESPONSE_BYTES;
-export interface HeadlessOptions { signal?: AbortSignal; timeoutMs?: number; }
+export interface HeadlessOptions { attachments?:AttachmentResolver; materialize?:(draft:RequestDraft,resolver:AttachmentResolver|undefined,signal:AbortSignal,environment?:Environment)=>Promise<AttachmentResolver|undefined>; signal?: AbortSignal; timeoutMs?: number; }
 
 /** Node fetch adapter for the existing scenario engine. No Tauri or window imports.
  * Redirects are deliberately rejected: a portable project may carry secrets in
@@ -12,7 +13,12 @@ export interface HeadlessOptions { signal?: AbortSignal; timeoutMs?: number; }
  */
 export async function executeHeadlessRequest(draft: RequestDraft, environment?: Environment,
   options: HeadlessOptions = {}, fetcher: typeof fetch = globalThis.fetch, supportsPerRequestTlsOptOut = false): Promise<HttpResult> {
-  const {url, init} = prepareRequest(draft, environment);
+  // Capture the same inputs used to validate and materialize our files.
+  // An asynchronous read must not permit a later edit to change the target.
+  draft=copyRequest(draft);
+  environment=environment?{...environment,variables:environment.variables.map(v=>({...v}))}:undefined;
+  const prepared = prepareRequest(draft, environment,options.attachments);
+  const {url} = prepared;
   if(draft.skipTlsVerification===true && new URL(url).protocol==='https:' && !supportsPerRequestTlsOptOut)
     throw new RequestTransportError('tls','SSL verification opt-out is unavailable in this transport.');
   const timeoutMs = options.timeoutMs ?? 30000;
@@ -26,7 +32,14 @@ export async function executeHeadlessRequest(draft: RequestDraft, environment?: 
   const timer = setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
   const start = performance.now();
   try {
-    const response = await fetcher(url,{...init,redirect:'manual',credentials:'omit',signal:controller.signal});
+    let effective=prepared;
+    if(prepared.fileUpload&&options.materialize){
+      let attachments:AttachmentResolver|undefined;
+      try{attachments=await options.materialize(draft,options.attachments,controller.signal,environment);}
+      catch{if(controller.signal.aborted)throw new Error('Cancelled');throw new AttachmentValidationError('File could not be read or changed. Select it again before sending.');}
+      effective=prepareRequest(draft,environment,attachments);
+    }
+    const response = await fetcher(url,{...effective.init,redirect:'manual',credentials:'omit',signal:controller.signal});
     if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400 && response.headers.has('location'))) {
       await response.body?.cancel();
       throw new RequestTransportError('unreachable','Redirects are disabled in headless mode.');
@@ -35,7 +48,7 @@ export async function executeHeadlessRequest(draft: RequestDraft, environment?: 
   } catch (error) {
     if (options.signal?.aborted) throw new RequestTransportError('cancelled','Request cancelled.');
     if (timedOut) throw new RequestTransportError('timeout','Request timed out.');
-    if (error instanceof RequestTransportError) throw error;
+    if (error instanceof RequestTransportError || error instanceof RequestValidationError) throw error;
     throw new RequestTransportError('unreachable','Could not connect to the API.');
   } finally {
     clearTimeout(timer);

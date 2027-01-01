@@ -1,3 +1,4 @@
+import {sessionAttachments} from '../../core/attachments';
 import {Component,Input,Output,EventEmitter,OnInit,OnDestroy,inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {Workspace,RequestDraft} from '../../core/models';
@@ -128,7 +129,7 @@ export class ScenarioBuilderComponent implements OnInit,OnDestroy {
     this.scenarioController=controller;
     try{
       const report=await runScenario(definition,this.workspace,executeRequest,
-        {signal:controller.signal,environment:this.activeEnvironment,timeoutMs:30_000});
+        {signal:controller.signal,environment:this.activeEnvironment,timeoutMs:30_000,attachments:sessionAttachments.snapshot()});
       this.scope.publish(()=>{this.scenarioReport=report;});
     }catch{
       this.scope.publish(()=>{this.scenarioError='Scenario execution could not start. Check its saved steps and try again.';});

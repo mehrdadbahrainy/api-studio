@@ -43,8 +43,41 @@
           }
           @if(editorTab==='body') {
             <div class="table-intro"><div><h3>Request body</h3><p>{{canHaveBody?'Choose a format and enter your payload.':'GET and HEAD requests do not send a body.'}}</p></div></div>
-            <div class="pill-options"><label><input type="radio" name="request-body-mode" [checked]="draft.bodyMode==='none'" (change)="changeBodyMode('none')" value="none" [disabled]="!canHaveBody">None</label><label><input type="radio" name="request-body-mode" [checked]="draft.bodyMode==='json'" (change)="changeBodyMode('json')" value="json" [disabled]="!canHaveBody">JSON</label><label><input type="radio" name="request-body-mode" [checked]="draft.bodyMode==='text'" (change)="changeBodyMode('text')" value="text" [disabled]="!canHaveBody">Text</label><label><input type="radio" name="request-body-mode" [checked]="draft.bodyMode==='urlencoded'" (change)="changeBodyMode('urlencoded')" value="urlencoded" [disabled]="!canHaveBody">URL encoded</label><label><input type="radio" name="request-body-mode" [checked]="draft.bodyMode==='formdata'" (change)="changeBodyMode('formdata')" value="formdata" [disabled]="!canHaveBody">Form data</label></div>
-            @if(draft.bodyMode==='formdata'&&canHaveBody){<div class="kv-table"><div class="kv-head"><span></span><span>KEY</span><span>VALUE</span><span></span></div>@for(item of draft.formData;track item.id){<div class="kv-row"><label class="check-wrap"><input type="checkbox" [checked]="item.enabled" (change)="item.enabled=$any($event.target).checked" aria-label="Enable form field"></label><input [value]="item.key" (input)="item.key=$any($event.target).value" placeholder="Field name" aria-label="Form field name"><input [value]="item.value" (input)="item.value=$any($event.target).value" placeholder="Text value" aria-label="Form field value"><button type="button" class="remove-row" (click)="removeRow(draft.formData,item.id)" aria-label="Remove form field"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-x"></use></svg></button></div>}</div><button type="button" class="add-row-button form-add" (click)="createRow(draft.formData)"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-plus"></use></svg> Add form field</button><p class="help-note">Multipart text fields are supported. File attachments are not included in this version.</p>}
+            <div class="pill-options"><label><input type="radio" name="request-body-mode" [checked]="draft.bodyMode==='none'" (change)="changeBodyMode('none')" value="none" [disabled]="!canHaveBody">None</label><label><input type="radio" name="request-body-mode" [checked]="draft.bodyMode==='json'" (change)="changeBodyMode('json')" value="json" [disabled]="!canHaveBody">JSON</label><label><input type="radio" name="request-body-mode" [checked]="draft.bodyMode==='text'" (change)="changeBodyMode('text')" value="text" [disabled]="!canHaveBody">Text</label><label><input type="radio" name="request-body-mode" [checked]="draft.bodyMode==='urlencoded'" (change)="changeBodyMode('urlencoded')" value="urlencoded" [disabled]="!canHaveBody">URL encoded</label><label><input type="radio" name="request-body-mode" [checked]="draft.bodyMode==='formdata'" (change)="changeBodyMode('formdata')" value="formdata" [disabled]="!canHaveBody">Form data</label><label><input type="radio" name="request-body-mode" [checked]="draft.bodyMode==='binary'" (change)="changeBodyMode('binary')" value="binary" [disabled]="!canHaveBody">Binary file</label></div>
+            @if(draft.bodyMode==='formdata'&&canHaveBody){
+              <div class="kv-table">
+                <div class="kv-head"><span></span><span>KEY</span><span>VALUE / FILE</span><span></span></div>
+                @for(item of draft.formData;track item.id){
+                  <div class="kv-row form-file-row" [class.disabled]="!item.enabled">
+                    <label class="check-wrap"><input type="checkbox" [disabled]="running" [checked]="item.enabled" (change)="item.enabled=$any($event.target).checked" aria-label="Enable form field"></label>
+                    <input [value]="item.key" [disabled]="running" (input)="item.key=$any($event.target).value" placeholder="Field name" aria-label="Form field name">
+                    <div class="form-file-value">
+                      <select aria-label="Form field type" [value]="item.file===true?'file':'text'" [disabled]="running" (change)="changeFormKind(item,$any($event.target).value==='file')"><option value="text">Text</option><option value="file">File</option></select>
+                      @if(item.file===true){
+                        <div class="file-slot">
+                          <input type="file" aria-label="Choose form file" [disabled]="running||!item.enabled||!item.key.trim()" (change)="chooseAttachment($event,item.id)">
+                          <span class="file-slot-name">{{attachmentName(item.id)||'No file selected'}}</span>
+                          @if(attachmentName(item.id)){<button type="button" class="button outline" [disabled]="running" (click)="clearAttachment(item.id)">Clear file</button>}
+                        </div>
+                      }@else{<input [value]="item.value" [disabled]="running" (input)="item.value=$any($event.target).value" placeholder="Text value" aria-label="Form field value">}
+                    </div>
+                    <button type="button" class="remove-row" [disabled]="running" (click)="removeRow(draft.formData,item.id)" aria-label="Remove form field"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-x"></use></svg></button>
+                  </div>
+                }
+              </div>
+              <button type="button" class="add-row-button form-add" [disabled]="running" (click)="createRow(draft.formData)"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#api-studio-icon-plus"></use></svg> Add form field</button>
+              <p class="help-note">Mix text and file fields. Enter the field name first. Up to 8 MiB per file, 16 files and 16 MiB per request. Files are selected for this session only, not saved or included in exports. Re-select after changing the request target or reopening the app. Uploads do not follow redirects and require verified HTTPS.</p>
+              <button type="button" class="button outline" [disabled]="running" (click)="clearAllAttachments()">Clear all session files</button>
+            }
+            @else if(draft.bodyMode==='binary'&&canHaveBody){
+              <div class="file-slot">
+                <label>Binary request body <input type="file" aria-label="Choose binary file" [disabled]="running" (change)="chooseAttachment($event,binarySlot)"></label>
+                <span class="file-slot-name">{{attachmentName(binarySlot)||'No file selected'}}</span>
+                @if(attachmentName(binarySlot)){<button type="button" class="button outline" [disabled]="running" (click)="clearAttachment(binarySlot)">Clear file</button>}
+              </div>
+              <p class="help-note">Send the file bytes as-is (8 MiB maximum). Set Content-Type in Headers if needed; the selected file MIME type or application/octet-stream is used otherwise. Files are session-only and must be re-selected after reopening. Redirects are disabled and HTTPS certificates must be verified.</p>
+              <button type="button" class="button outline" [disabled]="running" (click)="clearAllAttachments()">Clear all session files</button>
+            }
             @else if(draft.bodyMode!=='none'&&canHaveBody){<div class="code-editor"><div class="code-editor-head"><span>{{draft.bodyMode==='json'?'JSON':draft.bodyMode==='text'?'Plain text':'a=1&b=2'}}</span><span>UTF-8</span></div><textarea [value]="draft.body" (input)="draft.body=$any($event.target).value" rows="10" spellcheck="false" aria-label="Request body"></textarea></div>}
             @else{<div class="no-body">No request body</div>}
           }

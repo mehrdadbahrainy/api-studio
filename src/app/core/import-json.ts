@@ -1,6 +1,7 @@
 import { Collection, Environment, Folder, KeyValue, RequestDraft, Workspace, freshRequest, makeId, row } from './models';
 import { ensureFolderPath } from './folder-utils';
 import { parseWorkspace } from './workspace-utils';
+import {MAX_REQUEST_ATTACHMENTS} from './attachments';
 
 type Source = Record<string, unknown>;
 export interface ImportResult {
@@ -121,13 +122,35 @@ function makeRequest(item: Source, inheritedAuth: unknown, warnings: Set<string>
       warnings.add('Disabled urlencoded fields are excluded from imported request bodies.');
   } else if (mode === 'formdata') {
     draft.bodyMode = 'formdata';
-    const fields = array(body.formdata);
-    draft.formData = entries(fields.filter(value => str(object(value).type) !== 'file'));
-    if (fields.some(x => str(object(x).type) === 'file'))
-      warnings.add('Postman file-upload fields cannot be imported; attach files manually in another client.');
+    for(const value of rows(body.formdata)){
+      const field=object(value);
+      if(field.type==='file'){
+        const key=str(field.key);
+        if(!key.trim())throw new Error('Postman file-upload field requires a name. No data was imported.');
+        // Multiple Postman file sources become separate repeated-key slots.
+        // Source values are not inspected, copied, resolved or persisted.
+        const count=Array.isArray(field.src)?Math.max(1,field.src.length):1;
+        if(count>MAX_ROWS-draft.formData.length)throw new Error('Import contains too many form fields (200 row limit). Existing data was not changed.');
+        for(let i=0;i<count;i++)draft.formData.push({...row(key,''),enabled:field.disabled!==true&&field.enabled!==false,file:true});
+        warnings.add('Postman file-upload slots imported without paths or contents; select each file in the Body editor before sending.');
+        if(field.contentType)warnings.add('Imported multipart files use the selected file MIME type, not the original per-part override. Review MIME types before sending.');
+      }else if(field.type===undefined||field.type==='text'){
+        const [textField]=entries([field]);if(textField)draft.formData.push(textField);
+      }else{
+        throw new Error('Unsupported Postman multipart field type. No data was imported.');
+      }
+      if(draft.formData.length>MAX_ROWS)throw new Error('Import contains too many form fields (200 row limit). Existing data was not changed.');
+    }
+  } else if (mode === 'file') {
+    draft.bodyMode='binary';
+    warnings.add('Postman raw file-upload slot imported without path or contents; select a file before sending.');
   } else if (mode && mode !== 'none') {
     warnings.add('Unsupported Postman body modes were omitted and must be configured manually.');
   }
+  const activeFileCount=draft.formData.filter(field=>field.enabled&&field.file===true).length;
+  if(activeFileCount>MAX_REQUEST_ATTACHMENTS)throw new Error('Import exceeds the 16 enabled files per request limit. No data was imported.');
+  if((method==='GET'||method==='HEAD')&&(draft.bodyMode==='binary'||activeFileCount))
+    throw new Error('GET and HEAD cannot send file uploads. No data was imported.');
   if (array(item.event).length) warnings.add('Postman pre-request and test scripts are not imported or executed.');
   return draft;
 }

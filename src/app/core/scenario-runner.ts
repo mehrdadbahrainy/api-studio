@@ -1,5 +1,6 @@
+import type {AttachmentResolver} from './attachments';
 import { Environment, HttpResult, RequestDraft, Workspace, copyRequest } from './models';
-import { prepareRequest, RequestValidationError } from './request-utils';
+import { prepareRequest, RequestValidationError,AttachmentValidationError } from './request-utils';
 
 /**
  * A script-free, transport-agnostic scenario engine.
@@ -50,9 +51,10 @@ export interface ScenarioRunResult {
 export type ScenarioSender = (
   request: RequestDraft,
   environment: Environment | undefined,
-  options: { signal?: AbortSignal; timeoutMs: number }
+  options: { signal?: AbortSignal; timeoutMs: number; attachments?:AttachmentResolver }
 ) => Promise<HttpResult>;
 export interface ScenarioRunOptions {
+  attachments?:AttachmentResolver;
   environment?: Environment;
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -280,8 +282,8 @@ export async function runScenario(
         const environment = environmentWithRuntimeVariables(baseEnvironment, captures);
         const draft = copyRequest(request);
         // Fail before network I/O when a dependent variable is unresolved.
-        prepareRequest(draft, environment);
-        response = await send(draft, environment, { signal: options.signal, timeoutMs: options.timeoutMs ?? 30_000 });
+        prepareRequest(draft, environment,options.attachments);
+        response = await send(draft, environment, { signal: options.signal, timeoutMs: options.timeoutMs ?? 30_000,attachments:options.attachments });
       } catch (error: unknown) {
         if (options.signal?.aborted) {
           results.push(noResult(step.id, 'cancelled'));
@@ -289,7 +291,7 @@ export async function runScenario(
         } else {
           results.push({
             stepId: step.id, state: 'failed', durationMs: null, checks: [],
-            message: error instanceof RequestValidationError
+            message: error instanceof AttachmentValidationError?'Required attachment is missing or invalid. Select the file in the saved request before running.':error instanceof RequestValidationError
               ? 'Required request input or scenario variable is invalid or missing.'
               : 'The request failed. Review the endpoint and retry.'
           });

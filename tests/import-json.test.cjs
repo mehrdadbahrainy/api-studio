@@ -78,21 +78,63 @@ test('Postman API key auth is mapped to request header or query parameter', () =
   assert.equal(prepareRequest(result.workspace.collections.at(-1).requests[0]).init.headers.get('X-API-Key'),'my-token');
 });
 
-test('disabled formdata entries are retained as disabled and file fields warn', () => {
+test('disabled formdata entries and repeated file slots are retained without source paths', async () => {
   const result=parseImportedJson(collection([{name:'Upload',request:{method:'POST',
     url:'https://example.test/upload',body:{mode:'formdata',formdata:[
       {key:'title',value:'hello',type:'text'},
       {key:'disabled',value:'hidden',type:'text',disabled:true},
-      {key:'attachment',type:'file',src:'/tmp/secret.txt'}
+      {key:'attachment',type:'file',src:['/tmp/QA_SECRET.txt','C:\\QA_PRIVATE\\image.png']},
+      {key:'optional',type:'file',disabled:true,src:'/tmp/QA_OPTIONAL'}
     ]}}}]),initialWorkspace());
   const d=result.workspace.collections.at(-1).requests[0];
-  assert.equal(d.formData.length,2);
+  assert.equal(d.formData.length,5);
   assert.equal(d.formData[1].enabled,false);
+  assert.equal(d.formData[4].enabled,false);
+  assert.deepEqual(d.formData.slice(2).map(x=>[x.key,x.value,x.file]),[
+    ['attachment','',true],['attachment','',true],['optional','',true]
+  ]);
   assert.ok(result.warnings.some(w=>w.includes('file-upload')));
-  assert.equal(prepareRequest(d).init.body.get('title'),'hello');
-  assert.equal(prepareRequest(d).init.body.get('disabled'),null);
+  assert.doesNotMatch(JSON.stringify(result),/QA_SECRET|QA_PRIVATE|QA_OPTIONAL/);
+  assert.throws(()=>prepareRequest(d),/attachment is missing/i);
+  const bytes=Uint8Array.of(0,128,255);
+  const body=prepareRequest(d,undefined,(_draft,slot)=>{
+    assert.ok(d.formData.slice(2,4).some(x=>x.id===slot));
+    return {blob:new Blob([bytes],{type:'application/octet-stream'}),filename:'fixture.bin'};
+  }).init.body;
+  assert.equal(body.get('title'),'hello');
+  assert.equal(body.get('disabled'),null);
+  assert.equal(body.get('optional'),null);
+  assert.equal(body.getAll('attachment').length,2);
+  assert.deepEqual(new Uint8Array(await body.get('attachment').arrayBuffer()),bytes);
 });
 
+test('Postman binary body imports as a path-free unbound slot and preserves explicit Content-Type', () => {
+  const result=parseImportedJson(collection([{name:'Binary',request:{method:'PUT',
+    url:'https://example.test/upload',header:[{key:'Content-Type',value:'image/png'}],
+    body:{mode:'file',file:{src:'/tmp/QA_PRIVATE.png',content:'QA_CONTENT'}}
+  }}]),initialWorkspace());
+  const d=result.workspace.collections.at(-1).requests[0];
+  assert.equal(d.bodyMode,'binary');assert.equal(d.body,'');
+  assert.doesNotMatch(JSON.stringify(result),/QA_PRIVATE|QA_CONTENT/);
+  assert.throws(()=>prepareRequest(d),/attachment is missing/i);
+  const blob=new Blob([Uint8Array.of(1,2,255)]);
+  const prepared=prepareRequest(d,undefined,()=>({blob,filename:'fixture.png'}));
+  assert.equal(prepared.init.body,blob);assert.equal(prepared.init.headers.get('content-type'),'image/png');
+});
+test('oversized repeated Postman source arrays and unsupported upload methods fail without workspace mutation', () => {
+  const current=initialWorkspace(),before=JSON.stringify(current);
+  for(const [method,body] of [
+    ['POST',{mode:'formdata',formdata:[{key:'file',type:'file',src:Array.from({length:201},()=>'/secret')}]}],
+    ['POST',{mode:'formdata',formdata:[{key:'file',type:'file',src:Array.from({length:17},()=>'/secret')}]}],
+    ['POST',{mode:'formdata',formdata:[{key:'',type:'file',src:'/secret'}]}],
+    ['GET',{mode:'file',file:{src:'/secret'}}],
+    ['HEAD',{mode:'formdata',formdata:[{key:'file',type:'file',src:'/secret'}]}]
+  ]){
+    assert.throws(()=>parseImportedJson(collection([{name:'Bad',request:{method,url:'https://example.test',body}}]),current),
+      e=>!e.message.includes('/secret'));
+    assert.equal(JSON.stringify(current),before);
+  }
+});
 test('URL-encoded fields keep Postman variables resolvable', () => {
   const r=parseImportedJson(collection([{name:'Login',request:{method:'POST',
     url:'https://example.test/login',body:{mode:'urlencoded',urlencoded:[

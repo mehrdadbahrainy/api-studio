@@ -108,8 +108,39 @@ export async function curlUiAcceptance(page,{native=false,readClipboard}={}){
  await cleanupImported(page);
  await expect(page.locator('.open-request-tab')).toHaveCount(originalTabs);
  await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue(originalUrl);
+ // Import describes unbound slots only; neither parsing nor an omitted
+ // selection can read a local file or dispatch an HTTP request.
+ const uploadBefore=await count(id);
+ for(const [literal,mode,picker] of [
+  ["-F 'title=hello' -F 'file=@/private/QA_UPLOAD_REF.bin'",'Form data','Choose form file'],
+  ["--data-binary '@/private/QA_UPLOAD_REF.bin'",'Binary file','Choose binary file']
+ ]){
+  modal=await openImport(page,'curl '+q(postUrl)+' '+literal);
+  await expect(modal.getByRole('status')).toContainText('POST request ready');
+  await expect(modal.getByText(/File upload slots imported without paths or contents/)).toBeVisible();
+  await expect.poll(()=>count(id)).toBe(uploadBefore);
+  await apply(page,modal);
+  await page.locator('.editor-tabs').getByRole('button',{name:'Body',exact:true}).click();
+  await expect(page.getByRole('radio',{name:mode,exact:true})).toBeChecked();
+  const input=page.getByLabel(picker,{exact:true});
+  await expect(input).toHaveValue('');
+  await expect(page.locator('.request-section')).not.toContainText('QA_UPLOAD_REF');
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  await expect(page.locator('.alert.error')).toContainText('attachment is missing');
+  await expect.poll(()=>count(id)).toBe(uploadBefore);
+  await page.getByRole('button',{name:'Copy as cURL',exact:true}).click();
+  copy=dialog(page,'Copy as cURL');
+  await expect(copy.getByRole('alert')).toContainText('File upload cURL export is unavailable');
+  await expect(copy.getByRole('button',{name:'Copy command'})).toBeDisabled();
+  await expect(copy).not.toContainText('QA_UPLOAD_REF');
+  await copy.getByRole('button',{name:'Cancel',exact:true}).click();
+  await cleanupImported(page);
+ }
+ await expect(page.locator('.open-request-tab')).toHaveCount(originalTabs);
+ await expect(page.getByRole('textbox',{name:'Request URL'})).toHaveValue(originalUrl);
  if(!native){
    const workspace=await page.evaluate(()=>localStorage.getItem('api-studio.workspace.v1'));
+   expect(workspace).not.toContain('QA_UPLOAD_REF');
    expect(workspace).not.toContain('synthetic-token');
    expect(workspace).not.toContain('synthetic-basic-secret');
  }

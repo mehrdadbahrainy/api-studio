@@ -1,11 +1,11 @@
 import type { ScenarioDefinition } from './scenario-runner';
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS';
-export type BodyMode = 'none' | 'json' | 'text' | 'urlencoded' | 'formdata';
+export type BodyMode = 'none' | 'json' | 'text' | 'urlencoded' | 'formdata' | 'binary';
 export type AuthMode = 'none' | 'bearer' | 'basic';
 export type EditorTab = 'params' | 'headers' | 'body' | 'auth';
 export type ResponseTab = 'body' | 'headers';
 
-export interface KeyValue { id: string; enabled: boolean; key: string; value: string; }
+export interface KeyValue { id: string; enabled: boolean; key: string; value: string; /** Only multipart form rows may be file slots. */ file?: true; }
 export interface RequestDraft {
   id: string;
   collectionId: string | null;

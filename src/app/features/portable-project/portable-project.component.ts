@@ -2,7 +2,8 @@ import {Component, EventEmitter, Input, Output, OnDestroy, inject} from '@angula
 import {FormsModule} from '@angular/forms';
 import {isTauri,invoke} from '@tauri-apps/api/core';
 import {ProjectReview} from '../../core/project-review';
-import {Workspace} from '../../core/models';
+import {Workspace,RequestDraft,Environment} from '../../core/models';
+import {AttachmentRegistry,BINARY_SLOT,uploadSlots} from '../../core/attachments';
 import {MAX_PROJECT_BYTES,parseProject,serializeProject,projectRuntime,PortableProject} from '../../core/project-format';
 import {scenarioProjectTemplate} from '../../core/project-template';
 import {ScenarioRunResult,runScenario} from '../../core/scenario-runner';
@@ -38,6 +39,39 @@ export class PortableProjectComponent implements OnDestroy {
   projectRunBusy=false;
   projectRunResult:ScenarioRunResult|null=null;
   private projectRunController:AbortController|null=null;
+  private readonly runAttachments=new AttachmentRegistry();
+  get projectUploadSlots():{request:RequestDraft;slot:string;label:string;id:string}[]{
+    const project=this.projectRunDefinition,scenario=project?.scenarios.find(s=>s.id===this.projectRunScenario);
+    const requests=new Set(scenario?.steps.map(s=>s.requestId)??[]);
+    return (project?.collections??[]).flatMap(c=>c.requests.filter(r=>requests.has(r.id)).flatMap(request=>uploadSlots(request).map(slot=>({
+      request,slot,id:JSON.stringify([request.id,slot]),label:request.name+' — '+(slot===BINARY_SLOT?'Binary body':request.formData.find(r=>r.id===slot)?.key??'File')
+    }))));
+  }
+  changeProjectRunScenario(value:string):void{
+    if(this.destroyed||this.operation.busy)return;
+    this.projectRunScenario=value;this.runAttachments.clear();this.projectRunResult=null;
+  }
+  private attachmentEnvironment():Environment|undefined{
+    const selected=this.projectRunDefinition?.environments.find(e=>e.id===this.projectRunEnvironment);
+    if(!selected)return undefined;
+    // Resolve only user-entered values. Do not keep a duplicate runtime workspace.
+    return {id:selected.id,name:selected.name,variables:selected.variables.flatMap(v=>{
+      if(v.source==='public')return [{id:v.id,enabled:v.enabled,key:v.key,value:v.value}];
+      const value=this.projectSecretValues[v.env];
+      return typeof value==='string'&&value.length?[{id:v.id,enabled:v.enabled,key:v.key,value}]:[];
+    })};
+  }
+  chooseProjectAttachment(event:Event,request:RequestDraft,slot:string):void{
+    const input=event.target as HTMLInputElement,file=input.files?.[0];input.value='';
+    if(!file||this.destroyed||this.operation.busy||this.projectRunBusy||!this.projectReviewed)return;
+    this.runAttachments.remove(request,slot);
+    this.projectError='';
+    try{this.runAttachments.set(request,slot,file,file.name,this.attachmentEnvironment());}
+    catch(error){this.projectError=error instanceof Error?error.message:'Could not select file.';}
+  }
+  projectAttachmentName(request:RequestDraft,slot:string):string{return this.runAttachments.resolve(request,slot,this.attachmentEnvironment())?.filename??'';}
+  get projectAttachmentsReady():boolean{return this.projectUploadSlots.every(x=>!!this.runAttachments.resolve(x.request,x.slot,this.attachmentEnvironment()));}
+
 
   private reviewedProject():PortableProject {
     if(!this.projectReviewed)throw new Error('Review current project first.');
@@ -134,6 +168,7 @@ export class PortableProjectComponent implements OnDestroy {
     catch{this.projectError='Invalid portable project. Check the format, references and credential placeholders.';}
   }
   clearProjectRun():void {
+    this.runAttachments.clear();
     this.projectRunDefinition=null;this.projectRunScenario='';this.projectRunEnvironment='';
     this.projectSecretValues=Object.create(null);this.projectRunResult=null;
   }
@@ -147,7 +182,7 @@ export class PortableProjectComponent implements OnDestroy {
   }
   changeProjectRunEnvironment(value:string):void {
     if(this.destroyed || this.operation.busy)return;
-    this.projectRunEnvironment=value;this.projectSecretValues=Object.create(null);this.projectRunResult=null;
+    this.projectRunEnvironment=value;this.runAttachments.clear();this.projectSecretValues=Object.create(null);this.projectRunResult=null;
   }
   get projectSecretNames():string[] {
     const env=this.projectRunDefinition?.environments.find(e=>e.id===this.projectRunEnvironment);
@@ -162,6 +197,7 @@ export class PortableProjectComponent implements OnDestroy {
       const project=this.reviewedProject();
       const scenario=project.scenarios.find(s=>s.id===this.projectRunScenario);
       if(!scenario)throw new Error('Invalid scenario');
+      if(!this.projectAttachmentsReady){this.projectError='Select all required attachment files before running the scenario.';return;}
       const reviewedText=this.projectText;
       const environmentId=this.projectRunEnvironment;
       const scenarioId=this.projectRunScenario;
@@ -171,11 +207,13 @@ export class PortableProjectComponent implements OnDestroy {
       const insecure=scenario.steps.some(s=>project.collections.some(c=>c.requests.some(r=>r.id===s.requestId && r.skipTlsVerification===true)));
       if(!await this.dialogs.confirm('Execute the selected project scenario? Review every endpoint and request first. Requests may modify remote data.'+(insecure?' Warning: at least one request disables SSL certificate verification. Server identity is not verified.':'' ),'Confirm action','Confirm','Cancel',this.scope.signal) || this.destroyed || !this.projectReviewed || this.projectText!==reviewedText || this.projectRunEnvironment!==environmentId || this.projectRunScenario!==scenarioId)return;
       const workspace=projectRuntime(project,environmentId,name=>this.projectSecretValues[name]);
+      const attachments=this.runAttachments.snapshot();
+      this.runAttachments.clear();
       this.projectRunBusy=true;
       const {controller,release}=this.scope.operation();this.projectRunController=controller;
       this.projectSecretValues=Object.create(null);
       try{
-        const result=await runScenario(scenario,workspace,executePortableRequest,{signal:controller.signal});
+        const result=await runScenario(scenario,workspace,executePortableRequest,{signal:controller.signal,attachments});
         this.scope.publish(()=>{this.projectRunResult=result;});
       }finally{release();}
     }catch{this.scope.publish(()=>{this.projectError='Project run could not start or complete. Check the scenario, environment and required values.';});}
