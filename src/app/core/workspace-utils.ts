@@ -10,13 +10,13 @@ function boundedText(raw:unknown,limit:number,label:string):string {
   if(value.length>limit)throw new Error(`${label} exceeds the ${limit.toLocaleString('en-US')}-character workspace limit.`);
   return value;
 }
-export function cleanRows(raw: unknown): KeyValue[] {
+export function cleanRows(raw: unknown, multipart=false): KeyValue[] {
   if(raw===undefined || raw===null)return [];
   if(!Array.isArray(raw))throw new Error('Workspace rows must be an array.');
   if(raw.length>200)throw new Error('Workspace contains too many rows (200 row limit).');
   return raw.map(x=>{
     if(!x || typeof x!=='object' || Array.isArray(x))throw new Error('Invalid workspace row.');
-    return {id:typeof x.id==='string'?x.id:makeId(),enabled:x.enabled!==false,key:boundedText(x.key,512,'Row key'),value:boundedText(x.value,100000,'Row value')};
+    return {id:typeof x.id==='string'?x.id:makeId(),enabled:x.enabled!==false,key:boundedText(x.key,512,'Row key'),value:multipart&&x.file===true?'':boundedText(x.value,100000,'Row value'),...(multipart&&x.file===true?{file:true as const}:{})};
   });
 }
 export function parseWorkspace(raw: unknown): Workspace {
@@ -26,7 +26,7 @@ export function parseWorkspace(raw: unknown): Workspace {
   if(input.collections.length>MAX_COLLECTIONS)throw new Error('Workspace contains too many collections.');
   if(input.environments.length>MAX_ENVIRONMENTS)throw new Error('Workspace contains too many environments.');
   const methods = new Set(['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']);
-  const bodyModes = new Set(['none','json','text','urlencoded','formdata']);
+  const bodyModes = new Set(['none','json','text','urlencoded','formdata','binary']);
   const authModes = new Set(['none','bearer','basic']);
   let count=0;
   const requestIds=new Set<string>();
@@ -44,7 +44,9 @@ export function parseWorkspace(raw: unknown): Workspace {
     d.name=boundedText(r.name??'Untitled request',160,'Request name');
     d.method=methods.has(r.method)?r.method:'GET';d.url=boundedText(r.url,16000,'Request URL');
     d.params=cleanRows(r.params);d.headers=cleanRows(r.headers);
-    d.bodyMode=bodyModes.has(r.bodyMode)?r.bodyMode:'none';d.body=boundedText(r.body,2_000_000,'Request body');d.formData=cleanRows(r.formData);
+    d.bodyMode=bodyModes.has(r.bodyMode)?r.bodyMode:'none';d.body=boundedText(r.body,2_000_000,'Request body');d.formData=cleanRows(r.formData,true);
+    if(d.formData.some(x=>x.file===true&&(x.id==='binary'||!x.id))||new Set(d.formData.map(x=>x.id)).size!==d.formData.length)throw new Error('Invalid or duplicate form field identifiers.');
+    if(d.bodyMode==='binary')d.body='';
     d.authMode=authModes.has(r.authMode)?r.authMode:'none';d.bearerToken=boundedText(r.bearerToken,10000,'Bearer token');
     d.basicUsername=boundedText(r.basicUsername,1000,'Basic username');d.basicPassword=boundedText(r.basicPassword,10000,'Basic password');
     if (collectionId!==null && r.skipTlsVerification===true) d.skipTlsVerification=true;
@@ -131,7 +133,7 @@ export function redactHistoryRequest(request: RequestDraft): RequestDraft {
   safe.bearerToken=''; safe.basicUsername=''; safe.basicPassword=''; safe.authMode='none';
   safe.headers = safe.headers.filter(item => !PRIVATE_FIELD.test(item.key) && !PRIVATE_FIELD.test(item.value));
   safe.params = safe.params.map(item => ({...item, value: ''}));
-  safe.formData = safe.formData.map(item => ({...item, value: ''}));
+  safe.formData = safe.formData.map(({file,...item}) => ({...item, value: ''}));
   safe.body = ''; safe.bodyMode = 'none';
   return safe;
 }

@@ -7,6 +7,7 @@ const port = Number(process.env.API_STUDIO_TEST_PORT || '4311');
 let scenarioHold = false;
 let scenarioHits = 0;
 const curlHits = new Map();
+const uploadHits=new Map();
 const heldResponses = new Set();
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${host}:${port}`);
@@ -50,6 +51,28 @@ const server = http.createServer(async (req, res) => {
   if(url.pathname==='/qa/curl-echo'){
     const id=url.searchParams.get('case');
     if(id)curlHits.set(id,(curlHits.get(id)??0)+1);
+  }
+
+  // Byte-preserving observation of synthetic binary and multipart uploads.
+  if(url.pathname==='/qa/upload-count'){
+    res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({hits:uploadHits.get(url.searchParams.get('case'))??0}));return;
+  }
+  if(['/qa/upload','/qa/upload-redirect','/qa/upload-target'].includes(url.pathname)){
+    const id=url.searchParams.get('case');
+    if(id)uploadHits.set(id,(uploadHits.get(id)??0)+1);
+    const chunks=[];let length=0;
+    for await(const chunk of req){length+=chunk.length;if(length>1024*1024){res.writeHead(413);res.end();return;}chunks.push(chunk);}
+    if(url.pathname==='/qa/upload-redirect'){res.writeHead(307,{Location:'/qa/upload-target?case='+encodeURIComponent(id+'-target')});res.end();return;}
+    const bytes=Buffer.concat(chunks),type=req.headers['content-type']??'';
+    const entryList=[];
+    if(type.startsWith('multipart/form-data')){
+      try{
+        const form=await new Response(bytes,{headers:{'Content-Type':type}}).formData();
+        for(const [name,value] of form)entryList.push(typeof value==='string'?{name,text:value}:{name,filename:value.name,type:value.type,base64:Buffer.from(await value.arrayBuffer()).toString('base64')});
+      }catch{res.writeHead(400);res.end('Invalid test multipart');return;}
+    }
+    res.writeHead(200,{'Content-Type':'application/json'});
+    res.end(JSON.stringify({method:req.method,type,base64:bytes.toString('base64'),entries:entryList}));return;
   }
   // v0.3.0: synthetic multi-step order flow, no real credentials.
   if (url.pathname === '/scenario/login' && req.method === 'POST') {

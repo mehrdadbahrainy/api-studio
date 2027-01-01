@@ -5,3 +5,12 @@
 .tls-settings label{display:inline-flex;align-items:center;gap:6px;font-weight:650}
 .tls-settings input{accent-color:#5e51e7}
 .tls-warning{margin:0;color:#8f4810;background:#fff4dd;border-radius:6px;padding:6px 10px;font-size:13px;line-height:1.5}
+
+/* Request file selections stay local to the current session. */
+.kv-row.form-file-row{height:auto;min-height:39px}
+.form-file-value{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:5px 8px;min-width:0}
+.form-file-value>select{flex:0 0 auto;max-width:100%;padding:5px}
+.form-file-value>input{min-width:0;flex:1;padding:5px 7px}
+.file-slot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%;padding:4px 0}
+.file-slot input[type=file]{max-width:100%;min-width:0;width:100%}
+.file-slot-name{min-width:0;overflow-wrap:anywhere;font-size:12px}

@@ -1,3 +1,4 @@
+import {uploadUiAcceptance} from '../helpers/upload-ui-acceptance.mjs';
 import {curlUiAcceptance} from '../helpers/curl-ui-acceptance.mjs';
 import {answerDialog} from '../helpers/dialog.mjs';
 import {nativeMemoryAcceptance} from './native-memory.mjs';
@@ -404,6 +405,8 @@ async function main() {
   await nativeTlsAcceptance(page);
   await curlUiAcceptance(page,{native:true,readClipboard:()=>execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','Get-Clipboard -Raw'],{encoding:'utf8'}).replace(/\r?\n$/,'')});
   console.log('PASS: installed WebView2 cURL literal import, real GET/POST parity, redacted disclosure, actual clipboard and last-completed snapshot');
+  await uploadUiAcceptance(page,{native:true});
+  console.log('PASS: installed WebView2 binary/multipart uploads, exact bytes, limits, reload privacy and redirect protection');
   await nativeFieldIntegrityAcceptance(page);
   await nativeImportAcceptance(page);
   await nativeScenarioAcceptance(page);

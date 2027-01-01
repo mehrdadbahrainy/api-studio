@@ -1,5 +1,6 @@
 import { BodyMode, Environment, HttpMethod, RequestDraft, row, freshRequest } from './models';
 import {parseWorkspace} from './workspace-utils';
+import {MAX_REQUEST_ATTACHMENTS} from './attachments';
 import { MAX_EDITABLE_ROWS, PreparedRequest, canSendBody, prepareRequest } from './request-utils';
 
 /** Bound parsing, previews and one last-completed snapshot per editor tab. */
@@ -62,8 +63,8 @@ const shortOptions: Record<string,string> = {
   q:'disable', g:'globoff', L:'location', k:'insecure', s:'silent', S:'show-error',
   F:'form',b:'cookie',c:'cookie-jar',K:'config',x:'proxy',o:'output',A:'user-agent',
 };
-const valueOptions = new Set(['url','request','header','data','data-raw','data-binary','user','form-string']);
-const unsupportedNames=new Set(['form','data-urlencode','cookie','cookie-jar','config','proxy','output','user-agent','cert','key','cacert','capath','compressed','request-target','connect-timeout','max-time','retry','location-trusted','oauth2-bearer','digest','ntlm','aws-sigv4','netrc','resolve','connect-to']);
+const valueOptions = new Set(['url','request','header','data','data-raw','data-binary','user','form-string','form']);
+const unsupportedNames=new Set(['data-urlencode','cookie','cookie-jar','config','proxy','output','user-agent','cert','key','cacert','capath','compressed','request-target','connect-timeout','max-time','retry','location-trusted','oauth2-bearer','digest','ntlm','aws-sigv4','netrc','resolve','connect-to']);
 const flagOptions = new Set(['head','get','disable','globoff','location','basic','silent','show-error']);
 const controlledHeaders = /^(?:host|content-length|transfer-encoding|connection|proxy-connection|expect|upgrade|trailer|te|accept-charset|accept-encoding|access-control-request-headers|access-control-request-method|cookie2?|date|dnt|keep-alive|origin|referer|set-cookie|user-agent|via|permissions-policy|x-http-method|x-http-method-override|x-method-override|sec-.*|proxy-.*)$/i;
 const ASCII_HEADER_VALUE=/^[\t\x20-\x7e]*$/;
@@ -133,7 +134,15 @@ export function importCurl(input: string): CurlImportResult {
   let head=false, get=false, globoff=false;
   const warnings=[warnRedirect];
   const data: string[]=[];
-  const fields: [string,string][]=[];
+  let binaryFile=false;
+  const fields: RequestDraft['formData']=[];
+  // Import describes one unbound slot, never accesses or retains a path.
+  // Multipart modifiers, multiple files in one option and stdin are not lossless.
+  const validFileReference=(value:string,multipart=false):boolean=>
+    value.length>1 && value[0]==='@' && value.slice(1).trim()===value.slice(1) &&
+    value!=='@-' && !/[\r\n]/.test(value) &&
+    (!multipart || !/[;,\"']/.test(value.slice(1)));
+
   const headers=new Map<string,[string,string]>();
   const saveUrl=(value:string)=>{if(rawUrl!==undefined)fail('Only one URL is supported.');rawUrl=value;};
   for(let i=0;i<tokens.length;i++){
@@ -155,7 +164,7 @@ export function importCurl(input: string): CurlImportResult {
         if(i+1>=tokens.length)fail('A cURL option is missing its value.');
         value=tokens[++i];
       }
-    }else if(!flagOptions.has(option) || value!==undefined) fail('Unsupported cURL option'+(unsupportedNames.has(option)?' --'+option:'')+' at argument '+(i+1)+'. Only literal HTTP request options are supported; no files, scripts, proxy or transport configuration.');
+    }else if(!flagOptions.has(option) || value!==undefined) fail('Unsupported cURL option'+(unsupportedNames.has(option)?' --'+option:'')+' at argument '+(i+1)+'. Only literal HTTP request options are supported; file paths are never read, and scripts, proxy or transport configuration are unsupported.');
     switch(option){
       case 'url':saveUrl(value!);break;
       case 'request': {
@@ -184,21 +193,39 @@ export function importCurl(input: string): CurlImportResult {
         headers.set(lower,[key,val]);break;
       }
       case 'data':case 'data-raw':case 'data-binary':
-        if(option!=='data-raw'&&value!.startsWith('@'))fail('File and stdin body references are not supported. Paste literal body text instead.');
-        data.push(value!);break;
-      case 'form-string': {
+        if(option!=='data-raw'&&value!.startsWith('@')){
+          if(option!=='data-binary'||!validFileReference(value!))
+            fail('File and stdin references for this option are unsupported. Use one --data-binary @file reference, then select the file in API Studio.');
+          if(binaryFile||data.length)fail('Multiple raw file references or mixed literal/file data cannot be represented.');
+          binaryFile=true;
+        }else{
+          if(binaryFile)fail('Multiple raw file references or mixed literal/file data cannot be represented.');
+          data.push(value!);
+        }
+        break;
+      case 'form':case 'form-string': {
         const eq=value!.indexOf('=');
         if(eq<1||!/^[A-Za-z0-9._-]+$/.test(value!.slice(0,eq))||/[\r\n]/.test(value!.slice(eq+1)))fail('Multipart text fields must be literal non-empty name=value.');
         if(fields.length>=MAX_EDITABLE_ROWS)fail('Too many form fields (200 maximum).');
-        fields.push([value!.slice(0,eq),value!.slice(eq+1)]);break;
+        const key=value!.slice(0,eq),content=value!.slice(eq+1);
+        if(option==='form'&&content.startsWith('@')){
+          if(!validFileReference(content,true))fail('Multipart file references must describe one file per field, without stdin or modifiers. Select the file after import.');
+          fields.push({...row(key,''),file:true});
+        }else{
+          if(option==='form'&&(content.startsWith('<')||/[;,"']/.test(content)))
+            fail('Multipart text-from-file, option modifiers and ambiguous form values are unsupported. Use literal --form-string fields instead.');
+          fields.push(row(key,content));
+        }
+        break;
       }
     }
   }
   if(rawUrl===undefined)fail('The cURL command must include one URL.');
+  if(fields.filter(field=>field.file===true).length>MAX_REQUEST_ATTACHMENTS)fail('Too many file-upload fields (16 enabled files per request).');
   if((head&&method&&method!=='HEAD')||(get&&method&&method!=='GET')||(get&&head))fail('Conflicting request methods.');
-  if(data.length&&fields.length)fail('Mixed multipart and raw data cannot be represented.');
-  if((get||head||method==='GET'||method==='HEAD')&&(data.length||fields.length))fail('GET and HEAD body or cURL --get data conversion is unsupported; put query parameters in the URL.');
-  draft.method=method??(head?'HEAD':get?'GET':data.length||fields.length?'POST':'GET');
+  if((data.length||binaryFile)&&fields.length)fail('Mixed multipart and raw data cannot be represented.');
+  if((get||head||method==='GET'||method==='HEAD')&&(data.length||binaryFile||fields.length))fail('GET and HEAD body or cURL --get data conversion is unsupported; put query parameters in the URL.');
+  draft.method=method??(head?'HEAD':get?'GET':data.length||binaryFile||fields.length?'POST':'GET');
   setUrl(draft,rawUrl!,globoff,warnings);
   const auth=headers.get('authorization');
   if(user!==undefined&&auth)fail('Conflicting Authorization header and Basic authentication option.');
@@ -213,7 +240,14 @@ export function importCurl(input: string): CurlImportResult {
   }
   if(fields.length){
     if(headers.has('content-type'))fail('A custom multipart Content-Type/boundary is unsupported.');
-    draft.bodyMode='formdata';draft.formData=fields.map(([k,v])=>row(k,v));
+    draft.bodyMode='formdata';draft.formData=fields;
+  }else if(binaryFile){
+    draft.bodyMode='binary';
+    // cURL's default is urlencoded even when --data-binary references a file.
+    if(!headers.has('content-type')){
+      if(headers.size>=MAX_EDITABLE_ROWS)fail('Too many headers including the implicit Content-Type.');
+      headers.set('content-type',['Content-Type','application/x-www-form-urlencoded']);
+    }
   }else if(data.length){
     draft.body=data.join('&');
     const contentType=headers.get('content-type')?.[1]??'application/x-www-form-urlencoded';
@@ -227,11 +261,19 @@ export function importCurl(input: string): CurlImportResult {
     }else if(contentType.toLowerCase().startsWith('application/x-www-form-urlencoded')&&new URLSearchParams(draft.body).toString()===draft.body)bodyMode='urlencoded';
     draft.bodyMode=bodyMode;
   }
+  const containsFile=binaryFile||fields.some(field=>field.file===true);
+  if(containsFile){
+    warnings[0]='File uploads never follow redirects. The conversion targets the initial HTTP request.';
+    warnings.push('File upload slots imported without paths or contents. Select each file in the Body editor before sending; review filenames and MIME types.');
+  }
   draft.headers=[...headers.values()].map(([key,value])=>row(key,value));
   // Validate through the same HTTP preparation contract. Never expose raw values
   // or exceptions from URL, Headers or variable interpolation in import errors.
   try {
-    prepareRequest(draft);
+    // Validate URL, headers, key names and literals without resolving or creating
+    // a live attachment. The imported draft remains unbound and cannot send.
+    prepareRequest(containsFile ? {...draft,bodyMode:binaryFile?'text':draft.bodyMode,
+      formData:draft.formData.map(({file: _file,...field})=>field)} : draft);
     // Reuse the workspace validator to enforce existing per-field limits.
     // Validate a disposable one-request shape; never read/write workspace data.
     parseWorkspace({version:1,collections:[{id:'curl-import',name:'Import',requests:[draft]}],environments:[],selectedEnvironmentId:null,history:[]});
@@ -248,7 +290,9 @@ export interface CurlSource {
   skipTlsVerification: boolean;
 }
 /** Capture the actual prepared initial request, without retaining RequestInit/FormData. */
+const FILE_EXPORT_UNAVAILABLE='File upload cURL export is unavailable: local file references and contents are never copied. Configure the file explicitly in your cURL command.';
 export function captureCurlSource(prepared: PreparedRequest, method: HttpMethod, skipTlsVerification: boolean): CurlSource {
+  if(prepared.fileUpload)fail(FILE_EXPORT_UNAVAILABLE);
   const entries=[...(prepared.init.headers as Headers).entries()].map(([k,v]):[string,string]=>[k,v]);
   if(entries.some(([key,value])=>controlledHeaders.test(key)||!ASCII_HEADER_VALUE.test(value)))fail('Transport-controlled or non-ASCII headers cannot be exported faithfully.');
   const body=prepared.init.body;
@@ -257,11 +301,13 @@ export function captureCurlSource(prepared: PreparedRequest, method: HttpMethod,
   else if (body instanceof FormData) {
     fields=[];
     for(const [key,value] of body.entries()){
-      if(typeof value!=='string'||!/^[A-Za-z0-9._-]+$/.test(key)||/[\r\n]/.test(value)) return fail('Only multipart text fields with simple literal names are supported for cURL export.');
+      if(typeof value!=='string')return fail(FILE_EXPORT_UNAVAILABLE);
+      if(!/^[A-Za-z0-9._-]+$/.test(key)||/[\r\n]/.test(value)) return fail('Only multipart text fields with simple literal names are supported for cURL export.');
       fields.push([key,value]);
     }
     if(!fields.length)fail('Empty multipart bodies cannot be exported faithfully.');
-  }else if(body!==undefined&&body!==null)fail('Unsupported body format for cURL conversion.');
+  }else if(body instanceof Blob)fail(FILE_EXPORT_UNAVAILABLE);
+  else if(body!==undefined&&body!==null)fail('Unsupported body format for cURL conversion.');
   const source={method,url:prepared.url,headers:entries,body:text,fields,skipTlsVerification};
   const all=[prepared.url,...entries.flat(),...(fields??[]).flat(),text??''];
   let size=0;
@@ -334,6 +380,8 @@ function preflightCurlDraft(draft: RequestDraft, environment?:Environment): void
   }
 }
 export function draftCurlSource(draft: RequestDraft, environment?:Environment): CurlSource {
+  if(canSendBody(draft.method) && (draft.bodyMode==='binary' || draft.bodyMode==='formdata'&&draft.formData.some(field=>field.enabled&&field.file===true)))
+    fail(FILE_EXPORT_UNAVAILABLE);
   preflightCurlDraft(draft,environment);
   let prepared: PreparedRequest;
   try{prepared=prepareRequest(draft,environment);}catch{return fail('Complete a valid request and resolve its environment variables before copying cURL.');}

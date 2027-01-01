@@ -1,6 +1,6 @@
-# API Studio v0.4.2 user guide
+# API Studio user guide — stable v0.4.2, v0.4.3 candidate additions
 
-> **v0.4.2:** import literal cURL and preview/copy configured or last completed requests. [Current guide and supported options](v0.4.2-curl.md). Files and stdin references are not accepted.
+> **v0.4.2:** import literal cURL and preview/copy configured or last completed requests. [Current guide and supported options](v0.4.2-curl.md). In the published v0.4.2, files and stdin references are not accepted. The v0.4.3 development candidate adds [explicit file upload](v0.4.3-file-uploads.md); qualification/publication is pending.
 
 [Documentation index](README.md) · [Persian guide](user-guide.fa.md) · [Download](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2)
 
@@ -27,7 +27,7 @@ A new Windows installation normally uses account-bound DPAPI without an app pass
 
 1. Open **Getting started**, or use the **New request** button / new tab. Give the request a name.
 2. Choose GET, POST, PUT, PATCH, DELETE, HEAD or OPTIONS and an absolute HTTP/HTTPS URL. For learning, use an API you control; the sample request may contact an external public demonstration API only when you send it.
-3. **Params** adds enabled query keys and values. **Headers** supplies enabled custom headers. **Body** offers None, JSON, Text, URL encoded or text form data. GET and HEAD do not send a body; invalid JSON fails before sending. Multipart file attachments, raw binary upload and OAuth flows are not implemented in this version. File uploads are [planned for v0.4.3](https://github.com/mehrdadbahrainy/api-studio/issues/42).
+3. **Params** adds enabled query keys and values. **Headers** supplies enabled custom headers. **Body** offers None, JSON, Text, URL encoded or text form data. GET and HEAD do not send a body; invalid JSON fails before sending. OAuth remains outside scope. In v0.4.2 multipart is text-only; v0.4.3 candidate adds **File** rows in Form data and **Binary file** bodies. [Selection, security, limits and CLI instructions](v0.4.3-file-uploads.md).
 4. **Authorization** supports No Auth, Bearer Token and Basic Auth. API keys can be added as headers or query fields. Do not put username/password in the URL. Basic authorization only encodes credentials; use verified HTTPS.
 5. **Verify SSL certificate** is checked by default. Only uncheck it for a specific trusted test endpoint with invalid TLS, and read the persistent warning. It disables certificate/hostname identity checks (not encryption) for this HTTPS request and suppresses redirects; it does not change other requests. Never use real production secrets in this mode. Browser preview cannot turn off verification. [TLS details](v0.4.1-tls-verification.md).
 6. Select **Send**. The status, elapsed time including body download, size, headers and Body appear. **Formatted** or **Raw** selects text representation. XML/HTML are inert text; scripts are not executed. Copy and Save response can expose private response data; binary or oversized bodies cannot be saved through this viewer.
@@ -50,6 +50,7 @@ Keyboard: Ctrl+Enter Send, Ctrl+S Save, Ctrl+N New request, Ctrl+W Close tab. Th
 | Open request tabs | 12 |
 | Parameter/header/form rows and environment values | 200 rows per list |
 | Scenario | 100 definitions, 1–20 steps per scenario, 12 assertions and 8 extractions per step |
+| v0.4.3 candidate attachments | 8 MiB/file, 16 MiB and 16 files/request, 32 MiB and 64 selections/session; no persisted files or paths |
 | Manual request timeout | 30 seconds |
 | Response retention | 5 MiB decoded transport body limit, 500,000 character text preview, estimated 32 MiB retained response budget across open tabs |
 | Import/export | Workspace import rejects files above 8,000,000 bytes; portable project limit is 10 MiB UTF-8 |
@@ -58,7 +59,7 @@ Response budget is not a process memory cap. A request may execute even if its r
 
 ## Postman import and backups
 
-Use **Workspace actions → Import JSON (API Studio / Postman)**. Postman Collection JSON v2.0/v2.1 and Environment JSON are additive; nested folders and supported variables/imported headers are preserved. Review the confirmation and warning summary. Postman test/pre-request scripts are never executed, unsupported OAuth/authentication, body modes and file fields require manual configuration. A native API Studio workspace JSON import is a **replacement** of the workspace, not additive. Make a private backup first; confirm only after inspecting the file. Opening/importing never sends requests automatically.
+Use **Workspace actions → Import JSON (API Studio / Postman)**. Postman Collection JSON v2.0/v2.1 and Environment JSON are additive; nested folders and supported variables/imported headers are preserved. Review the confirmation and warning summary. Postman test/pre-request scripts are never executed, unsupported OAuth/authentication and body modes require manual configuration. In v0.4.3 supported Postman file fields become unbound slots; no file is read until explicit selection and Send/Run. A native API Studio workspace JSON import is a **replacement** of the workspace, not additive. Make a private backup first; confirm only after inspecting the file. Opening/importing never sends requests automatically.
 
 Use **Export workspace as JSON** for a private unencrypted backup including saved credentials and settings. Keep it offline/secure, not in Git, public support tickets or shared reports. It retains intentional saved TLS opt-outs and warns on export/restore. A portable project is a reviewed shareable template, not a complete backup.
 
@@ -75,7 +76,7 @@ The [portable project guide](project-format.md) includes a reproducible, synthet
 
 ## Portable projects and CLI
 
-**Workspace actions → Portable projects (CLI / Git)** opens a separate editor. Choose a saved scenario and **Create scenario template**; or open an existing project JSON, or on desktop select a project folder. Review all URLs, headers, bodies, names, variables and assertions before checking **I reviewed this template and removed private values**. Validate without network traffic. Download a reviewed JSON or create a new `api-studio.project.json` in a selected folder. Existing files are not overwritten. To run in the GUI, prepare project run, select scenario/environment, provide required external values for that run, then explicitly confirm. Reports can be exported in redacted JSON and JUnit XML. [Portable schema and example](project-format.md) · [Windows CLI](windows-cli.md).
+**Workspace actions → Portable projects (CLI / Git)** opens a separate editor. Choose a saved scenario and **Create scenario template**; or open an existing project JSON, or on desktop select a project folder. Review all URLs, headers, bodies, names, variables and assertions before checking **I reviewed this template and removed private values**. Validate without network traffic. Download a reviewed JSON or create a new `api-studio.project.json` in a selected folder. Existing files are not overwritten. To run in the GUI, prepare project run, select scenario/environment, provide required external values for that run, then explicitly confirm. In v0.4.3, select each required file for that reviewed run; ordinary saved-request scenarios instead use session selections. Reports can be exported in redacted JSON and JUnit XML. [Portable schema and example](project-format.md) · [Windows CLI](windows-cli.md).
 
 ## Security and troubleshooting
 

@@ -64,6 +64,46 @@ test('canonical urlencoded, invalid JSON kept as literal text, multipart string 
  expectFailure("curl 'https://example.test/' --form-string 'bad name=x'",/Multipart/);
  expectFailure("curl 'https://example.test/' --form-string 'name=first\nsecond'",/Multipart/);
 });
+test('cURL imports unbound file slots in order without retaining source paths; send and export fail closed',()=>{
+ const raw=importCurl("curl -X PUT 'https://example.test/' --data-binary '@/private/QA_SECRET.raw' -H 'Content-Type: application/octet-stream'");
+ assert.equal(raw.draft.method,'PUT');assert.equal(raw.draft.bodyMode,'binary');assert.equal(raw.draft.body,'');
+ assert.equal(raw.draft.headers[0].value,'application/octet-stream');
+ assert.match(raw.warnings.join(' '),/Select each file/);
+ assert.doesNotMatch(JSON.stringify(raw),/QA_SECRET|private/);
+ assert.throws(()=>prepareRequest(raw.draft),/attachment is missing/i);
+ assert.throws(()=>draftCurlSource(raw.draft),/File upload cURL export/);
+ const def=importCurl("curl 'https://example.test/' --data-binary '@source.bin'").draft;
+ assert.equal(def.method,'POST');assert.equal(def.headers[0].value,'application/x-www-form-urlencoded');
+
+ const result=importCurl("curl 'https://example.test/' -F 'title=hello' -F 'file=@/private/QA_SECRET.bin' --form-string 'other=@literal' --form 'file=@C:\\QA_PRIVATE\\file.bin'");
+ assert.equal(result.draft.bodyMode,'formdata');assert.equal(result.draft.method,'POST');
+ assert.deepEqual(result.draft.formData.map(({key,value,file})=>[key,value,file===true]),[
+  ['title','hello',false],['file','',true],['other','@literal',false],['file','',true]
+ ]);
+ assert.doesNotMatch(JSON.stringify(result),/QA_SECRET|QA_PRIVATE/);
+ assert.throws(()=>prepareRequest(result.draft),/attachment is missing/i);
+ assert.throws(()=>draftCurlSource(result.draft),/File upload cURL export/);
+ const selected={blob:new Blob([Uint8Array.of(0,255,128)],{type:'application/octet-stream'}),filename:'synthetic.bin'};
+ const prepared=prepareRequest(result.draft,undefined,()=>selected);
+ assert.deepEqual([...prepared.init.body.keys()],['title','file','other','file']);
+ assert.equal(prepared.init.body.get('file').name,'synthetic.bin');
+ assert.throws(()=>captureCurlSource(prepared,result.draft.method,false),/File upload cURL export/);
+ const binary=prepareRequest(raw.draft,undefined,()=>selected);
+ assert.equal(binary.init.body,selected.blob);
+ assert.throws(()=>captureCurlSource(binary,raw.draft.method,false),/File upload cURL export/);
+});
+test('cURL file conversion rejects stdin, multiple sources, unsupported per-part metadata and bodyless methods',()=>{
+ const bad=[
+  "-F 'file=@-'", "-F 'file=@a,b'", "-F 'file=@a;filename=QA_SECRET'", "-F 'file=<QA_SECRET'",
+  "--data-binary '@a' --data-binary '@b'", "--data-binary '@a' --data-raw 'literal'",
+  "--data-raw 'literal' --data-binary '@a'", "--data-binary '@a' -F 'file=@b'",
+  "-X GET -F 'file=@a'", "--head --data-binary '@a'", "-F 'file=@a' -H 'Content-Type: multipart/form-data; boundary=custom'",
+  "-F 'file=@a;type=text/plain'", "-F 'field=literal;type=text/plain'",
+  Array.from({length:17},()=>"-F 'file=@a'").join(' ')
+ ];
+ for(const args of bad)assert.throws(()=>importCurl("curl 'https://example.test/' "+args),
+  e=>e.name==='CurlConversionError'&&!e.message.includes('QA_SECRET'),args);
+});
 test('unsupported transports and syntax fail with generic errors; no credentials echoed',()=>{
  const invalid=[
  "curl https://example.test/; echo QA_SECRET",
@@ -72,7 +112,7 @@ test('unsupported transports and syntax fail with generic errors; no credentials
  "curl \"https://example.test/`id`\"",
  "curl 'https://example.test/' --config /secret",
  "curl 'https://example.test/' --proxy 'QA_SECRET'",
- "curl 'https://example.test/' --form 'upload=@secret'",
+ "curl 'https://example.test/' --form 'upload=@secret;type=text/plain'",
  "curl 'https://example.test/' --data-urlencode 'a=b'",
  "curl 'https://example.test/' -k",
  "curl 'https://example.test/' --insecure",

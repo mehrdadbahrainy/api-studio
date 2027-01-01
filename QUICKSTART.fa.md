@@ -1,4 +1,4 @@
-# راهنمای API Studio — نسخه 0.4.2
+# راهنمای API Studio — نسخه پایدار 0.4.2 و نامزد 0.4.3
 
 **API Studio** یک ابزار سبک و محلی برای ساخت، ارسال و مدیریت درخواست‌های REST API است. برای استفاده از برنامه نیازی به ایجاد حساب کاربری یا سرویس ابری ندارید.
 
@@ -7,6 +7,8 @@
 نسخه 0.4.2 در ۳۰ دسامبر ۲۰۲۶ منتشر شد. ورود دستور cURL به فرم تازه و پیش‌نمایش/کپی درخواست با مخفی‌بودن مقادیر حساس تا تأیید آگاهانه، اضافه شدند. اعتبارسنجی SSL/TLS همچنان به صورت پیش‌فرض فعال است. [هر ۸ مرحله CI نسخه منتشرشده](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52762429846) و [فرایند انتشار و بررسی checksum](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52771165621) موفق بودند.
 
 [فهرست مستندات](docs/README.md) | [راهنمای جامع فارسی (نصب، کار با رابط، امنیت و رفع اشکال)](docs/user-guide.fa.md) | [فرمت پروژه و نمونه CI](docs/project-format.md#fa) | [راهنمای CLI](docs/windows-cli.md#fa) | [نقشه راه](docs/roadmap.md)
+
+> نسخه در حال توسعه 0.4.3: [راهنمای ارسال فایل](docs/v0.4.3-file-uploads.md#fa). برای Form data نوع File را انتخاب کنید یا از Binary file برای بدنه خام استفاده کنید. فایل‌ها فقط در نشست جاری‌اند؛ ارسال با TLS معتبر و بدون Redirect، و CLI با اتصال صریح مسیر نسبی انجام می‌شود. تأیید و انتشار نسخه هنوز باقی است.
 
 ## دانلود و نصب
 
@@ -98,7 +100,7 @@ node cli/api-studio.cjs run project.json --scenario SCENARIO_ID --env ENV_ID --j
 
 ۳. فایل را وارد کنید و تایید بدهید. اطلاعات Postman **به Workspace فعلی اضافه می‌شوند** و Collectionهای موجود حذف نمی‌شوند. پوشه‌های تودرتو با نام Collection نمایش داده می‌شوند.
 
-۴. هشدارها را بررسی کنید. Scriptها و بعضی روش‌های Auth و فیلدهای آپلود فایل در این نسخه وارد یا اجرا نمی‌شوند.
+۴. هشدارها را بررسی کنید. Scriptها و بعضی روش‌های Auth وارد یا اجرا نمی‌شوند. فیلدهای آپلود در 0.4.2 وارد نمی‌شوند؛ در نامزد 0.4.3 صرفا جایگاه خالی وارد می‌شود و فایل باید دستی انتخاب شود.
 
 **توجه:** Restore فایل Backup اختصاصی API Studio با Import از Postman فرق دارد و ممکن است بعد از تایید صریح، Workspace فعلی را جایگزین کند. قبل از Restore بکاپ خصوصی بگیرید.
 
@@ -147,7 +149,7 @@ npm run desktop:build
 
 در فایل پروژه قابل انتقال می‌توان به صورت آگاهانه `"skipTlsVerification": true` را فقط در درخواست مورد نظر درج کرد. برای اجرای CLI سناریوی حاوی چنین درخواستی، گزینه `--allow-insecure-tls` نیز لازم است. این گزینه تنظیم سایر درخواست‌ها را تغییر نمی‌دهد. برای راهنمای کامل فایل [SSL/TLS](docs/v0.4.1-tls-verification.md) را ببینید. بسته‌های رسمی [نسخه 0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1) با SHA256 منتشر شده‌اند. آزمون نصب واقعی هر دو نصاب و تنظیم TLS در [CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52025703079) تایید شده است.
 
-Scenario Runner بدون اسکریپت از v0.3.0 در دسترس است. پروژه‌های قابل نسخه‌بندی، اجرای مستقل CLI و گزارش‌های JSON و JUnit در v0.4.0 منتشر شده‌اند و CLI در GitHub Actions قابل استفاده است. تبدیل دوطرفه cURL در نسخه پایدار 0.4.2 منتشر شد؛ [راهنمای فارسی و انگلیسی](docs/v0.4.2-curl.md). ارسال فایل در Request فقط [برای v0.4.3 برنامه‌ریزی شده](https://github.com/mehrdadbahrainy/api-studio/issues/42) و MCP Server و Connector همچنان برای v0.5.0 در برنامه‌اند.
+Scenario Runner بدون اسکریپت از v0.3.0 در دسترس است. پروژه‌های قابل نسخه‌بندی، اجرای مستقل CLI و گزارش‌های JSON و JUnit در v0.4.0 منتشر شده‌اند و CLI در GitHub Actions قابل استفاده است. تبدیل دوطرفه cURL در نسخه پایدار 0.4.2 منتشر شد؛ [راهنمای فارسی و انگلیسی](docs/v0.4.2-curl.md). ارسال فایل در Request در [نامزد توسعه v0.4.3](docs/v0.4.3-file-uploads.md#fa) در حال تکمیل و تأیید است و MCP Server و Connector همچنان برای v0.5.0 در برنامه‌اند.
 
 برای پیگیری تغییرات [CHANGELOG](CHANGELOG.md)، [README انگلیسی](README.md) و [نقشه راه](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit) را ببینید. برای گزارش باگ یا پیشنهاد، از [GitHub Issues](https://github.com/mehrdadbahrainy/api-studio/issues) استفاده کنید.
 

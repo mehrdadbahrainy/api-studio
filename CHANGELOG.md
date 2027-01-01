@@ -2,6 +2,12 @@
 
 Installer files and SHA-256 checksums remain on [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases). Source/documentation changes never modify previously published installers. [Documentation index](docs/README.md) · [Roadmap](docs/roadmap.md).
 
+## v0.4.3 — request file uploads (unreleased candidate)
+
+- Multipart now has typed text/file rows, repeated keys, explicit local selection and bounded raw binary request bodies; no GET/HEAD body or implicit conversion.
+- Session-only attachments, explicit per-run Portable GUI selections and CLI project-relative fixture bindings; missing/invalid files fail closed and selected contents/paths never enter saved data, cURL output or redacted reports. Upload redirects are disabled and HTTPS verification is required.
+- Postman and supported literal cURL imports create unbound slots; no shell or file reads on import. File-upload cURL export is refused explicitly. [Guide and limitations](docs/v0.4.3-file-uploads.md). Release evidence pending.
+
 ## [v0.4.2](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2) — bidirectional cURL conversion — 2026-12-30
 
 - Import literal cURL into a new, unsaved Request; non-executing POSIX parser, canonical query rows, supported header/body/authentication, clear atomic rejection for unsupported or malformed input.

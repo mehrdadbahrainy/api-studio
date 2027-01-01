@@ -53,12 +53,13 @@ function credential(value: string, allowBearer = false): void {
   if (!m) throw new Error('Portable credentials must use variable references.');
   variable(m[1]);
 }
-function rows(v: unknown, checkPrivate = true): KeyValue[] {
+function rows(v: unknown, checkPrivate = true,multipart=false): KeyValue[] {
   return unique(list(v, 200).map(raw => {
-    const o = object(raw, ['id','enabled','key','value']);
+    const o = object(raw, ['id','enabled','key','value'],multipart?['file']:[]);
     const key = str(o.key, 512), value = str(o.value, 100000);
+    if('file' in o && (o.file!==true||value!==''||o.id==='binary'))invalid();
     if (checkPrivate && PRIVATE.test(key)) credential(value, /^authorization$/i.test(key.trim()));
-    return { id: id(o.id), enabled: bool(o.enabled), key, value };
+    return { id: id(o.id), enabled: bool(o.enabled), key, value,...(o.file===true?{file:true as const}:{}) };
   }), x => x.id);
 }
 function request(raw: unknown, collectionId: string): RequestDraft {
@@ -78,8 +79,8 @@ function request(raw: unknown, collectionId: string): RequestDraft {
   return { ...(skipTlsVerification?{skipTlsVerification:true}:{}), id: id(o.id), collectionId, name: str(o.name,160,true),
     method: choice(o.method,['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS'] as const),
     url, params: rows(o.params), headers: rows(o.headers),
-    bodyMode: choice(o.bodyMode,['none','json','text','urlencoded','formdata'] as const),
-    body: str(o.body,2000000), formData: rows(o.formData), authMode, bearerToken, basicUsername, basicPassword };
+    bodyMode: choice(o.bodyMode,['none','json','text','urlencoded','formdata','binary'] as const),
+    body: o.bodyMode==='binary' ? (str(o.body,0)) : str(o.body,2000000), formData: rows(o.formData,true,true), authMode, bearerToken, basicUsername, basicPassword };
 }
 function projectVariable(raw: unknown): ProjectVariable {
   const o = object(raw, ['id','enabled','key','source'], ['value','env']);

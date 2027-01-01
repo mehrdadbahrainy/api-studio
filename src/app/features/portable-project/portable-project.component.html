@@ -18,10 +18,16 @@
         @if(projectRunDefinition;as project){
           <fieldset class="project-body" [disabled]="projectRunBusy">
             <legend>Run portable scenario</legend>
-            <label>Scenario <select aria-label="Run project scenario" [(ngModel)]="projectRunScenario"><option value="">Select scenario</option>@for(s of project.scenarios;track s.id){<option [value]="s.id">{{s.name}}</option>}</select></label>
+            <label>Scenario <select aria-label="Run project scenario" [ngModel]="projectRunScenario" (ngModelChange)="changeProjectRunScenario($event)"><option value="">Select scenario</option>@for(s of project.scenarios;track s.id){<option [value]="s.id">{{s.name}}</option>}</select></label>
             <label>Environment <select aria-label="Run project environment" [ngModel]="projectRunEnvironment" (ngModelChange)="changeProjectRunEnvironment($event)"><option value="">Select environment</option>@for(e of project.environments;track e.id){<option [value]="e.id">{{e.name}}</option>}</select></label>
             @for(name of projectSecretNames;track name){<label>{{name}} <input type="password" autocomplete="off" [attr.aria-label]="'External value '+name" [(ngModel)]="projectSecretValues[name]"></label>}
-            <button type="button" class="button primary" [disabled]="!projectRunScenario || !projectRunEnvironment" (click)="runPortableProject()">Run portable scenario</button>
+            @if(projectUploadSlots.length){
+              <p>Files belong to this reviewed run only. Select each attachment manually; no file path is taken from project JSON. Change of scenario/environment or completion clears the selections.</p>
+              @for(item of projectUploadSlots;track item.id){
+                <div class="file-slot"><label>{{item.label}} <input type="file" aria-label="Choose project attachment" (change)="chooseProjectAttachment($event,item.request,item.slot)"></label><span class="file-slot-name">{{projectAttachmentName(item.request,item.slot)||'No file selected'}}</span></div>
+              }
+            }
+            <button type="button" class="button primary" [disabled]="!projectRunScenario || !projectRunEnvironment || !projectAttachmentsReady"  (click)="runPortableProject()">Run portable scenario</button>
           </fieldset>
         }
         @if(projectRunBusy){<button type="button" class="button" (click)="cancelPortableRun()">Cancel project run</button>}

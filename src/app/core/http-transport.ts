@@ -1,18 +1,18 @@
+import {AttachmentResolver,materializeAttachments} from './attachments';
 import { isTauri } from '@tauri-apps/api/core';
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
 import { Environment, HttpResult, RequestDraft } from './models';
-import { PreparedRequest, prepareRequest } from './request-utils';
+import { PreparedRequest, prepareRequest,RequestValidationError,AttachmentValidationError } from './request-utils';
 import { describeNetworkError, RequestTransportError } from './network-errors';
 import { executeHeadlessRequest } from './headless-http';
 
 import {readBoundedResponse} from './bounded-response';
-export interface SendOptions { signal?: AbortSignal; timeoutMs?: number; onPrepared?: (request:PreparedRequest,skipTls:boolean)=>void; }
+export interface SendOptions { attachments?:AttachmentResolver; signal?: AbortSignal; timeoutMs?: number; onPrepared?: (request:PreparedRequest,skipTls:boolean)=>void; }
 export async function executeRequest(draft: RequestDraft, environment?: Environment, options: SendOptions = {}): Promise<HttpResult> {
-  const prepared = prepareRequest(draft,environment);
-  const {url,init}=prepared;
+  const prepared = prepareRequest(draft,environment,options.attachments);
+  const {url}=prepared;
   const skipTls = draft.skipTlsVerification===true && new URL(url).protocol==='https:';
   if(skipTls && !isTauri())throw new RequestTransportError('tls','SSL verification can only be disabled in the desktop app or CLI.');
-  options.onPrepared?.(prepared,skipTls);
   const start = performance.now();
   const controller = new AbortController();
   const timeoutMs = options.timeoutMs ?? 30_000;
@@ -22,19 +22,32 @@ export async function executeRequest(draft: RequestDraft, environment?: Environm
   if (options.signal?.aborted) controller.abort();
   const timeout = setTimeout(() => {timedOut=true;controller.abort();}, timeoutMs);
   try {
-    return await sendWithController(url, init, controller.signal, start, skipTls);
+    let effective=prepared;
+    if(prepared.fileUpload){
+      let attachments:AttachmentResolver|undefined;
+      try{attachments=await materializeAttachments(draft,options.attachments,controller.signal,environment);}
+      catch{if(controller.signal.aborted)throw new Error('Cancelled');throw new AttachmentValidationError('File could not be read or changed. Select it again before sending.');}
+      effective=prepareRequest(draft,environment,attachments);
+    }
+    options.onPrepared?.(effective,skipTls);
+    return await sendWithController(url, effective.init, controller.signal, start, skipTls,effective.fileUpload===true);
   } catch (error) {
+    if(error instanceof RequestValidationError)throw error;
     throw describeNetworkError(error, {cancelled:!!options.signal?.aborted, timedOut, browser:!isTauri()});
   } finally {
     clearTimeout(timeout);
     options.signal?.removeEventListener('abort', onCancel);
   }
 }
-async function sendWithController(url: string, init: RequestInit, signal: AbortSignal, start: number, skipTls: boolean): Promise<HttpResult> {
+async function sendWithController(url: string, init: RequestInit, signal: AbortSignal, start: number, skipTls: boolean,fileUpload:boolean): Promise<HttpResult> {
   // Each native fetch creates its own client. Never relax verification globally or follow redirects with this policy.
   const response = await (isTauri()
-    ? nativeFetch(url, {...init, signal, ...(skipTls ? {danger:{acceptInvalidCerts:true,acceptInvalidHostnames:true},maxRedirections:0} : {})})
+    ? nativeFetch(url, {...init, signal, ...(skipTls ? {danger:{acceptInvalidCerts:true,acceptInvalidHostnames:true},maxRedirections:0} : fileUpload?{maxRedirections:0}:{})})
     : window.fetch(url, {...init,signal}));
+  if(fileUpload && response.status>=300 && response.status<400 && response.headers.has('location')) {
+    await response.body?.cancel();
+    throw new RequestTransportError('unreachable','Redirects are disabled for file uploads.');
+  }
   return readBoundedResponse(response,signal,start);
 }
 
@@ -44,5 +57,5 @@ export function executePortableRequest(draft: RequestDraft, environment?: Enviro
   const sender: typeof fetch = desktop
     ? (input, init) => nativeFetch(input, {...init, maxRedirections: 0, ...(draft.skipTlsVerification===true && new URL(String(input)).protocol==='https:' ? {danger:{acceptInvalidCerts:true,acceptInvalidHostnames:true}} : {})})
     : (input, init) => window.fetch(input, init);
-  return executeHeadlessRequest(draft, environment, options, sender, desktop);
+  return executeHeadlessRequest(draft, environment, {...options,materialize:materializeAttachments}, sender, desktop);
 }
