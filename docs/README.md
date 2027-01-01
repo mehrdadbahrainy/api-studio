@@ -1,8 +1,8 @@
 # API Studio documentation | فهرست مستندات
 
-Current stable release: [v0.4.2](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2), Windows x64, published 2026-12-30. Release source `ba0d9ed96a358ad0c712b546f62cdacf8338ddea`. [Exact main CI (8/8)](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52762429846) and [verified publisher](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52771165621).
+Current stable release: [v0.4.3](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.3), Windows x64, published 2027-01-01. Release source `4cafbd138f218f97e573e5a4c395564cf1d819cb`. [Exact-main CI (8/8)](https://github.com/mehrdadbahrainy/api-studio/actions/runs/53166438647) succeeded after a single MSI retry on the unchanged artifact (initial upload tests passed; the existing workspace timing assertion failed; [#44](https://github.com/mehrdadbahrainy/api-studio/issues/44) tracks the observation). [Verified publication](https://github.com/mehrdadbahrainy/api-studio/actions/runs/53176478991) checks five public asset bytes. Personal-profile QA remains separate.
 
-نسخه پایدار فعلی 0.4.2 است. راهنماهای کاربردی زیر برای امکانات منتشرشده و نسخه در حال توسعه با برچسب جدا نوشته شده‌اند. گزارش‌های تاریخی فقط شواهد همان نسخه یا آزمایش را بیان می‌کنند، نه وضعیت فعلی همه قابلیت‌ها.
+نسخه پایدار فعلی 0.4.3 است. راهنماهای کاربردی زیر برای امکانات منتشرشده نوشته شده‌اند. گزارش‌های تاریخی فقط شواهد همان نسخه یا آزمایش را بیان می‌کنند، نه وضعیت فعلی همه قابلیت‌ها.
 
 ## User and integration guides | راهنماهای کاربردی
 
@@ -13,7 +13,7 @@ Current stable release: [v0.4.2](https://github.com/mehrdadbahrainy/api-studio/r
 | Script-free scenarios | [Scenario Runner guide](v0.3.0-scenario-runner.md) and [current user guide](user-guide.md#scenarios) | [سناریوها](user-guide.fa.md) |
 | Portable projects / schema / Git / CI example | [Portable project contract and example](project-format.md) | [راهنمای پروژه قابل انتقال](project-format.md#fa) |
 | Standalone Windows CLI | [Windows CLI guide](windows-cli.md) | [دستورات CLI](windows-cli.md#fa) |
-| File uploads (v0.4.3 development candidate) | [Multipart / binary / attachments](v0.4.3-file-uploads.md) | [راهنمای فارسی](v0.4.3-file-uploads.md#fa) |
+| File uploads (v0.4.3) | [Multipart / binary / attachments](v0.4.3-file-uploads.md) | [راهنمای فارسی](v0.4.3-file-uploads.md#fa) |
 | cURL conversion | [v0.4.2 guide](v0.4.2-curl.md) | [راهنمای فارسی](v0.4.2-curl.md#فارسی) |
 | Per-request SSL/TLS policy and evidence | [v0.4.1 TLS guide](v0.4.1-tls-verification.md) | [توضیح فارسی TLS](user-guide.fa.md) |
 | Security and responsible reporting | [Security policy](../SECURITY.md) | [امنیت](user-guide.fa.md) |

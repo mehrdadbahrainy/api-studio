@@ -1,18 +1,18 @@
-# API Studio user guide — stable v0.4.2, v0.4.3 candidate additions
+# API Studio v0.4.3 user guide
 
-> **v0.4.2:** import literal cURL and preview/copy configured or last completed requests. [Current guide and supported options](v0.4.2-curl.md). In the published v0.4.2, files and stdin references are not accepted. The v0.4.3 development candidate adds [explicit file upload](v0.4.3-file-uploads.md); qualification/publication is pending.
+> **v0.4.2:** import literal cURL and preview/copy configured or last completed requests. [Historical cURL guide and supported options](v0.4.2-curl.md). In the published v0.4.2, files and stdin references are not accepted. Published v0.4.3 adds [explicit file upload](v0.4.3-file-uploads.md).
 
-[Documentation index](README.md) · [Persian guide](user-guide.fa.md) · [Download](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2)
+[Documentation index](README.md) · [Persian guide](user-guide.fa.md) · [Download](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.3)
 
 API Studio is a local-first Windows x64 REST API client. No account, cloud workspace or subscription is required. The desktop runs native HTTP requests from your machine; traffic reaches the endpoints you choose. The browser development preview is not the installed application: it uses browser networking/CORS and unencrypted localStorage.
 
 ## Install, update and uninstall
 
-1. Download either `API.Studio_0.4.2_x64_en-US.msi` or `API.Studio_0.4.2_x64-setup.exe` from the [official stable release](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2). Choose one installation type; the CLI ZIP is separate.
+1. Download either `API.Studio_0.4.3_x64_en-US.msi` or `API.Studio_0.4.3_x64-setup.exe` from the [official stable release](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.3). Choose one installation type; the CLI ZIP is separate.
 2. Download `SHA256SUMS.txt` and compare the selected installer's hash. For example, in PowerShell from the download directory:
 
    ```powershell
-   Get-FileHash .\API.Studio_0.4.2_x64_en-US.msi -Algorithm SHA256
+   Get-FileHash .\API.Studio_0.4.3_x64_en-US.msi -Algorithm SHA256
    Get-Content .\SHA256SUMS.txt
    ```
 
@@ -27,7 +27,7 @@ A new Windows installation normally uses account-bound DPAPI without an app pass
 
 1. Open **Getting started**, or use the **New request** button / new tab. Give the request a name.
 2. Choose GET, POST, PUT, PATCH, DELETE, HEAD or OPTIONS and an absolute HTTP/HTTPS URL. For learning, use an API you control; the sample request may contact an external public demonstration API only when you send it.
-3. **Params** adds enabled query keys and values. **Headers** supplies enabled custom headers. **Body** offers None, JSON, Text, URL encoded or text form data. GET and HEAD do not send a body; invalid JSON fails before sending. OAuth remains outside scope. In v0.4.2 multipart is text-only; v0.4.3 candidate adds **File** rows in Form data and **Binary file** bodies. [Selection, security, limits and CLI instructions](v0.4.3-file-uploads.md).
+3. **Params** adds enabled query keys and values. **Headers** supplies enabled custom headers. **Body** offers None, JSON, Text, URL encoded or text form data. GET and HEAD do not send a body; invalid JSON fails before sending. OAuth remains outside scope. In v0.4.2 multipart is text-only; v0.4.3 adds **File** rows in Form data and **Binary file** bodies. [Selection, security, limits and CLI instructions](v0.4.3-file-uploads.md).
 4. **Authorization** supports No Auth, Bearer Token and Basic Auth. API keys can be added as headers or query fields. Do not put username/password in the URL. Basic authorization only encodes credentials; use verified HTTPS.
 5. **Verify SSL certificate** is checked by default. Only uncheck it for a specific trusted test endpoint with invalid TLS, and read the persistent warning. It disables certificate/hostname identity checks (not encryption) for this HTTPS request and suppresses redirects; it does not change other requests. Never use real production secrets in this mode. Browser preview cannot turn off verification. [TLS details](v0.4.1-tls-verification.md).
 6. Select **Send**. The status, elapsed time including body download, size, headers and Body appear. **Formatted** or **Raw** selects text representation. XML/HTML are inert text; scripts are not executed. Copy and Save response can expose private response data; binary or oversized bodies cannot be saved through this viewer.
@@ -50,7 +50,7 @@ Keyboard: Ctrl+Enter Send, Ctrl+S Save, Ctrl+N New request, Ctrl+W Close tab. Th
 | Open request tabs | 12 |
 | Parameter/header/form rows and environment values | 200 rows per list |
 | Scenario | 100 definitions, 1–20 steps per scenario, 12 assertions and 8 extractions per step |
-| v0.4.3 candidate attachments | 8 MiB/file, 16 MiB and 16 files/request, 32 MiB and 64 selections/session; no persisted files or paths |
+| v0.4.3 attachments | 8 MiB/file, 16 MiB and 16 files/request, 32 MiB and 64 selections/session; no persisted files or paths |
 | Manual request timeout | 30 seconds |
 | Response retention | 5 MiB decoded transport body limit, 500,000 character text preview, estimated 32 MiB retained response budget across open tabs |
 | Import/export | Workspace import rejects files above 8,000,000 bytes; portable project limit is 10 MiB UTF-8 |
@@ -95,4 +95,4 @@ The [portable project guide](project-format.md) includes a reproducible, synthet
 
 **Security settings:** DPAPI protects data for the current Windows account, not against processes already running with that account or in export files. Users may enable an optional passphrase (at least 12 characters) for the next start or return to Windows account protection through Security settings. Follow recovery warnings and preserve a private backup before changing protection mode. See [Security policy](../SECURITY.md).
 
-**Getting help:** report a reproducible issue with product version, OS/build, installer type, steps, expected/actual result, and redacted errors. Never attach real tokens, cookies, workspace exports, private API payloads or raw response logs. Historical unresolved file-picker, original v0.1.2 vault, exact interruption, RTL/accessibility and personal-profile QA remain tracked in [#9](https://github.com/mehrdadbahrainy/api-studio/issues/9) and [#33](https://github.com/mehrdadbahrainy/api-studio/issues/33). [Release evidence](v0.4.2-curl.md) is CI-specific, not a universal certification.
+**Getting help:** report a reproducible issue with product version, OS/build, installer type, steps, expected/actual result, and redacted errors. Never attach real tokens, cookies, workspace exports, private API payloads or raw response logs. Historical unresolved file-picker, original v0.1.2 vault, exact interruption, RTL/accessibility and personal-profile QA remain tracked in [#9](https://github.com/mehrdadbahrainy/api-studio/issues/9) and [#33](https://github.com/mehrdadbahrainy/api-studio/issues/33). [Release evidence](v0.4.3-file-uploads.md) is CI-specific, not a universal certification.

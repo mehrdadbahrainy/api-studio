@@ -1,19 +1,19 @@
-# راهنمای کاربر API Studio — نسخه پایدار 0.4.2 و قابلیت نامزد 0.4.3
+# راهنمای کاربر API Studio نسخه 0.4.3
 
-> **نسخه 0.4.2:** ورود و خروج دوطرفهٔ cURL، بدون اجرای دستور و با پیش‌نمایش مخفی. [راهنما و محدودیت‌ها](v0.4.2-curl.md#فارسی). در نسخه منتشرشده 0.4.2 فایل و stdin پشتیبانی نمی‌شوند. قابلیت [ارسال فایل نسخه در حال توسعه 0.4.3](v0.4.3-file-uploads.md#fa) هنوز منتظر تأیید و انتشار است.
+> **نسخه 0.4.2:** ورود و خروج دوطرفهٔ cURL، بدون اجرای دستور و با پیش‌نمایش مخفی. [راهنما و محدودیت‌ها](v0.4.2-curl.md#فارسی). در نسخه منتشرشده 0.4.2 فایل و stdin پشتیبانی نمی‌شوند. قابلیت [ارسال فایل نسخه 0.4.3](v0.4.3-file-uploads.md#fa) منتشر شده است.
 
-[فهرست مستندات](README.md) | [راهنمای انگلیسی](user-guide.md) | [دانلود نسخه پایدار](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2)
+[فهرست مستندات](README.md) | [راهنمای انگلیسی](user-guide.md) | [دانلود نسخه پایدار](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.3)
 
 API Studio یک ابزار محلی برای ساخت، ارسال و مدیریت REST API است. برای استفاده نیازی به حساب کاربری، اشتراک یا فضای ابری ندارید. درخواست‌ها از دستگاه شما به API مقصد ارسال می‌شوند. بسته رسمی فقط برای Windows x64 است. نسخه مرورگر توسعه محدودیت CORS دارد و داده‌ها را در localStorage بدون رمز ذخیره می‌کند.
 
 ## نصب، ارتقا و حذف
 
-۱. از [صفحه نسخه 0.4.2](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2) یکی از نصب‌کننده‌های EXE یا MSI را همراه با SHA256SUMS.txt دریافت کنید. CLI فایل ZIP جداگانه دارد.
+۱. از [صفحه نسخه 0.4.3](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.3) یکی از نصب‌کننده‌های EXE یا MSI را همراه با SHA256SUMS.txt دریافت کنید. CLI فایل ZIP جداگانه دارد.
 
 ۲. هش نصب‌کننده را با فایل SHA256SUMS.txt تطبیق دهید. در PowerShell از مسیر دانلود:
 
 ```powershell
-Get-FileHash .\API.Studio_0.4.2_x64_en-US.msi -Algorithm SHA256
+Get-FileHash .\API.Studio_0.4.3_x64_en-US.msi -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
@@ -28,7 +28,7 @@ Get-Content .\SHA256SUMS.txt
 ## ارسال درخواست و مشاهده پاسخ
 
 - از **New request** یا مجموعه Getting started شروع کنید. نام و متد GET، POST، PUT، PATCH، DELETE، HEAD یا OPTIONS و آدرس کامل HTTP/HTTPS را وارد کنید.
-- **Params** برای Query String و **Headers** برای هدرهای فعال است. **Body** از None، JSON، Text، URL encoded و فرم Multipart متنی پشتیبانی می‌کند. GET و HEAD بدنه ارسال نمی‌کنند. JSON نامعتبر قبل از ارسال رد می‌شود. OAuth خارج از دامنه فعلی است. در 0.4.2 فقط multipart متنی؛ برای 0.4.3 نامزد توسعه، نوع File در Form data و Binary file اضافه شده‌اند. [راهنمای انتخاب فایل، محدودیت‌ها و CLI](v0.4.3-file-uploads.md#fa).
+- **Params** برای Query String و **Headers** برای هدرهای فعال است. **Body** از None، JSON، Text، URL encoded و فرم Multipart متنی پشتیبانی می‌کند. GET و HEAD بدنه ارسال نمی‌کنند. JSON نامعتبر قبل از ارسال رد می‌شود. OAuth خارج از دامنه فعلی است. در 0.4.2 فقط multipart متنی؛ در 0.4.3، نوع File در Form data و Binary file اضافه شده‌اند. [راهنمای انتخاب فایل، محدودیت‌ها و CLI](v0.4.3-file-uploads.md#fa).
 - **Authorization** از No Auth، Bearer Token و Basic Auth پشتیبانی می‌کند. API Key را می‌توان در Header یا Query وارد کرد. اطلاعات ورود را در URL نگذارید و برای داده واقعی از HTTPS معتبر استفاده کنید.
 - **Verify SSL certificate** به صورت پیش‌فرض روشن است. فقط برای یک Request مشخص با گواهی نامعتبر در محیط آزمایشی مورد اعتماد می‌توان آن را خاموش کرد. هشدار واضح نشان داده می‌شود، هویت سرور تایید نمی‌شود و Redirect همان درخواست HTTPS دنبال نمی‌شود. گزینه سراسری نیست و درخواست دیگر را تغییر نمی‌دهد. نسخه مرورگر نمی‌تواند آن را خاموش کند. [جزئیات TLS](v0.4.1-tls-verification.md).
 - با **Send** درخواست ارسال و Status، Time شامل دانلود بدنه، Size، Headers و Body نمایش داده می‌شوند. حالت Raw/Formatted نمایش متنی JSON/XML/HTML است و HTML و اسکریپت اجرا نمی‌شوند. Copy و Save response ممکن است اطلاعات حساس را خارج کنند. پاسخ باینری یا بزرگ‌تر از حد مجاز قابل ذخیره از Viewer نیست.
@@ -51,7 +51,7 @@ Get-Content .\SHA256SUMS.txt
 | تب | 12 |
 | فهرست سطرهای متغیر، Header، Params و Form | 200 سطر |
 | Scenario | 100 تعریف، 1 تا 20 مرحله، 12 Assertion و 8 Extraction در هر مرحله |
-| پیوست نامزد 0.4.3 | ۸ MiB هر فایل، ۱۶ فایل و ۱۶ MiB هر درخواست، ۶۴ انتخاب و ۳۲ MiB هر نشست؛ بدون ذخیره فایل و مسیر |
+| پیوست 0.4.3 | ۸ MiB هر فایل، ۱۶ فایل و ۱۶ MiB هر درخواست، ۶۴ انتخاب و ۳۲ MiB هر نشست؛ بدون ذخیره فایل و مسیر |
 | Timeout درخواست دستی | 30 ثانیه |
 | پاسخ | 5 MiB حد بدنه، 500 هزار کاراکتر Preview، حدود 32 MiB بودجه تخمینی پاسخ‌های نگه‌داشته‌شده |
 | Import | فایل Workspace حداکثر 8,000,000 بایت، Portable Project حداکثر 10 MiB UTF-8 |
@@ -76,9 +76,9 @@ Get-Content .\SHA256SUMS.txt
 
 از **Workspace actions → Portable projects (CLI / Git)** یک سناریوی ذخیره‌شده را انتخاب و **Create scenario template** را بزنید. پروژه جدا از Workspace خصوصی است. فقط Requestهای مرتبط می‌آیند و مقادیر متغیرها و تاریخچه کپی نمی‌شوند. آدرس، Header، بدنه، نام و Assertion را به دقت از اطلاعات خصوصی پاک کنید، سپس Review را تیک بزنید. **Validate project** بدون ارسال درخواست است. **Download project JSON** را برای فایل قابل مرور Git بزنید یا در دسکتاپ فایل جدید api-studio.project.json را در پوشه بسازید. فایل موجود بدون درخواست شما بازنویسی نمی‌شود.
 
-برای اجرا در GUI از **Prepare project run**، انتخاب Scenario و Environment، ورود مقادیر خارجی همان اجرا و تایید **Run portable scenario** استفاده کنید. در نامزد 0.4.3، فایل‌های لازم را برای همان اجرای بازبینی‌شده انتخاب کنید؛ سناریوی Workspace از انتخاب‌های نشست جاری استفاده می‌کند. گزارش JSON و JUnit قابل دریافت است.
+برای اجرا در GUI از **Prepare project run**، انتخاب Scenario و Environment، ورود مقادیر خارجی همان اجرا و تایید **Run portable scenario** استفاده کنید. در 0.4.3، فایل‌های لازم را برای همان اجرای بازبینی‌شده انتخاب کنید؛ سناریوی Workspace از انتخاب‌های نشست جاری استفاده می‌کند. گزارش JSON و JUnit قابل دریافت است.
 
-برای CLI، ZIP رسمی نسخه 0.4.2 را استخراج کنید. Node.js 22.22 یا نسخه سازگار Node 22 باید روی PATH باشد. این دستورات در CMD یا PowerShell از مسیر استخراج اجرا می‌شوند:
+برای CLI، ZIP رسمی نسخه 0.4.3 را استخراج کنید. Node.js 22.22 یا نسخه سازگار Node 22 باید روی PATH باشد. این دستورات در CMD یا PowerShell از مسیر استخراج اجرا می‌شوند:
 
 ```powershell
 .\api-studio.cmd validate api-studio.project.json
@@ -112,4 +112,4 @@ Get-Content .\SHA256SUMS.txt
 
 برای گزارش مشکل نسخه نصب‌شده، Windows و نوع نصاب، مراحل تکرار، نتیجه مورد انتظار و واقعی و خطای پاک‌سازی‌شده را ثبت کنید. فایل Workspace واقعی، Token، Cookie یا بدنه محرمانه را ارسال نکنید. آزمون‌های قبلی انتخاب File Picker، مهاجرت Vault واقعی 0.1.2، قطع دقیق هنگام نوشتن، RTL و دسترس‌پذیری و پذیرش دستگاه شخصی همچنان جداگانه پیگیری می‌شوند: [Issue 9](https://github.com/mehrdadbahrainy/api-studio/issues/9) و [Issue 33](https://github.com/mehrdadbahrainy/api-studio/issues/33).
 
-[شواهد واقعی نسخه 0.4.2](v0.4.2-curl.md) | [نقشه راه](roadmap.md)
+[شواهد واقعی نسخه 0.4.3](v0.4.3-file-uploads.md) | [نقشه راه](roadmap.md)

@@ -2,7 +2,7 @@
 
 [Documentation index](README.md) · [Windows CLI guide](windows-cli.md) · [فارسی](#fa)
 
-Released in v0.4.0. The published v0.4.2 parser retains schema version 1 and supports optional request-local TLS policy. The v0.4.3 development candidate extends version 1 with file slots (described below); older versions need not understand new slots. This document describes the implemented contract, not the [historical design proposal](v0.4.0-project-design.md). The source of truth is [project-format.ts](../src/app/core/project-format.ts), [scenario-storage.ts](../src/app/core/scenario-storage.ts) and [scenario-runner.ts](../src/app/core/scenario-runner.ts).
+Released in v0.4.0. The published v0.4.2 parser retains schema version 1 and supports optional request-local TLS policy. The v0.4.3 release extends version 1 with file slots (described below); older versions need not understand new slots. This document describes the implemented contract, not the [historical design proposal](v0.4.0-project-design.md). The source of truth is [project-format.ts](../src/app/core/project-format.ts), [scenario-storage.ts](../src/app/core/scenario-storage.ts) and [scenario-runner.ts](../src/app/core/scenario-runner.ts).
 
 ## Workspace vs project
 
@@ -24,15 +24,15 @@ The strict parser rejects unknown/missing required fields, unsupported types and
 | Collection | id, name, requests | folderId (null or existing folder) |
 | Folder | id, name, parentId | parentId null or existing folder; maximum 150 folders, no cycles, depth bounded |
 | Request | id, name, method, url, params, headers, bodyMode, body, formData, authMode, bearerToken, basicUsername, basicPassword | collectionId must match collection; skipTlsVerification optional boolean, absent/false = verified |
-| Key/value row | id, enabled, key, value | enabled boolean, row IDs unique; v0.4.3 candidate permits file: true only in formData, value empty, row id not binary |
+| Key/value row | id, enabled, key, value | enabled boolean, row IDs unique; v0.4.3 permits file: true only in formData, value empty, row id not binary |
 | Environment | id, name, variables | max 80 environments; variable keys unique |
 | Variable | id, enabled, key, source | source public requires value (no env), source env requires env (no value). Keys/names are ASCII identifier, max 64 chars |
 | Scenario | id, name, stopOnFailure, steps | 1–20 ordered saved-request references, max 100 scenarios |
 | Step | id, requestId, assertions, extractions | max 12 assertions, 8 extractions |
 
-HTTP methods: GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS. Body modes: none/json/text/urlencoded/formdata in v0.4.2 (text-only multipart). The v0.4.3 candidate adds binary (empty body string) and typed formData file rows; GET/HEAD cannot carry active file slots. Auth modes: none/bearer/basic. URL must be absolute HTTP/HTTPS after interpolation, without userinfo. Known credential fields and headers require variable references rather than literal secrets; arbitrary free-form text must still be reviewed. Current caps are 150 collections, 2,000 total saved requests, 200 rows per list. Name/key/value/body sizes are validated.
+HTTP methods: GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS. Body modes: none/json/text/urlencoded/formdata in v0.4.2 (text-only multipart). The v0.4.3 adds binary (empty body string) and typed formData file rows; GET/HEAD cannot carry active file slots. Auth modes: none/bearer/basic. URL must be absolute HTTP/HTTPS after interpolation, without userinfo. Known credential fields and headers require variable references rather than literal secrets; arbitrary free-form text must still be reviewed. Current caps are 150 collections, 2,000 total saved requests, 200 rows per list. Name/key/value/body sizes are validated.
 
-### File slots (v0.4.3 development candidate)
+### File slots (v0.4.3 release)
 
 Portable files store only the descriptor, e.g. `{"id":"photo","enabled":true,"key":"image","value":"","file":true}` in formData. Raw upload uses bodyMode binary and empty body, with CLI slot id binary. Neither paths nor bytes are serialized. In GUI review the exact project, prepare the chosen run and manually choose each slot; selections clear if project/scenario/environment changes or after run. CLI uses `--attachments-root fixtures --attachment REQUEST_ID:ROW_ID=relative/file` (repeat per required slot; raw ROW_ID=binary). Validate does not read files or send HTTP. [Complete limits, selection and CLI contract](v0.4.3-file-uploads.md). Uploads require verified HTTPS when using HTTPS, no redirects; do not use sensitive data over HTTP.
 
@@ -66,7 +66,7 @@ Terminal A from repository root (Node.js 22 installed):
 ```bash
 node tests/e2e/mock-api.mjs
 ```
-Wait for port 4311 readiness. In Terminal B, using the official v0.4.2 CLI ZIP extracted in a separate directory, run (replace path to your source checkout):
+Wait for port 4311 readiness. In Terminal B, using the official v0.4.3 CLI ZIP extracted in a separate directory, run (replace path to your source checkout):
 ```powershell
 .\api-studio.cmd validate C:\path\to\api-studio\docs\examples\api-studio.project.json
 .\api-studio.cmd run C:\path\to\api-studio\docs\examples\api-studio.project.json --scenario flow --env local --json report.json --junit report.xml
@@ -140,6 +140,6 @@ A nonzero CLI exit fails the run step. Exit codes / timeout / troubleshooting: [
 
 [فایل نمونه چهارمرحله‌ای](examples/api-studio.project.json) آزمایشی است و تنها سرور Mock روی 127.0.0.1:4311 را صدا می‌زند. از مسیر مخزن `node tests/e2e/mock-api.mjs` را اجرا کنید. سپس از پوشه ZIP CLI رسمی، دستور validate و run را با مسیر نمونه، --scenario flow، --env local و مسیرهای جدید report.json و report.xml اجرا کنید. انتظار 4 Passed و کد خروج 0 است. مقادیر مصنوعی نمونه واقعی نیستند. برای CI می‌توانید از نمونه YAML بالا با محیط مورد اعتماد استفاده کنید؛ فایل را خودکار اجرا نکنید. [راهنمای CLI](windows-cli.md#fa)
 
-در نامزد 0.4.3، نوع file: true در formData با value خالی و بدنه binary با body خالی تعریف می‌شوند. مسیر و محتوا در پروژه ثبت نمی‌شوند. در GUI فایل لازم برای اجرای مشخص انتخاب می‌شود؛ در CLI از root نسبی و اتصال صریح هر شناسه با --attachments-root و --attachment استفاده کنید. [راهنمای فارسی و مثال دقیق](v0.4.3-file-uploads.md#fa).
+در 0.4.3، نوع file: true در formData با value خالی و بدنه binary با body خالی تعریف می‌شوند. مسیر و محتوا در پروژه ثبت نمی‌شوند. در GUI فایل لازم برای اجرای مشخص انتخاب می‌شود؛ در CLI از root نسبی و اتصال صریح هر شناسه با --attachments-root و --attachment استفاده کنید. [راهنمای فارسی و مثال دقیق](v0.4.3-file-uploads.md#fa).
 
 برای endpoint آزمایشی با گواهی نامعتبر فقط در Request مورد نظر skipTlsVerification را true قرار دهید. CLI علاوه بر آن --allow-insecure-tls می‌خواهد. Redirect در Portable/CLI مسدود است. پروژه v1 با فایل Backup Workspace متفاوت است و Report را کنار داده محرمانه آپلود نکنید.

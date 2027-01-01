@@ -2,11 +2,11 @@
 
 Installer files and SHA-256 checksums remain on [GitHub Releases](https://github.com/mehrdadbahrainy/api-studio/releases). Source/documentation changes never modify previously published installers. [Documentation index](docs/README.md) · [Roadmap](docs/roadmap.md).
 
-## v0.4.3 — request file uploads (unreleased candidate)
+## [v0.4.3](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.3) — request file uploads — 2027-01-01
 
 - Multipart now has typed text/file rows, repeated keys, explicit local selection and bounded raw binary request bodies; no GET/HEAD body or implicit conversion.
 - Session-only attachments, explicit per-run Portable GUI selections and CLI project-relative fixture bindings; missing/invalid files fail closed and selected contents/paths never enter saved data, cURL output or redacted reports. Upload redirects are disabled and HTTPS verification is required.
-- Postman and supported literal cURL imports create unbound slots; no shell or file reads on import. File-upload cURL export is refused explicitly. [Guide and limitations](docs/v0.4.3-file-uploads.md). Release evidence pending.
+- Postman and supported literal cURL imports create unbound slots; no shell or file reads on import. File-upload cURL export is refused explicitly. [Guide and limitations](docs/v0.4.3-file-uploads.md). Exact released source `4cafbd138f218f97e573e5a4c395564cf1d819cb`. [Exact-main CI (8/8)](https://github.com/mehrdadbahrainy/api-studio/actions/runs/53166438647) succeeded after a single MSI retry on the unchanged artifact (initial upload tests passed; the existing workspace timing assertion failed; [#44](https://github.com/mehrdadbahrainy/api-studio/issues/44) tracks the observation). [Verified publication](https://github.com/mehrdadbahrainy/api-studio/actions/runs/53176478991) checks five public asset bytes. Personal-profile QA remains separate.
 
 ## [v0.4.2](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2) — bidirectional cURL conversion — 2026-12-30
 
@@ -106,7 +106,7 @@ Patch release of the local Windows QA corrections. The previously published v0.2
 
 ## Roadmap (not released)
 
-v0.4.2 is released. [v0.4.3](https://github.com/mehrdadbahrainy/api-studio/issues/42) plans actual multipart file attachments and raw binary request bodies; v0.5.0 plans the MCP Server and Connector. See the [product roadmap](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit).
+[v0.4.3](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.3) is released with actual multipart file attachments and raw binary request bodies; v0.5.0 plans the MCP Server and Connector. See the [product roadmap](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit).
 
 
 ### Post-release acceptance evidence (2026-12-19)
