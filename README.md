@@ -12,7 +12,7 @@
 
 ## What you can do
 
-- **Send REST requests:** GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS; headers, query parameters, JSON, plain text, URL-encoded and multipart bodies. The v0.4.3 development candidate adds explicit local file parts and raw binary bodies; see the scope below.
+- **Send REST requests:** GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS; headers, query parameters, JSON, plain text, URL-encoded and multipart bodies. The v0.4.3 release adds explicit local file parts and raw binary bodies; see the scope below.
 - **Organize work:** collections, saved requests, local request history and environments with `{{baseUrl}}` / `{{token}}` variables.
 - **Convert cURL:** import one literal POSIX command into a new unsaved request, or preview and copy the current/last completed request. No command execution; intentional opt-in is required before revealing exact values.
 - **Import from Postman:** Collection JSON v2.0/v2.1 and Environment JSON, added to the current workspace without overwriting existing collections. Review warnings for unsupported items.
@@ -23,13 +23,13 @@
 
 API Studio is built with **Angular 21 + Tauri 2** and licensed under **MIT**. The verified public installers are **Windows x64 only**; the browser development preview has different storage and network restrictions.
 
-## v0.4.3 — request file uploads (development candidate)
+## [v0.4.3](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.3) — request file uploads (2027-01-01)
 
-Typed Text/File multipart rows, repeated keys and raw Binary file bodies; selected files remain in memory for the session, not in saved data. Request/Scenario/Portable GUI and CLI use explicit file selections or bounded local bindings. HTTPS uploads require verification and never follow redirects; Postman/cURL imports create unbound slots and file cURL export is unavailable. [English / فارسی guide and limits](docs/v0.4.3-file-uploads.md) · [Issue #42](https://github.com/mehrdadbahrainy/api-studio/issues/42). Publication is pending exact-source CI and verified artifacts; v0.4.2 remains the last verified stable release.
+Typed Text/File multipart rows, repeated keys and raw Binary file bodies; selected files remain in memory for the session, not in saved data. Request/Scenario/Portable GUI and CLI use explicit file selections or bounded local bindings. HTTPS uploads require verification and never follow redirects; Postman/cURL imports create unbound slots and file cURL export is unavailable. [English / فارسی guide and limits](docs/v0.4.3-file-uploads.md) · [Issue #42](https://github.com/mehrdadbahrainy/api-studio/issues/42). [Exact-main CI (8/8)](https://github.com/mehrdadbahrainy/api-studio/actions/runs/53166438647) succeeded after a single MSI retry on the unchanged artifact (initial upload tests passed; the existing workspace timing assertion failed; [#44](https://github.com/mehrdadbahrainy/api-studio/issues/44) tracks the observation). [Verified publication](https://github.com/mehrdadbahrainy/api-studio/actions/runs/53176478991) checks five public asset bytes. Personal-profile QA remains separate.
 
 ## [v0.4.2](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2) — bidirectional cURL conversion (2026-12-30)
 
-Import one literal cURL command into a new unsaved Request tab and preview/copy the current or last completed HTTP request as POSIX cURL. No command execution; all values are redacted until explicit disclosure, unsupported options block import and TLS verification remains secure by default. See the [current guide (English / فارسی)](docs/v0.4.2-curl.md). [Exact-source CI (8/8)](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52762429846) and [verified publication](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52771165621) passed; five public assets are byte-verified. File uploads were not included in this release; see the [v0.4.3 candidate guide](docs/v0.4.3-file-uploads.md) separately.
+Import one literal cURL command into a new unsaved Request tab and preview/copy the current or last completed HTTP request as POSIX cURL. No command execution; all values are redacted until explicit disclosure, unsupported options block import and TLS verification remains secure by default. See the [current guide (English / فارسی)](docs/v0.4.2-curl.md). [Exact-source CI (8/8)](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52762429846) and [verified publication](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52771165621) passed; five public assets are byte-verified. File uploads were not included in this release; see the [v0.4.3 guide](docs/v0.4.3-file-uploads.md) separately.
 
 ## [v0.4.1](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.1) — request-specific SSL/TLS verification (2026-12-27)
 
@@ -40,7 +40,7 @@ Portable projects may deliberately specify `"skipTlsVerification": true` on an i
 ## v0.4.0 — Git projects and headless automation
 
 - Portable versioned projects for Git workflows; keep secrets out of Git and supply them through environment variables.
-- Standalone Windows x64 CLI (Node.js 22 on PATH): extract `api-studio-cli-windows-x64.zip` from the [current v0.4.2 release](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.2). From the extracted package, use:
+- Standalone Windows x64 CLI (Node.js 22 on PATH): extract `api-studio-cli-windows-x64.zip` from the [current v0.4.3 release](https://github.com/mehrdadbahrainy/api-studio/releases/tag/v0.4.3). From the extracted package, use:
 
 ```bash
 node cli/api-studio.cjs validate project.json
@@ -107,7 +107,7 @@ Shortcuts: `Ctrl+Enter` to send, `Ctrl+S` to save, `Ctrl+N` for a new request, a
 
 - **Windows DPAPI is tied to your Windows account/profile**, not a portable backup. Export a private backup before moving to another PC, resetting Windows credentials or reinstalling Windows.
 - **JSON workspace exports are not encrypted** and can include access tokens or API keys. Keep them private. Browser-only development preview uses unencrypted localStorage.
-- Postman scripts/tests and advanced authentication are not executed automatically; the v0.4.3 candidate imports file slots without paths or contents, requiring explicit selection. Use the import warnings to check what needs manual setup.
+- Postman scripts/tests and advanced authentication are not executed automatically; the v0.4.3 imports file slots without paths or contents, requiring explicit selection. Use the import warnings to check what needs manual setup.
 - Windows installers are currently unsigned; Windows SmartScreen may show an unverified publisher warning.
 - XML and HTML structured mode formats **text for inspection**, it does not execute HTML, JavaScript, scripts or network content. Response bodies above 5 MB are not retained by the current HTTP transport.
 - Native MSI import through the Windows file picker and migration using a vault created by an actual v0.1.2 binary are tracked as additional QA coverage in [issue #9](https://github.com/mehrdadbahrainy/api-studio/issues/9).
@@ -140,11 +140,11 @@ storage simulations and outstanding native acceptance. Unreleased source fixes
 do not change the existing v0.2.0 installer. Requests currently run one at a time;
 finish or cancel an active request before switching tabs.
 
-The v0.4.1 and v0.4.2 release gates have eight jobs: fresh locked dependencies/core/CLI/typecheck/Angular build, real Chromium HTTP E2E, Chromium memory, portable Rust storage Linux and macOS, Windows installer build, and both actual MSI and NSIS install/WebView2/storage/restart/uninstall acceptance. The version-specific publisher reuses **the exact passing main commit's installers and CLI**, verifies BUILD-INFO.json and SHA256SUMS.txt, stages a draft, byte-compares uploaded assets, then publishes only verified public assets. Existing releases/tags are never overwritten. [v0.4.2 CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52762429846), [publisher](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52771165621); [historical v0.4.1 CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52025703079), [publisher](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52030447030). [v0.1.4 release evidence](https://github.com/mehrdadbahrainy/api-studio/actions/runs/44063915754) is retained as history. Automated tests cannot prove compatibility on every Windows machine.
+The v0.4.1–v0.4.3 release gates have eight jobs: fresh locked dependencies/core/CLI/typecheck/Angular build, real Chromium HTTP E2E, Chromium memory, portable Rust storage Linux and macOS, Windows installer build, and both actual MSI and NSIS install/WebView2/storage/restart/uninstall acceptance. The version-specific publisher reuses **the exact passing main commit's installers and CLI**, verifies BUILD-INFO.json and SHA256SUMS.txt, stages a draft, byte-compares uploaded assets, then publishes only verified public assets. Existing releases/tags are never overwritten. [v0.4.2 CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52762429846), [publisher](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52771165621); [historical v0.4.1 CI](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52025703079), [publisher](https://github.com/mehrdadbahrainy/api-studio/actions/runs/52030447030). [v0.1.4 release evidence](https://github.com/mehrdadbahrainy/api-studio/actions/runs/44063915754) is retained as history. Automated tests cannot prove compatibility on every Windows machine.
 
 ## What's next?
 
-The v0.3.0 Scenario Runner provides the shared execution engine. Git-friendly projects, the standalone Windows x64 CLI, and JSON/JUnit reports shipped in v0.4.0; CI workflows can invoke the CLI. Bidirectional cURL conversion shipped in v0.4.2. Request file uploads (multipart and raw binary) are under development for [v0.4.3](https://github.com/mehrdadbahrainy/api-studio/issues/42); MCP Server and Connector remain planned for v0.5.0. Neither feature is present in the published v0.4.2 binaries.
+The v0.3.0 Scenario Runner provides the shared execution engine. Git-friendly projects, the standalone Windows x64 CLI, and JSON/JUnit reports shipped in v0.4.0; CI workflows can invoke the CLI. Bidirectional cURL conversion shipped in v0.4.2. Request file uploads (multipart and raw binary) shipped in [v0.4.3](https://github.com/mehrdadbahrainy/api-studio/issues/42); MCP Server and Connector remain planned for v0.5.0. MCP remains outside v0.4.3.
 
 See the [repository roadmap](docs/roadmap.md), [owner planning document](https://docs.google.com/document/d/1c_9gC-7vhMQzgogBgm7DevEEXRd6-hEq9JKLcoTYneg/edit), [CHANGELOG](CHANGELOG.md), and [CONTRIBUTING](CONTRIBUTING.md). Suggestions and bug reports are welcome via [GitHub Issues](https://github.com/mehrdadbahrainy/api-studio/issues).
 
